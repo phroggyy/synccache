@@ -199,7 +199,7 @@ A write stays in the outbox until a target applies it. A refusal carries the res
 
 Waiting for a view is not waiting for sync. `Open` returns while the node is still `Joining`, so `Set` works during sync and goes to the real write set. Only `Ready` waits for sync. If `Open` returns an error, you choose whether to fail startup, which lets Kubernetes restart the pod, or to run without the cache.
 
-`ReadyTimeout` makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout.
+`ReadyTimeout`, 60s by default, makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout.
 
 ## Drain and handoff
 
@@ -306,6 +306,10 @@ Gossip stops being complex once you use a library for it. `Phase` rides in `Node
 
 memberlist leaves two jobs to this library. A rejoin goroutine resolves seeds every 5s and calls `Join` on unknown addresses, because memberlist forgets dead nodes and a healed partition would stay split. `NodeID` adds a boot nonce, because memberlist defaults `Name` to the hostname.
 
+## Secure traffic between nodes
+
+Security is optional, so a private network can run without it. `Config.SecretKey` encrypts gossip through memberlist. `Config.TLS` enables TLS on the data stream with a shared cluster secret. Every node in a cluster must use the same settings.
+
 ## Run it on Kubernetes
 
 ```yaml
@@ -332,7 +336,7 @@ The grace period must cover the drain. A pod holding 30 MB drains in about 3s (d
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
 | Network partition | Both sides declare the other dead, re-replicate, and accept writes. Rejoin merges within 5s of healing | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
-| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). `MaxBytes` turns this into refused writes |
+| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys and LRU tables evict |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
 | Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
@@ -385,14 +389,33 @@ This design takes derived placement as the base, because safety rests on no shar
 
 The exploration also rejected three other ideas. Raft over membership fails because voters would change at every rollout step with no disk. A Kubernetes Lease needs client-go and RBAC, and ties the library to Kubernetes. Per-key rendezvous with no partitions leaves no unit for digests or handoff.
 
-## Open questions
+## Decisions for v1
 
-- Should synccache exist, or should Olric change? A drain gate in Olric looks like a small patch, but the coordinator is structural. Tuning Olric and retesting with `experiments/olric-rollout` is the cheapest way to find out, and it would take hours where this library takes weeks (guessed).
-- Is last-writer-wins enough for your rate-limit case, or do you need exact counts? This design assumes last-writer-wins with `Merge` available. Counting at high volume may want owner aggregation, which is a further design step.
-- Should a stalled sync stop a rollout? The design fails open after `ReadyTimeout`, because a wedged cache blocking deploys seemed worse. The opposite is one setting.
-- What should a table do at its memory limit? Eviction diverges replicas and anti-entropy restores what was evicted, so the design refuses new keys at `MaxBytes`. Is that acceptable?
-- Every rollout runs two image versions. What happens when a value's encoding changes? A decode failure currently counts as a miss.
-- Does v1 need encryption? memberlist has `SecretKey`, and the data stream would need TLS.
+| Question | Decision |
+| --- | --- |
+| Build this, or use Olric? | Build it. The Olric comparison above stays as context. |
+| Conflict rule | Last-writer-wins by default, with `Merge` per table. Owner aggregation is out of v1. |
+| Stalled sync | `ReadyTimeout` defaults to 60s, then `Ready` returns nil so a deploy can continue. Zero blocks instead. |
+| Memory limit | Set per table. See [memory limits](#memory-limits). |
+| Value encoding changes between images | A decode failure counts as a miss, and `Stats` counts it. You version your own value types. |
+| Security between nodes | Optional shared key for gossip, and TLS with a shared cluster secret on the data stream. Mutual TLS is on the roadmap. |
+
+## Memory limits
+
+Every table has a TTL, and tombstones rely on it. `MaxBytes` caps a node's memory, and each table chooses what happens at that cap.
+
+- A TTL-only table is the default. `Set` returns `ErrFull` for new keys until entries expire.
+- A table with `Eviction: synccache.LRU` evicts its least recently used keys on that node.
+
+Eviction is a replicated delete. The evicting node writes a tombstone with a new `Version`, and that tombstone follows the normal write path. Replicas converge, so anti-entropy cannot restore the key, and no new protocol state exists. A concurrent newer `Set` wins by version, which is the right outcome. The cost is that one node's memory pressure removes a key from every replica.
+
+`Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination.
+
+## Roadmap
+
+- Mutual TLS between nodes, which needs certificate distribution.
+- Owner aggregation for high-volume exact counting.
+- A second digest level for shards past a few million entries per node.
 
 ## First implementation step
 
