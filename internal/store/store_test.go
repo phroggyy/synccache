@@ -1019,3 +1019,82 @@ func TestLRUOrderSurvivesDeletes(t *testing.T) {
 		t.Fatalf("evicted %+v, err %v, want b", evicted, err)
 	}
 }
+
+// pull is one direction of the exchange: compare bucket digests, list refs, and
+// apply whatever dst lacks.
+func pull(t testing.TB, dst, src *Store) {
+	t.Helper()
+	for p := range placement.Partition(placement.Partitions) {
+		from, to := src.Shard(p), dst.Shard(p)
+		have, offered := to.BucketDigests(), from.BucketDigests()
+		for b := range Buckets {
+			if have[b] == offered[b] {
+				continue
+			}
+			held := make(map[Ref]bool)
+			for _, ref := range to.Refs(b) {
+				held[ref] = true
+			}
+			var want []uint64
+			for _, ref := range from.Refs(b) {
+				if !held[ref] {
+					want = append(want, ref.KeyHash)
+				}
+			}
+			mustApply(t, dst, from.Read(b, want)...)
+		}
+	}
+}
+
+func exchange(t testing.TB, a, b *Store) {
+	t.Helper()
+	pull(t, a, b)
+	pull(t, b, a)
+}
+
+func TestLRUTableTakesNewKeysPastOneTableOfChurnInOneTTL(t *testing.T) {
+	const room, keys = 1000, 1400
+	value := strings.Repeat("v", 64)
+	key := func(i int) string { return fmt.Sprintf("worker-tier/k-%07d", i) }
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: room * entryCost(key(0), value)})
+	refused := 0
+	for i := range keys {
+		if _, err := s.Apply(set(key(i), value, at(0, 1))); errors.Is(err, ErrFull) {
+			refused++
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := 0
+	for i := range keys {
+		if _, ok := s.Get(key(i)); ok {
+			live++
+		}
+	}
+	if refused != 0 {
+		t.Errorf("refused %d of %d new keys with ErrFull", refused, keys)
+	}
+	if live < room*95/100 || live > room {
+		t.Errorf("%d live entries after %d new keys, want about %d", live, keys, room)
+	}
+}
+
+func TestEvictionKeepsANewerWriteTheEvictingNodeNeverSaw(t *testing.T) {
+	a, ca := lruTable(t, 1)
+	b, cb := lruTable(t, 1)
+	v2 := fat("k", "v2", at(time.Second, 2))
+	mustApply(t, a, fat("k", "v1", at(0, 1)))
+	mustApply(t, b, v2)
+
+	ca.advance(2 * time.Second)
+	cb.advance(2 * time.Second)
+	evicted, err := a.Apply(fat("other", "x", at(2*time.Second, 1)))
+	if err != nil || len(evicted) != 1 || evicted[0].Key != "k" {
+		t.Fatalf("evicted %+v, err %v, want k", evicted, err)
+	}
+
+	mustApply(t, b, evicted...)
+	exchange(t, a, b)
+	wantValue(t, b, "k", pad("v2"))
+	wantValue(t, a, "k", pad("v2"))
+}
