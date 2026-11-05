@@ -286,27 +286,37 @@ func TestAddingAMemberMovesOnlyPartitionsItRanksIn(t *testing.T) {
 	for range 100 {
 		n := 3 + rng.IntN(20)
 		v := randomView(rng, n)
-		added := Member{NodeID(fmt.Sprintf("added/%016x", rng.Uint64())), phase.Serving}
-		before, after := Place(v), Place(append(slices.Clone(v), added))
-		for _, r := range []int{1, 2, 3, n + 1} {
-			moved := 0
-			for part := range Partition(Partitions) {
-				old, now := before.Roles(part, r), after.Roles(part, r)
-				if !slices.Contains(now.Owners, added.ID) {
-					if !reflect.DeepEqual(old, now) {
-						t.Fatalf("R=%d partition %d moved without the added member: %+v to %+v", r, part, old, now)
+		for _, addedPhase := range []phase.Phase{phase.Serving, phase.Joining} {
+			added := Member{NodeID(fmt.Sprintf("added/%016x", rng.Uint64())), addedPhase}
+			before, after := Place(v), Place(append(slices.Clone(v), added))
+			for _, r := range []int{1, 2, 3, n + 1} {
+				moved := 0
+				for part := range Partition(Partitions) {
+					old, now := before.Roles(part, r), after.Roles(part, r)
+					if !slices.Contains(now.ReadOrder(), added.ID) {
+						if !reflect.DeepEqual(old, now) {
+							t.Fatalf("R=%d partition %d moved without the added member: %+v to %+v", r, part, old, now)
+						}
+						continue
 					}
-					continue
+					moved++
+					rest := slices.DeleteFunc(slices.Clone(now.Owners), func(id NodeID) bool { return id == added.ID })
+					if !slices.Equal(rest, old.Owners[:len(rest)]) {
+						t.Fatalf("R=%d partition %d owners went from %v to %v", r, part, old.Owners, now.Owners)
+					}
+					if addedPhase == phase.Joining && !slices.Equal(now.Owners, old.Owners) {
+						t.Fatalf("R=%d partition %d: a joiner changed owners from %v to %v", r, part, old.Owners, now.Owners)
+					}
 				}
-				moved++
-				rest := slices.DeleteFunc(slices.Clone(now.Owners), func(id NodeID) bool { return id == added.ID })
-				if !slices.Equal(rest, old.Owners[:len(rest)]) {
-					t.Fatalf("R=%d partition %d owners went from %v to %v", r, part, old.Owners, now.Owners)
+				if moved == 0 {
+					t.Fatalf("R=%d: added %d member took no partitions", r, addedPhase)
 				}
-			}
-			servingCount := len(only(after.Rank(0), phase.Serving))
-			if want := Partitions * min(r, servingCount) / servingCount; moved < want/2 || moved > want*2 {
-				t.Fatalf("R=%d with %d serving: added member took %d partitions, want about %d", r, servingCount, moved, want)
+				if addedPhase == phase.Serving {
+					servingCount := len(only(after.Rank(0), phase.Serving))
+					if want := Partitions * min(r, servingCount) / servingCount; moved < want/2 || moved > want*2 {
+						t.Fatalf("R=%d with %d serving: added member took %d partitions, want about %d", r, servingCount, moved, want)
+					}
+				}
 			}
 		}
 	}
