@@ -143,7 +143,7 @@ A restarted pod has a new `NodeID`, so it is a new member. Phase only moves forw
 
 ## Every node computes placement alone
 
-A key hashes to one of P=1024 fixed partitions. For each partition, `place` ranks all members by a rendezvous score of (member, partition). Every role comes from that ranking:
+A key hashes to one of P=1024 fixed partitions. The hash is FNV-1a through the splitmix64 finalizer. Its top 10 bits pick the partition and the next 6 pick the digest bucket, so the keys of one shard spread over all 64 buckets. This hash and the entry hash are wire format, and golden tests pin both. For each partition, `place` ranks all members by a rendezvous score of (member, partition). Every role comes from that ranking:
 
 - `owners` are the first R `Serving` members.
 - `incoming` are `Joining` members inside the first R of `Serving` and `Joining`.

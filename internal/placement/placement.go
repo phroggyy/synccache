@@ -8,7 +8,10 @@ import (
 	"github.com/phroggyy/synccache/internal/phase"
 )
 
-const Partitions = 1024
+const (
+	PartitionBits = 10
+	Partitions    = 1 << PartitionBits
+)
 
 type (
 	NodeID    string
@@ -35,7 +38,7 @@ func Place(v View) *Placement {
 
 	tags := make([]uint64, len(members))
 	for i, m := range members {
-		tags[i] = tag(m.ID)
+		tags[i] = KeyHash(string(m.ID))
 	}
 
 	type scored struct {
@@ -45,9 +48,9 @@ func Place(v View) *Placement {
 	row := make([]scored, len(members))
 	rows := make([]uint32, 0, Partitions*len(members))
 	for part := range uint64(Partitions) {
-		seed := mix(part)
+		seed := Mix(part)
 		for i, t := range tags {
-			row[i] = scored{mix(t ^ seed), uint32(i)}
+			row[i] = scored{Mix(t ^ seed), uint32(i)}
 		}
 		slices.SortFunc(row, func(a, b scored) int {
 			if c := cmp.Compare(b.score, a.score); c != 0 {
@@ -109,15 +112,20 @@ func (p *Placement) Roles(part Partition, r int) Roles {
 	return roles
 }
 
-func tag(id NodeID) uint64 {
+// KeyHash is wire format, because every node must route a key the same way. The
+// top bits pick the partition, and the store cuts its digest bucket from the bits
+// below them, so the keys of one shard spread over every bucket.
+func KeyHash(key string) uint64 {
 	h := fnv.New64a()
-	h.Write([]byte(id))
-	return mix(h.Sum64())
+	h.Write([]byte(key))
+	return Mix(h.Sum64())
 }
 
-// mix is the splitmix64 finalizer. Pod names differ in a few bytes, and FNV alone
+func PartitionOf(keyHash uint64) Partition { return Partition(keyHash >> (64 - PartitionBits)) }
+
+// Mix is the splitmix64 finalizer. Pod names differ in a few bytes, and FNV alone
 // leaves those differences out of the high bits that decide a rank.
-func mix(x uint64) uint64 {
+func Mix(x uint64) uint64 {
 	x = (x ^ x>>30) * 0xbf58476d1ce4e5b9
 	x = (x ^ x>>27) * 0x94d049bb133111eb
 	return x ^ x>>31

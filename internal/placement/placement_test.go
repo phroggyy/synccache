@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/phroggyy/synccache/internal/phase"
@@ -192,6 +193,44 @@ func TestRanksMatchAnIndependentImplementation(t *testing.T) {
 	for _, tt := range tests {
 		if got := ids(p.Rank(tt.part)); !slices.Equal(got, tt.want) {
 			t.Errorf("partition %d rank = %v, want %v", tt.part, got, tt.want)
+		}
+	}
+}
+
+func TestKeyHashMatchesAnIndependentImplementation(t *testing.T) {
+	tests := []struct {
+		key  string
+		hash uint64
+		part Partition
+	}{
+		{"", 0xf52a15e9a9b5e89b, 980},
+		{"a", 0x02c0bdbf481420f8, 11},
+		{"ab", 0x9ffe50a657e4a147, 639},
+		{"upstream-limits/acct-42", 0xb334527140db3590, 716},
+		{"hits/2026-11-05T22:41", 0x3a0790d6635b34f5, 232},
+		{"clé-ñ-日本語", 0xdb9194d9c8ead903, 878},
+		{strings.Repeat("k", 300), 0xce3a758a5f779032, 824},
+	}
+	for _, tt := range tests {
+		h := KeyHash(tt.key)
+		if h != tt.hash {
+			t.Errorf("KeyHash(%.20q) = %#x, want %#x", tt.key, h, tt.hash)
+		}
+		if got := PartitionOf(h); got != tt.part {
+			t.Errorf("PartitionOf(KeyHash(%.20q)) = %d, want %d", tt.key, got, tt.part)
+		}
+	}
+}
+
+func TestKeysSpreadOverEveryPartition(t *testing.T) {
+	const perPartition = 200
+	counts := make([]int, Partitions)
+	for i := range Partitions * perPartition {
+		counts[PartitionOf(KeyHash(fmt.Sprintf("acct-%d", i)))]++
+	}
+	for part, got := range counts {
+		if got < perPartition/2 || got > perPartition*3/2 {
+			t.Errorf("partition %d holds %d keys, want about %d", part, got, perPartition)
 		}
 	}
 }
