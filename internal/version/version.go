@@ -1,4 +1,3 @@
-// Package version orders writes with a hybrid logical clock.
 package version
 
 import (
@@ -6,8 +5,6 @@ import (
 	"time"
 )
 
-// MaxAhead caps how far past this node's wall clock a stamp may be, so one bad
-// clock cannot pin a key.
 const MaxAhead = 5 * time.Second
 
 const logicalBits = 16
@@ -37,8 +34,6 @@ type Clock struct {
 
 func NewClock(now func() time.Time) *Clock { return &Clock{now: now} }
 
-// Next returns a stamp above every stamp this clock has issued or observed,
-// even when the wall clock steps back.
 func (c *Clock) Next() Stamp {
 	for {
 		last := c.last.Load()
@@ -49,10 +44,7 @@ func (c *Clock) Next() Stamp {
 	}
 }
 
-// Observe folds a peer's stamp into the clock, so a write that follows it wins
-// whatever the wall clocks say. It returns false and leaves the clock alone for
-// a stamp past MaxAhead, and the caller refuses and counts that stamp.
-func (c *Clock) Observe(remote Stamp) bool {
+func (c *Clock) Observe(remote Stamp) (accepted bool) {
 	if remote > stampAt(c.now().Add(MaxAhead))|(1<<logicalBits-1) {
 		return false
 	}

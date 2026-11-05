@@ -1,13 +1,10 @@
-// Package phase holds the only list of what a node may do at each point in its
-// life, so a new rule is one row and not a new branch.
 package phase
 
 type Phase uint8
 
-// The zero Phase is invalid and has no row in either table, so a phase nobody
-// set grants nothing.
 const (
-	Joining Phase = iota + 1
+	Unset Phase = iota
+	Joining
 	Serving
 	Draining
 	Gone
@@ -35,8 +32,6 @@ var transitions = map[edge]Phase{
 	{Draining, DeadlineEnded}: Gone,
 }
 
-// Next leaves the phase alone for an event with no row, so a repeated or stale
-// event cannot move a node backwards.
 func (p Phase) Next(e Event) Phase {
 	if to, ok := transitions[edge{p, e}]; ok {
 		return to
@@ -44,7 +39,6 @@ func (p Phase) Next(e Event) Phase {
 	return p
 }
 
-// ReadTier orders phases for readers. Lower tiers are tried first.
 type ReadTier uint8
 
 const (

@@ -1,5 +1,3 @@
-// Package placement derives every role from a membership view with no messages,
-// so no node is special and a rollout cannot remove anything the cluster needs.
 package placement
 
 import (
@@ -24,15 +22,11 @@ type Member struct {
 
 type View []Member
 
-// Placement is immutable, so callers can share it behind an atomic pointer.
 type Placement struct {
 	members []Member
-	rank    []uint32 // one row of member indices per partition, best first
+	rows    []uint32
 }
 
-// Place is pure. Rendezvous scores do not depend on the rest of the view, so
-// every node with the same view gets the same ranks, and tables with different
-// R share them because top-2 is a prefix of top-3.
 func Place(v View) *Placement {
 	members := slices.DeleteFunc(slices.Clone(v), func(m Member) bool {
 		return m.Phase.Rule().Read == phase.ReadNever
@@ -49,7 +43,7 @@ func Place(v View) *Placement {
 		member uint32
 	}
 	row := make([]scored, len(members))
-	rank := make([]uint32, 0, Partitions*len(members))
+	rows := make([]uint32, 0, Partitions*len(members))
 	for part := range uint64(Partitions) {
 		seed := mix(part)
 		for i, t := range tags {
@@ -62,15 +56,15 @@ func Place(v View) *Placement {
 			return cmp.Compare(a.member, b.member)
 		})
 		for _, s := range row {
-			rank = append(rank, s.member)
+			rows = append(rows, s.member)
 		}
 	}
-	return &Placement{members: members, rank: rank}
+	return &Placement{members: members, rows: rows}
 }
 
 func (p *Placement) row(part Partition) []uint32 {
 	n := len(p.members)
-	return p.rank[int(part)*n : (int(part)+1)*n]
+	return p.rows[int(part)*n : (int(part)+1)*n]
 }
 
 func (p *Placement) Rank(part Partition) []Member {
@@ -82,7 +76,6 @@ func (p *Placement) Rank(part Partition) []Member {
 	return ranked
 }
 
-// Roles are in rank order.
 type Roles struct {
 	Owners   []NodeID
 	Incoming []NodeID
@@ -93,7 +86,6 @@ func (r Roles) WriteSet() []NodeID { return slices.Concat(r.Owners, r.Incoming) 
 
 func (r Roles) ReadOrder() []NodeID { return slices.Concat(r.Owners, r.Outgoing, r.Incoming) }
 
-// Roles cuts the rank row at r, so AllNodes is any r at or past the member count.
 func (p *Placement) Roles(part Partition, r int) Roles {
 	var roles Roles
 	for _, i := range p.row(part) {
@@ -117,8 +109,6 @@ func (p *Placement) Roles(part Partition, r int) Roles {
 	return roles
 }
 
-// tag must not use a per-process seed, because every node has to compute the
-// same ranks.
 func tag(id NodeID) uint64 {
 	h := fnv.New64a()
 	h.Write([]byte(id))

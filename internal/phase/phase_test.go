@@ -89,6 +89,9 @@ func TestRepeatedEventIsANoOp(t *testing.T) {
 
 func TestZeroPhaseGrantsNothing(t *testing.T) {
 	var zero Phase
+	if zero != Unset {
+		t.Errorf("zero phase = %d, want Unset", zero)
+	}
 	if got := zero.Rule(); got != (Rule{}) {
 		t.Errorf("zero phase rule = %+v", got)
 	}

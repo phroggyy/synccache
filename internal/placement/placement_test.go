@@ -23,8 +23,6 @@ func ids(members []Member) []NodeID {
 	return out
 }
 
-// partitionRanked finds a real partition whose rendezvous rank is exactly the
-// given order, so a test states a rank and still drives the whole of Place.
 func partitionRanked(t *testing.T, p *Placement, order []Member) Partition {
 	t.Helper()
 	for part := range Partition(Partitions) {
