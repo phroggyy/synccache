@@ -44,8 +44,6 @@ jobs:
   model:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      TLA2TOOLS: ${{ runner.temp }}/tla2tools.jar
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -54,6 +52,8 @@ jobs:
           java-version: '21'
       - name: Download tla2tools.jar
         run: |
-          curl -fsSL -o "$TLA2TOOLS" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-          echo "e20447644bfabd29d6bd0fc2c0eb1473fb301c1a0e4dfe1961938ce5a191edbf  $TLA2TOOLS" | sha256sum -c -
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl -fsSL -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "e20447644bfabd29d6bd0fc2c0eb1473fb301c1a0e4dfe1961938ce5a191edbf  $jar" | sha256sum -c -
+          echo "TLA2TOOLS=$jar" >> "$GITHUB_ENV"
       - run: model/check.sh
