@@ -2,7 +2,7 @@
 
 synccache is a Go library that keeps shared in-memory state alive while the pods that hold it are replaced. You embed it in your application, like groupcache. Unlike groupcache, each entry lives on R nodes, and a pod that shuts down hands its data to another node before it exits.
 
-This document explains the design and why it has this shape. No library code exists yet. The drain and release protocol is specified in [`model/Drain.tla`](../model/Drain.tla) and checked by TLC, and [what the model proves](#what-the-model-proves) lists its scope.
+This document explains the design and why it has this shape. The drain and release protocol is specified in [`model/Drain.tla`](../model/Drain.tla) and checked by TLC, and [what the model proves](#what-the-model-proves) lists its scope.
 
 Numbers carry a label. Measured means someone ran it. Derived means computed from stated inputs. Guessed means picked by judgment.
 
