@@ -19,7 +19,7 @@ synccache does not promise these things:
 
 - It does not survive every pod dying at once. A `Recreate` rollout, a scale to zero, or a zone holding every replica loses all data. No design without disk avoids this.
 - It does not outlast SIGKILL. `terminationGracePeriodSeconds` caps every drain, and a drain that runs out of time behaves like a crash.
-- It does not protect a write from a crash in the moment after you write it, unless you ask for `WriteAcks: 2`.
+- It does not protect a write from a crash in the moment after you write it. A default `Set` returns once the write is queued, possibly before any owner holds it. `WriteAcks: 1` waits for one holder, and `WriteAcks: 2` also survives one crash during a rollout at R=2.
 - It does not count exactly under the default conflict rule. See [versions and conflicts](#versions-and-conflicts).
 
 ## Existing libraries do not cover rapid rotation
@@ -61,7 +61,9 @@ var limits = synccache.Define("upstream-limits", synccache.TableConfig[UpstreamL
 })
 
 func main() {
-	cache, err := synccache.Open(synccache.Config{
+	joining, cancelJoin := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelJoin()
+	cache, err := synccache.Open(joining, synccache.Config{
 		Seeds: synccache.DNSSeeds("workers-headless.prod.svc.cluster.local"),
 	}, limits)
 	if err != nil {
@@ -174,18 +176,28 @@ The acknowledgement names the offer, and it does not claim the two digests are e
 
 ## Writes and reads
 
-`Set` stamps a `Version`, applies locally if this node is in the write set, queues the write for the other targets, and returns. The outbox coalesces by key and flushes every 5ms. `WriteAcks: n` waits for n acknowledgements instead.
+Any node can call `Set` as soon as `Open` returns, whether or not it owns the key. There is no separate client role. `Set` stamps a `Version`, applies locally if this node is in the write set, queues the write for the other targets, and returns. The outbox coalesces by key and flushes every 5ms. `WriteAcks: n` waits for n acknowledgements instead.
 
 A write stays in the outbox until a target applies it. A refusal carries the responder's phase, so the sender corrects its view and sends the write to the new write set. That is why a lagging writer needs no special case during a drain.
 
-`Get` reads locally if this node holds the shard. Otherwise it asks the first node in the read order and hedges to the rest after 5ms. There is no quorum, so the first hit wins.
+`Get` reads locally if this node is an owner of the shard. A `Joining` node never answers from its own partly filled shard first. Otherwise `Get` asks the first node in the read order and hedges to the rest after 5ms. There is no quorum, so the first hit wins.
 
 ## Join and sync
 
-1. `Open` draws a boot nonce, starts gossip, and publishes `Joining`.
+1. `Open` draws a boot nonce, starts gossip, publishes `Joining`, and blocks until the node has a membership view.
 2. Peers add the node to the write set wherever it is `incoming`, so writes reach it during sync and no catch-up phase exists.
 3. The node pulls each `incoming` shard from `owners`, then `outgoing`.
 4. When every `incoming` shard has reconciled, the node publishes `Serving`, and `Ready` returns nil.
+
+`Open` returns only once this node knows the cluster, so your code can never hold a `Cache` without a view. A node with no view would see only itself, treat itself as the owner of every key, and write to the wrong place. Three outcomes end the wait:
+
+| What the seeds do | What `Open` does |
+| --- | --- |
+| A peer answers | Returns with the full member list, which memberlist delivers in one TCP exchange |
+| Seeds list no other address for 3s | Returns as the first node of a new cluster |
+| Seeds list peers and none answer | Keeps trying until `ctx` ends, then returns an error and no `Cache` |
+
+Waiting for a view is not waiting for sync. `Open` returns while the node is still `Joining`, so `Set` works during sync and goes to the real write set. Only `Ready` waits for sync. If `Open` returns an error, you choose whether to fail startup, which lets Kubernetes restart the pod, or to run without the cache.
 
 `ReadyTimeout` makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout.
 
@@ -323,7 +335,8 @@ The grace period must cover the drain. A pod holding 30 MB drains in about 3s (d
 | Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). `MaxBytes` turns this into refused writes |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
 | Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
-| Isolated start | DNS is empty for 3s, so a pod goes `Serving` empty. Rejoin merges it within 5s | Reads miss on it until it fills |
+| Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
+| Seeds list peers and none answer | `Open` returns an error when `ctx` ends, and no `Cache` exists | Nothing to lose. The pod restarts or runs without the cache, as you choose |
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
 | Bad clock | Past 5s fast, its writes are refused and counted. Under that, it wins more conflicts | That pod's writes |
 
@@ -355,7 +368,7 @@ To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/che
 
 Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, and for the design's rollouts that a release really happens during the rollout. All 34 checks in `scenarios.tsv` give the expected verdict.
 
-The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. It does not cover network partitions, placement, clocks, or tombstones. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
+The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, tombstones, or the wait in `Open`. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
 
 ## How this design was chosen
 
