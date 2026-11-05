@@ -1,0 +1,35 @@
+name	check	expected	constants
+graceful-one-exit-ack	NoLoss	holds	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1
+graceful-one-exit-ack	NoFullRollout	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1
+graceful-two-partitions	NoLoss	holds	NodeCount=3 InitialCount=2 PartitionCount=2 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1
+graceful-three-replaced	NoLoss	holds	NodeCount=5 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1
+graceful-liveness	DrainFinishes	holds	NodeCount=3 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1
+broken-exit-without-ack	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 ExitWithoutAck=TRUE
+broken-draining-peers-ack	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 AckWhileDraining=TRUE
+broken-writes-after-snapshot	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 WriteDuringDrain=TRUE GateOnSnapshot=TRUE
+broken-peers-never-ack	DrainFinishes	violated	NodeCount=3 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 PeersNeverAck=TRUE
+crash-one-write-ack	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=1 WriteAcks=1 ExitAcks=1
+crash-two-write-acks-one-exit-ack	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=1 WriteAcks=2 ExitAcks=1
+crash-two-write-acks-two-exit-acks	NoLoss	holds	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=1 WriteAcks=2 ExitAcks=2
+crash-two-write-acks-two-exit-acks	NoFullRollout	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=1 WriteAcks=2 ExitAcks=2
+stray-any-direction-one-ack	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 StrayRelease=TRUE
+stray-any-direction-two-acks	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=2 StrayRelease=TRUE
+broken-stale-receipt	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 StrayRelease=TRUE UpwardOnly=TRUE
+broken-stale-receipt-two-acks	NoLoss	violated	NodeCount=4 InitialCount=4 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=2 StrayRelease=TRUE UpwardOnly=TRUE
+broken-voided-receipts	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 StrayRelease=TRUE UpwardOnly=TRUE VoidReceipts=TRUE
+graceful-three-replaced	NoFullRollout	violated	NodeCount=5 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1
+design-no-joins	NoLoss	holds	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-four-nodes	NoLoss	holds	NodeCount=4 InitialCount=4 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-two-writes	NoLoss	holds	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-two-partitions	NoLoss	holds	NodeCount=3 InitialCount=3 PartitionCount=2 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-rollout	NoLoss	holds	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-rollout	NoRolloutWithRelease	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+slow-design-rollout-two-writes	NoLoss	holds	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+slow-design-rollout-three-replaced	NoLoss	holds	NodeCount=5 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-liveness	DrainFinishes	holds	NodeCount=3 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+broken-sealed-holder-acks	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE SealedHolderAcks=TRUE
+broken-sealed-holder-writes	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE SealedHolderWrites=TRUE
+design-crash-one-ack	NoLoss	violated	NodeCount=4 InitialCount=3 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=2 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-crash-two-acks	NoLoss	holds	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=2 ExitAcks=2 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-crash-two-acks-default-writes	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=1 ExitAcks=2 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-crash-two-acks	NoRolloutWithRelease	violated	NodeCount=5 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=2 ExitAcks=2 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE

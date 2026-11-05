@@ -1,0 +1,386 @@
+# synccache design
+
+synccache is a Go library that keeps shared in-memory state alive while the pods that hold it are replaced. You embed it in your application, like groupcache. Unlike groupcache, each entry lives on R nodes, and a pod that shuts down hands its data to another node before it exits.
+
+This document explains the design and why it has this shape. No library code exists yet. The drain and release protocol is specified in [`model/Drain.tla`](../model/Drain.tla) and checked by TLC, and [what the model proves](#what-the-model-proves) lists its scope.
+
+Numbers carry a label. Measured means someone ran it. Derived means computed from stated inputs. Guessed means picked by judgment.
+
+## What synccache promises
+
+synccache is built for a worker tier on Kubernetes that ships a new image every 5 to 10 minutes at peak, which replaces every pod each time.
+
+- A graceful rollout loses no acknowledged write, provided a live non-draining node exists and each drain finishes inside its grace period.
+- A node that holds the last copy of data does not exit until another node has acknowledged it, or until its shutdown deadline ends.
+- Reads and writes never wait for a coordinator, because no coordinator exists.
+- Replicas converge. Consistency is eventual, and a read can be a few milliseconds stale.
+
+synccache does not promise these things:
+
+- It does not survive every pod dying at once. A `Recreate` rollout, a scale to zero, or a zone holding every replica loses all data. No design without disk avoids this.
+- It does not outlast SIGKILL. `terminationGracePeriodSeconds` caps every drain, and a drain that runs out of time behaves like a crash.
+- It does not protect a write from a crash in the moment after you write it, unless you ask for `WriteAcks: 2`.
+- It does not count exactly under the default conflict rule. See [versions and conflicts](#versions-and-conflicts).
+
+## Existing libraries do not cover rapid rotation
+
+groupcache gives each entry one owner. `golang/groupcache` has only `Get`, filling on a miss, and the mailgun fork adds best-effort `Set` and `Remove`. Neither has replicas or handoff, so an owner's pod takes its entries with it.
+
+Olric comes much closer, and you should know that before you build this. It is embeddable Go, uses memberlist, replicates, and rebalances. Two things in its source do not fit this workload:
+
+- `Olric.Shutdown` cancels its services and broadcasts a leave. Nothing waits for partitions to reach a new owner, and a trial `Shutdown` returned in about 100ms (measured).
+- Its oldest member is the coordinator that computes and pushes the partition table. A rolling update tends to remove old pods first, so the role can move at every step.
+
+A small trial agrees with this reading. [`experiments/olric-rollout`](../experiments/olric-rollout) replaces all 5 nodes of an Olric v0.7.4 cluster one at a time, then reads every key. To rerun it, use `go run . -gap 30s -keys 500 -settle 40s -replicas 3`, and add `-noexit` for the control.
+
+| Run | Keys found | Keys missing | Reads failed |
+| --- | --- | --- | --- |
+| Control, 5 pods added and none removed, 2 replicas | 500 | 0 | 0 |
+| 2 replicas | 191 | 48 | 261 |
+| 3 replicas | 494 | 6 | 0 |
+| 2 replicas, two more runs | no result | no result | no result |
+| 3 replicas, two more runs | no result | no result | no result |
+
+"No result" means the run hit its 280s limit before it could read the keys. In an earlier diagnostic run, `NewDMap` blocked for 30s per attempt on surviving nodes, which would explain this, but I did not capture the cause in these runs. An earlier grid of 27 runs with a 10s wait reported far fewer readable keys, but it could not tell a missing key from a failed read, so I do not rely on it.
+
+Treat this as evidence of a gap and not as a verdict on Olric. It is six runs in one process on localhost with default settings, the cause of the failed reads is not established, and tuning may help. Only two of the six rollout runs produced data, and the 3-replica result rests on one run with 6 missing keys. It is enough to show a default cluster can lose keys and availability in this rollout, and not enough to say how often.
+
+## Use the cache from your application
+
+This worker tier calls a third-party API and shares the latest rate-limit headers across pods. The newest value is the right answer here, so the default last-writer-wins rule fits.
+
+```go
+type UpstreamLimit struct {
+	Remaining int
+	ResetAt   time.Time
+}
+
+var limits = synccache.Define("upstream-limits", synccache.TableConfig[UpstreamLimit]{
+	Replication: synccache.Replicas(3),
+	TTL:         2 * time.Minute,
+})
+
+func main() {
+	cache, err := synccache.Open(synccache.Config{
+		Seeds: synccache.DNSSeeds("workers-headless.prod.svc.cluster.local"),
+	}, limits)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if err := cache.Ready(); err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		}
+	})
+	srv := &http.Server{Addr: ":8080", Handler: mux}
+	go srv.ListenAndServe()
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+
+	// terminationGracePeriodSeconds is 30. Keep 5s for process exit.
+	drain, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	report, err := cache.Shutdown(drain, srv.Shutdown)
+	if err != nil {
+		slog.Error("abandoned cache data", "shards", report.ShardsAbandoned)
+	}
+}
+
+func (w *Worker) call(ctx context.Context, key string, req *http.Request) (*http.Response, error) {
+	if lim, ok, _ := limits.Get(ctx, key); ok && lim.Remaining == 0 && time.Now().Before(lim.ResetAt) {
+		return nil, ErrThrottled
+	}
+	resp, err := w.client.Do(req)
+	if err == nil {
+		limits.Set(ctx, key, parseLimit(resp.Header))
+	}
+	return resp, err
+}
+```
+
+`Shutdown` takes your application's stop function so the order cannot be wired wrongly. The node starts draining, runs `srv.Shutdown` alongside the handoff, and leaves only after both finish.
+
+The public API is `Define`, `Open`, `DNSSeeds`, `Table.Get`, `Table.Set`, `Table.Delete`, `Cache.Ready`, `Cache.Shutdown`, and `Cache.Stats`. It hides membership, placement, digests, clocks, and repair. You choose R, the TTL, the merge rule, and `WriteAcks`, because those are product decisions.
+
+## One rule keeps the data safe
+
+> A membership view decides where a node sends data. Only an acknowledgement that is true at this moment decides when a node may discard data.
+
+Membership views differ between nodes for about a second after every change (derived, 0.6s gossip spread at N=20). A design that trusts them must be wrong some of the time. In this design a wrong view costs an extra copy or a stale read. It cannot cost the last copy.
+
+The phrase "at this moment" is the part that is easy to get wrong. An earlier draft kept receipts and spent them later, and TLC showed that loses data with no crash involved. [The rejected receipt book](#stored-receipts-lose-data) has the trace.
+
+## Core data
+
+| Type | Contents | Single writer |
+| --- | --- | --- |
+| `NodeID` | pod name plus a boot nonce, valid for one process lifetime | `Open` |
+| `Phase` | `Joining`, `Serving`, `Draining`, `Gone`, forward only | the lifecycle state machine |
+| `view` | sorted members with phases, this node's belief | the view goroutine |
+| `placement` | immutable rank table, behind an atomic pointer | `place`, a pure function |
+| `entry` | key, value bytes, `Version`, `ExpiresAt`, tombstone flag, hash | the shard lock |
+| `shard` | one (table, partition): entries in 64 digest buckets, `Digest`, `sealed` flag | the shard lock |
+| `outbox` | per-peer async writes, coalesced by key | the write path adds, the flusher removes |
+
+A shard is the unit of placement, sync, and handoff. Handing off whole shards means a drain compares a digest per shard and never scans keys one by one.
+
+Every phase rule lives in one table, so a new rule is one row and not a new branch:
+
+| Phase | Gets writes | Readers try it | May acknowledge a handoff | `Ready()` |
+| --- | --- | --- | --- | --- |
+| `Joining` | yes | last | yes | error |
+| `Serving` | yes | first | yes | nil |
+| `Draining` | no | after owners | no | error |
+| `Gone` | no | no | no | error |
+
+A restarted pod has a new `NodeID`, so it is a new member. Phase only moves forward, so a stale message cannot revive a draining node.
+
+## Every node computes placement alone
+
+A key hashes to one of P=1024 fixed partitions. For each partition, `place` ranks all members by a rendezvous score of (member, partition). Every role comes from that ranking:
+
+- `owners` are the first R `Serving` members.
+- `incoming` are `Joining` members inside the first R of `Serving` and `Joining`.
+- `outgoing` are `Draining` members inside the first R of `Serving` and `Draining`.
+
+The write set is `owners` plus `incoming`. The read order is `owners`, then `outgoing`, then `incoming`. The same view gives the same placement on every node, with no messages.
+
+No node is special, so a rollout cannot remove anything the cluster depends on. This is the main reason for choosing derived placement over a coordinator. Rendezvous moves only the partitions a member ranks in, and top-2 is a prefix of top-3, so tables with different R share one rank table.
+
+## One exchange moves all bulk data
+
+Join sync, anti-entropy, rebalancing, and drain are the same pairwise exchange, so a fix to one fixes all of them.
+
+1. The sender offers `(shard, digest)` pairs. A matching digest moves no data.
+2. On a mismatch, the sender and receiver compare the 64 bucket digests.
+3. For each differing bucket, the sender lists `(keyHash, entryHash)` refs.
+4. The receiver asks for what it lacks and merges it. It then acknowledges the offer, which means "I hold every entry you offered, or something newer".
+
+The acknowledgement names the offer, and it does not claim the two digests are equal. A receiver keeps taking writes, so its own digest usually differs from a frozen offer. A matching digest is a shortcut that skips the transfer, and the ref comparison is what proves the receiver holds the entries.
+
+`Digest` is an XOR of entry hashes. It ignores order, and one write updates it in O(1). `apply` is idempotent, so a crash or retry repeats nothing that took effect.
+
+| Situation | Who runs it | Direction | Pace |
+| --- | --- | --- | --- |
+| Join sync | a joiner, for its `incoming` shards | pull | full speed |
+| New owner | a node that just entered `owners` | pull | at once |
+| Anti-entropy | owners, with each co-owner | both | every 30s |
+| Release | a node holding a shard it no longer owns | push | next tick |
+| Drain | a draining node | push | full speed |
+
+## Writes and reads
+
+`Set` stamps a `Version`, applies locally if this node is in the write set, queues the write for the other targets, and returns. The outbox coalesces by key and flushes every 5ms. `WriteAcks: n` waits for n acknowledgements instead.
+
+A write stays in the outbox until a target applies it. A refusal carries the responder's phase, so the sender corrects its view and sends the write to the new write set. That is why a lagging writer needs no special case during a drain.
+
+`Get` reads locally if this node holds the shard. Otherwise it asks the first node in the read order and hedges to the rest after 5ms. There is no quorum, so the first hit wins.
+
+## Join and sync
+
+1. `Open` draws a boot nonce, starts gossip, and publishes `Joining`.
+2. Peers add the node to the write set wherever it is `incoming`, so writes reach it during sync and no catch-up phase exists.
+3. The node pulls each `incoming` shard from `owners`, then `outgoing`.
+4. When every `incoming` shard has reconciled, the node publishes `Serving`, and `Ready` returns nil.
+
+`ReadyTimeout` makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout.
+
+## Drain and handoff
+
+`Shutdown(ctx, quiesce)` runs these steps:
+
+1. Set the phase to `Draining`. `Ready` starts returning `ErrDraining`.
+2. Seal every shard under its lock. A sealed shard refuses inbound writes and handoffs, and the refusal carries the phase. The seal is the snapshot, and nothing can arrive after it.
+3. Publish `Draining` and start `quiesce`.
+4. Push every held shard to the write set. Each receiver checks its own phase and merges under the same shard lock, so its acknowledgement proves it was not draining at that instant, and that it holds everything offered.
+5. If a peer refuses, offer further down the rank. Any non-draining member may take a shard, and it passes the shard to the owners later.
+6. When the gate opens, flush, call `memberlist.Leave`, and return the report.
+
+`Set` from your own handlers during a drain writes through synchronously to the write set, and returns `ErrNoCarrier` if nobody acknowledges. You see the failure, so nothing vanishes silently. `Get` keeps working from the sealed store.
+
+Exactly this gates exit:
+
+```text
+exit when  every shard has need acknowledgements of its sealed contents
+      and  the outbox is empty
+      and  quiesce returned
+or         ctx ends: report abandoned shards and return ErrDrainIncomplete
+
+need = min(R, 2)    first half of the ctx budget
+need = 1            second half, so one stalled peer cannot cost the whole deadline
+no carrier in view  the gate stays closed and the node waits for ctx
+```
+
+A draining node acknowledges nothing, so two drainers cannot satisfy each other. TLC finds that exact loss when a draining peer may acknowledge.
+
+One acknowledgement is enough when nothing crashes. It is not enough during a rollout with crashes, even with two copies of every write. A node exits on an ack from a peer that already held the data, the copy count falls to one, and that peer crashes. Waiting for two acknowledgements closes this at R=2, and only for writes made with `WriteAcks: 2` (TLC, one crash). A default async write can still die with its one holder before any handoff starts.
+
+The second half of the budget drops to one acknowledgement on purpose. Without that, one stalled peer holds the gate shut until SIGKILL, and if the stalled drain is the only carrier the data dies with it. A relaxed exit leaves one custodian, which beats none, but TLC confirms it loses the data if that custodian then crashes. The report names every relaxed shard.
+
+Concurrent drains are the normal case, not an edge case. Kubernetes moves on when a new pod is ready, so several pods can drain at once. The gate handles any number, as long as a non-draining member exists.
+
+## Release a shard without trusting old news
+
+Rebalancing means a non-draining node sometimes holds a shard it no longer owns. It frees that shard with the same steps as a drain, one shard at a time:
+
+1. Seal the shard, so it refuses inbound data.
+2. Hand it to `need` nodes in its write set, which must acknowledge now.
+3. Free it on those acknowledgements. On any refusal or timeout, unseal and try next pass.
+
+A sealed shard refuses inbound writes and handoffs, and sealing clears any earlier acknowledgements, so only acknowledgements earned during the seal can free the data. That closes the race below, because a node that is leaving cannot be relied on by a peer it is relying on. No receipt outlives the moment it was true. Safety needs no ordering between nodes. Pushing only to the write set exists to stop two nodes passing a shard back and forth, which wastes bandwidth and loses nothing.
+
+### Stored receipts lose data
+
+The exploration's strongest candidate kept a receipt book, and let a node release later on receipts it had collected, with custody allowed to move only up a fixed rank order. It read as sound, and an independent reviewer praised that invariant. TLC broke it in six steps with no crash:
+
+1. A client writes to node B.
+2. B replicates up to node A and keeps A's receipt.
+3. A receives SIGTERM and starts draining.
+4. A hands the shard to B, and B acknowledges.
+5. B, whose view is stale, releases its copy on A's old receipt.
+6. A exits on B's acknowledgement. No node holds the write.
+
+Requiring two receipts narrows this and does not close it. Voiding a node's receipts when it acknowledges a drainer fails too, because a receipt can also outlive a node that has already left. Expiring a receipt when its sender leaves the view does not help either, because the view is what is stale, and crash detection alone takes about 7s (derived). All these failures share one premise, that a receipt stays true after it is issued. Removing stored receipts removes the premise. This is why the design takes the seal from the other candidate.
+
+## Versions and conflicts
+
+`Version` is a hybrid logical clock stamp, 48 bits of milliseconds and 16 logical, plus the writer's tag. Every message carries a stamp, so a write that follows another through replication wins whatever the wall clocks say. Two writes that never saw each other order by wall clock, so "most recent" is accurate to clock skew plus replication lag. Stamps more than 5s ahead are refused and counted, so one bad clock cannot pin a key.
+
+Last-writer-wins is the default, and it is the right rule when the newest value is the answer, as in the upstream-limit example. It is the wrong rule for counting. Two workers that read 5 and both write 6 lose an increment.
+
+For counting, a table supplies a `Merge` function that must be commutative, associative, and idempotent. Each worker writes only its own slot, and the merge takes the larger count per slot.
+
+```go
+type Hits map[synccache.NodeID]uint32
+
+var hits = synccache.Define("hits-per-minute", synccache.TableConfig[Hits]{
+	Replication: synccache.Replicas(2),
+	TTL:         2 * time.Minute,
+	Merge:       maxPerSlot,
+})
+```
+
+Put the time window in the key, so the TTL removes old slots. Pod churn adds a slot per identity, and no node can safely prune them without coordination. gubernator solves the same problem differently, with one owner that totals hits. That owner is unstable here during view lag, so `Merge` is the design's answer unless you choose otherwise.
+
+## One scheme covers every replication level
+
+`Replication` is a number, and `AllNodes` is that number set to the member count. Nothing else branches on it.
+
+| | `Replicas(1)` | `Replicas(3)` | `AllNodes` |
+| --- | --- | --- | --- |
+| Memory per node, 1M keys, N=20 (derived) | 10 MB | 30 MB | 200 MB |
+| Reads | usually one hop | usually one hop | always local |
+| Crash | loses that node's shards | loses nothing unless all R die within the repair window | loses nothing |
+| Drain | pushes everything it holds | mostly digests and refs | mostly digests and refs |
+| Write fan-out | 1 | 3 | N-1 |
+
+groupcache cannot sit underneath. `golang/groupcache` has only `Get`, filling on a miss through a getter, so it cannot hold a value you push. `Replicas(1)` is the same code path with R=1, and it gains a safe drain that groupcache lacks.
+
+## Membership: gossip for membership, direct TCP for data
+
+Use `hashicorp/memberlist` for membership and phases, and one persistent TCP stream per peer for data.
+
+| Option | Verdict | Why |
+| --- | --- | --- |
+| memberlist gossip | chosen | One dependency and about 100 lines of delegate code. Suspicion and indirect probes stop a CPU-throttled pod being evicted mid-rollout, which is the worst moment for it. |
+| Direct connections | rejected | With no coordinator, each node needs N-1 heartbeats and a hand-rolled failure detector, which is hand-rolled gossip without its proofs. |
+| EndpointSlice watch | rejected | It needs RBAC, ties the library to Kubernetes, and cannot carry `Joining` or `Draining`. |
+
+Gossip stops being complex once you use a library for it. `Phase` rides in `NodeMeta`, and `UpdateNode` spreads it, so peers drop a draining node from placement in about 0.6s (derived, 200ms rounds, fan-out 3, N=20). Cache data never rides gossip.
+
+memberlist leaves two jobs to this library. A rejoin goroutine resolves seeds every 5s and calls `Join` on unknown addresses, because memberlist forgets dead nodes and a healed partition would stay split. `NodeID` adds a boot nonce, because memberlist defaults `Name` to the hostname.
+
+## Run it on Kubernetes
+
+```yaml
+strategy:
+  rollingUpdate:
+    maxUnavailable: 0   # required
+    maxSurge: 2         # at most R-1 for the strongest guarantee
+terminationGracePeriodSeconds: 30
+readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
+# Headless Service for seeds, with publishNotReadyAddresses: true.
+```
+
+`maxUnavailable: 0` is what makes readiness pace the rollout. Readiness is the main throttle, because a pod reports ready only after its sync, so a rollout cannot outrun replication. A higher value lets Kubernetes kill old pods before new ones are ready.
+
+`maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
+
+The grace period must cover the drain. A pod holding 30 MB drains in about 3s (derived, guessed 50 MB/s usable). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+
+## Failure behavior
+
+| Failure | What happens | Data outcome |
+| --- | --- | --- |
+| Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived). New owners pull from survivors | R>=2: only unflushed writes on that node. R=1: its shards are gone |
+| SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
+| Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
+| Network partition | Both sides declare the other dead, re-replicate, and accept writes. Rejoin merges within 5s of healing | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
+| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). `MaxBytes` turns this into refused writes |
+| Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
+| Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
+| Isolated start | DNS is empty for 3s, so a pod goes `Serving` empty. Rejoin merges it within 5s | Reads miss on it until it fills |
+| False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
+| Bad clock | Past 5s fast, its writes are refused and counted. Under that, it wins more conflicts | That pod's writes |
+
+Derived placement gives up some things a coordinator would provide. No node can answer "is every partition at R copies?", so you sum per-node metrics. Nothing damps a flapping pod centrally. Copies move about 1.6x to 1.9x the minimum per rollout (measured in an exploratory placement simulation that is not kept in this repo), which is about 8 MB/s across the cluster on a guessed workload of 1M keys at N=20. I accept all three to keep a rollout from deleting anything the cluster depends on.
+
+## What the model proves
+
+[`model/Drain.tla`](../model/Drain.tla) specifies write, join, drain, transfer, release, exit, and crash. [`model/scenarios.tsv`](../model/scenarios.tsv) lists each configuration and the verdict it must produce, and `check.sh` fails if any verdict differs.
+
+To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/check.sh`, which takes about 90 seconds (measured). Set `SLOW=1` to add the two largest rollouts, which took about 50 minutes in total (measured).
+
+| Property | Bounds | Result |
+| --- | --- | --- |
+| A graceful rollout loses no acknowledged write, with drains only | 3 of 5 nodes replaced, 1 write | holds, 1,114,060 states |
+| The design, with drains, seals, and releases, loses no acknowledged write during a rollout | 2 of 4 nodes replaced, 2 writes | holds, 8,911,448 states (slow) |
+| The same | 3 of 5 nodes replaced, 1 write | holds, 249,006,940 states (slow) |
+| The same, with no joins | 3 nodes, 2 partitions, 1 write | holds, 1,854,142 states |
+| Two exit acks with `WriteAcks: 2` survive one crash at R=2 during a rollout | 2 of 4 nodes replaced, 1 write | holds, 1,437,134 states |
+| A drain finishes while enough active peers remain | 2 of 3 nodes replaced, 1 write | holds, 9,326 states |
+| Exit without an ack | broken variant | loses data, as it must |
+| Draining peers acknowledge each other | broken variant | loses data, as it must |
+| Gate on a snapshot while still taking writes | broken variant | loses data, as it must |
+| Peers never acknowledge | broken variant | drain stalls, as it must |
+| Stored receipts, in any direction or upward only, with one or two acks, or voided on handoff | broken variants | lose data, as they must |
+| A sealed holder still acknowledges a drainer | broken variant | loses data, as it must |
+| A sealed holder still takes writes | broken variant | loses data, as it must |
+| One exit ack with one crash | limit of the design | loses data, which is why `need` is 2 |
+| Two exit acks with default async writes and one crash | limit of the design | loses data, which is why `WriteAcks: 2` exists |
+
+Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, and for the design's rollouts that a release really happens during the rollout. All 34 checks in `scenarios.tsv` give the expected verdict.
+
+The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. It does not cover network partitions, placement, clocks, or tombstones. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
+
+## How this design was chosen
+
+Two designs competed. One derived placement on every node. The other published an epoch-numbered assignment table from a rotating scribe. A cross-judge on a different model family scored them independently and recommended derived placement.
+
+This design takes derived placement as the base, because safety rests on no shared structure and there is less to build. The table design needed scribe election, fork ordering, and table distribution, then needed the same acknowledgement path anyway, because its table could not be trusted to gate exit.
+
+| Taken from the table design | Why |
+| --- | --- |
+| Seal, hand off, free | Replaces the receipt book that TLC broke |
+| `Shutdown(ctx, quiesce)` and `Ready() error` | The stop order cannot be wired wrongly |
+| 64 digest buckets per shard | A mismatch moves 1/64 of a shard's refs |
+| Treating concurrent drains as normal | Keeps `maxSurge` from being read as a guarantee |
+
+The exploration also rejected three other ideas. Raft over membership fails because voters would change at every rollout step with no disk. A Kubernetes Lease needs client-go and RBAC, and ties the library to Kubernetes. Per-key rendezvous with no partitions leaves no unit for digests or handoff.
+
+## Open questions
+
+- Should synccache exist, or should Olric change? A drain gate in Olric looks like a small patch, but the coordinator is structural. Tuning Olric and retesting with `experiments/olric-rollout` is the cheapest way to find out, and it would take hours where this library takes weeks (guessed).
+- Is last-writer-wins enough for your rate-limit case, or do you need exact counts? This design assumes last-writer-wins with `Merge` available. Counting at high volume may want owner aggregation, which is a further design step.
+- Should a stalled sync stop a rollout? The design fails open after `ReadyTimeout`, because a wedged cache blocking deploys seemed worse. The opposite is one setting.
+- What should a table do at its memory limit? Eviction diverges replicas and anti-entropy restores what was evicted, so the design refuses new keys at `MaxBytes`. Is that acceptable?
+- Every rollout runs two image versions. What happens when a value's encoding changes? A decode failure currently counts as a miss.
+- Does v1 need encryption? memberlist has `SecretKey`, and the data stream would need TLS.
+
+## First implementation step
+
+Build `place` and the reconcile planner as pure functions, with a deterministic in-memory cluster that fakes membership, peers, and the clock. Replay every row of the failure table against it before writing network code.
