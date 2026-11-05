@@ -1,0 +1,1021 @@
+package store
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/phroggyy/synccache/internal/placement"
+	"github.com/phroggyy/synccache/internal/version"
+)
+
+const (
+	ttl   = time.Minute
+	start = int64(1_700_000_000_000)
+)
+
+type testClock struct{ ms atomic.Int64 }
+
+func (c *testClock) now() time.Time          { return time.UnixMilli(c.ms.Load()) }
+func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
+
+func newStoreAt(t testing.TB, cfg Config, ms int64) (*Store, *testClock) {
+	t.Helper()
+	if cfg.TTL == 0 {
+		cfg.TTL = ttl
+	}
+	c := &testClock{}
+	c.ms.Store(ms)
+	s, err := New(cfg, version.NewClock(c.now), 99)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, c
+}
+
+func newStore(t testing.TB, cfg Config) (*Store, *testClock) { return newStoreAt(t, cfg, start) }
+
+// at is a Version written d after the test's start.
+func at(d time.Duration, origin uint64) version.Version {
+	return version.Version{Stamp: version.Stamp(start+d.Milliseconds()) << 16, Origin: origin}
+}
+
+func set(key, value string, v version.Version) Entry {
+	return Entry{Key: key, Value: []byte(value), Version: v}
+}
+
+func del(key string, v version.Version) Entry {
+	return Entry{Key: key, Version: v, Tombstone: true}
+}
+
+func mustApply(t testing.TB, s *Store, entries ...Entry) {
+	t.Helper()
+	for _, e := range entries {
+		if _, err := s.Apply(e); err != nil {
+			t.Fatalf("Apply(%q): %v", e.Key, err)
+		}
+	}
+}
+
+func shardOf(s *Store, key string) *Shard {
+	return s.Shard(placement.PartitionOf(placement.KeyHash(key)))
+}
+
+func wantValue(t testing.TB, s *Store, key, want string) {
+	t.Helper()
+	got, ok := s.Get(key)
+	if !ok || string(got) != want {
+		t.Fatalf("Get(%q) = %q, %v, want %q", key, got, ok, want)
+	}
+}
+
+func wantMiss(t testing.TB, s *Store, key string) {
+	t.Helper()
+	if got, ok := s.Get(key); ok {
+		t.Fatalf("Get(%q) = %q, want a miss", key, got)
+	}
+}
+
+// contents is everything a peer can observe of a store through the exchange.
+func contents(s *Store) map[placement.Partition][]Entry {
+	all := make(map[placement.Partition][]Entry)
+	for p := range placement.Partition(placement.Partitions) {
+		sh := s.Shard(p)
+		for b, d := range sh.BucketDigests() {
+			if d == 0 {
+				continue
+			}
+			var hashes []uint64
+			for _, ref := range sh.Refs(b) {
+				hashes = append(hashes, ref.KeyHash)
+			}
+			all[p] = append(all[p], sh.Read(b, hashes)...)
+		}
+	}
+	return all
+}
+
+func digests(s *Store) (all [placement.Partitions]Digest) {
+	for p := range all {
+		all[p] = s.Shard(placement.Partition(p)).Digest()
+	}
+	return all
+}
+
+func TestEntryHashAndBucketMatchAnIndependentImplementation(t *testing.T) {
+	tests := []struct {
+		entry  Entry
+		part   placement.Partition
+		bucket int
+		hash   Digest
+	}{
+		{
+			entry:  Entry{Key: "upstream-limits/acct-42", Value: []byte("remaining=7"), Version: version.Version{Stamp: 0x0190123456780003, Origin: 0xfeed}},
+			part:   716,
+			bucket: 52,
+			hash:   0xb55debd2333b9bc7,
+		},
+		{
+			entry:  Entry{Key: "upstream-limits/acct-42", Version: version.Version{Stamp: 0x0190123456780004, Origin: 0xfeed}, Tombstone: true},
+			part:   716,
+			bucket: 52,
+			hash:   0x6ea987608467ac5a,
+		},
+		{
+			entry:  Entry{Key: "", Version: version.Version{Stamp: 1 << 16, Origin: 1}},
+			part:   980,
+			bucket: 42,
+			hash:   0x591647d0fcfe8be2,
+		},
+		{
+			entry: Entry{
+				Key: "clé-ñ-日本語",
+				Value: func() []byte {
+					b := make([]byte, 64)
+					for i := range b {
+						b[i] = byte(i)
+					}
+					return b
+				}(),
+				Version: version.Version{Stamp: 0x0190123456780003, Origin: 0xbeef},
+			},
+			part:   878,
+			bucket: 17,
+			hash:   0x507a303035e1bfd7,
+		},
+	}
+	for _, tt := range tests {
+		s, _ := newStoreAt(t, Config{}, tt.entry.Version.Stamp.UnixMilli())
+		mustApply(t, s, tt.entry)
+		var want [Buckets]Digest
+		want[tt.bucket] = tt.hash
+		if got := s.Shard(tt.part).BucketDigests(); got != want {
+			t.Errorf("%q: bucket %d of partition %d does not hold %#x", tt.entry.Key, tt.bucket, tt.part, tt.hash)
+		}
+	}
+}
+
+func TestEntryHashKeepsItsFieldsApart(t *testing.T) {
+	hash := func(e Entry) uint64 { return newRecord(e).hash }
+	v := at(0, 1)
+	base := hash(set("key", "value", v))
+	for name, other := range map[string]Entry{
+		"value":   set("key", "valuf", v),
+		"key":     set("kez", "value", v),
+		"stamp":   set("key", "value", at(time.Millisecond, 1)),
+		"origin":  set("key", "value", at(0, 2)),
+		"deleted": del("key", v),
+	} {
+		if hash(other) == base {
+			t.Errorf("changing the %s did not change the hash", name)
+		}
+	}
+	if hash(set("ab", "c", v)) == hash(set("a", "bc", v)) {
+		t.Error(`key "ab" with value "c" collides with key "a" with value "bc"`)
+	}
+	if hash(del("key", v)) != hash(Entry{Key: "key", Value: []byte("ignored"), Version: v, Tombstone: true}) {
+		t.Error("a tombstone's hash depends on a value it does not keep")
+	}
+}
+
+func TestKeysOfOneShardSpreadOverEveryBucket(t *testing.T) {
+	const perBucket = 40
+	s, _ := newStore(t, Config{})
+	target := placement.Partition(7)
+	seen := 0
+	for i := 0; seen < Buckets*perBucket; i++ {
+		key := fmt.Sprintf("acct-%d", i)
+		if placement.PartitionOf(placement.KeyHash(key)) == target {
+			mustApply(t, s, set(key, "v", at(0, 1)))
+			seen++
+		}
+	}
+	for b := range Buckets {
+		if got := len(s.Shard(target).Refs(b)); got < perBucket/3 || got > perBucket*3 {
+			t.Errorf("bucket %d holds %d keys, want about %d", b, got, perBucket)
+		}
+	}
+}
+
+// maxPerSlot merges comma-separated "slot=count" pairs into canonical bytes.
+func maxPerSlot(a, b []byte) []byte {
+	slots := map[string]string{}
+	for _, value := range [][]byte{a, b} {
+		for pair := range strings.SplitSeq(string(value), ",") {
+			if slot, count, ok := strings.Cut(pair, "="); ok && count > slots[slot] {
+				slots[slot] = count
+			}
+		}
+	}
+	pairs := make([]string, 0, len(slots))
+	for slot, count := range slots {
+		pairs = append(pairs, slot+"="+count)
+	}
+	slices.Sort(pairs)
+	return []byte(strings.Join(pairs, ","))
+}
+
+func randomEntries(rng *rand.Rand, merge bool) []Entry {
+	entries := make([]Entry, 2+rng.IntN(40))
+	for i := range entries {
+		key := fmt.Sprintf("key-%d", rng.IntN(6))
+		v := at(time.Duration(rng.IntN(5))*time.Millisecond, uint64(rng.IntN(2)))
+		switch {
+		case merge:
+			entries[i] = set(key, fmt.Sprintf("slot%d=%d", rng.IntN(4), rng.IntN(10)), v)
+		case rng.IntN(4) == 0:
+			entries[i] = del(key, v)
+		default:
+			entries[i] = set(key, fmt.Sprintf("value-%d", rng.IntN(3)), v)
+		}
+	}
+	return entries
+}
+
+func TestApplyOrderDoesNotChangeTheResult(t *testing.T) {
+	for name, cfg := range map[string]Config{
+		"last writer wins": {},
+		"merge":            {Merge: maxPerSlot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rng := rand.New(rand.NewPCG(1, 2))
+			for range 100 {
+				entries := randomEntries(rng, cfg.Merge != nil)
+				first, _ := newStore(t, cfg)
+				mustApply(t, first, entries...)
+				for range 3 {
+					shuffled := slices.Clone(entries)
+					rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+					other, _ := newStore(t, cfg)
+					mustApply(t, other, shuffled...)
+					if digests(first) != digests(other) {
+						t.Fatalf("orders disagree on a digest for %+v", entries)
+					}
+					if got, want := fmt.Sprint(contents(other)), fmt.Sprint(contents(first)); got != want {
+						t.Fatalf("orders disagree on contents:\n%s\n%s", got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestApplyIsIdempotent(t *testing.T) {
+	for name, cfg := range map[string]Config{
+		"last writer wins": {},
+		"merge":            {Merge: maxPerSlot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rng := rand.New(rand.NewPCG(3, 4))
+			for range 100 {
+				entries := randomEntries(rng, cfg.Merge != nil)
+				once, _ := newStore(t, cfg)
+				mustApply(t, once, entries...)
+				replayed, _ := newStore(t, cfg)
+				for _, e := range entries {
+					mustApply(t, replayed, e, e)
+				}
+				mustApply(t, replayed, entries...)
+				if digests(once) != digests(replayed) {
+					t.Fatalf("replay changed a digest for %+v", entries)
+				}
+			}
+		})
+	}
+}
+
+func TestLaterVersionWins(t *testing.T) {
+	older, newer := set("k", "old", at(0, 9)), set("k", "new", at(time.Millisecond, 1))
+	for _, order := range [][]Entry{{older, newer}, {newer, older}} {
+		s, _ := newStore(t, Config{})
+		mustApply(t, s, order...)
+		wantValue(t, s, "k", "new")
+	}
+}
+
+func TestSameVersionWithDifferentValuesStillConverges(t *testing.T) {
+	a, b := set("k", "a", at(0, 1)), set("k", "b", at(0, 1))
+	x, _ := newStore(t, Config{})
+	y, _ := newStore(t, Config{})
+	mustApply(t, x, a, b)
+	mustApply(t, y, b, a)
+	if digests(x) != digests(y) {
+		t.Fatal("stores disagree after a tie")
+	}
+}
+
+func TestMergeKeepsBothSidesOfASharedVersion(t *testing.T) {
+	s, _ := newStore(t, Config{Merge: maxPerSlot})
+	mustApply(t, s, set("k", "a=1", at(0, 1)), set("k", "b=2", at(0, 1)), set("k", "c=3", at(-time.Second, 1)))
+	wantValue(t, s, "k", "a=1,b=2,c=3")
+}
+
+func TestMergeTableRefusesATombstone(t *testing.T) {
+	s, _ := newStore(t, Config{Merge: maxPerSlot})
+	mustApply(t, s, set("k", "a=1", at(0, 1)))
+	if _, err := s.Apply(del("k", at(time.Second, 1))); !errors.Is(err, ErrMergeTombstone) {
+		t.Fatalf("err = %v, want ErrMergeTombstone", err)
+	}
+	wantValue(t, s, "k", "a=1")
+}
+
+func TestDigestsFollowEveryChange(t *testing.T) {
+	s, c := newStore(t, Config{})
+	check := func(step string) {
+		t.Helper()
+		for p := range placement.Partition(placement.Partitions) {
+			sh := s.Shard(p)
+			var total Digest
+			for b, d := range sh.BucketDigests() {
+				var refs Digest
+				for _, ref := range sh.Refs(b) {
+					refs ^= Digest(ref.EntryHash)
+				}
+				if refs != d {
+					t.Fatalf("%s: bucket %d digest %#x, its refs give %#x", step, b, d, refs)
+				}
+				total ^= d
+			}
+			if total != sh.Digest() {
+				t.Fatalf("%s: shard digest %#x, its buckets give %#x", step, sh.Digest(), total)
+			}
+		}
+	}
+	mustApply(t, s, set("a", "1", at(0, 1)), set("b", "2", at(0, 1)))
+	for i := range 4 * placement.Partitions {
+		mustApply(t, s, set(fmt.Sprintf("acct-%d", i), "v", at(0, 1)))
+	}
+	check("insert")
+	mustApply(t, s, set("a", "3", at(time.Millisecond, 1)))
+	check("overwrite")
+	mustApply(t, s, del("b", at(time.Millisecond, 1)))
+	check("delete")
+	c.advance(2 * ttl)
+	s.Sweep()
+	check("sweep")
+	if digests(s) != ([placement.Partitions]Digest{}) {
+		t.Fatal("an empty store has a digest")
+	}
+}
+
+func heldBucket(t *testing.T, sh *Shard) int {
+	t.Helper()
+	for b, d := range sh.BucketDigests() {
+		if d != 0 {
+			return b
+		}
+	}
+	t.Fatal("no bucket holds anything")
+	return 0
+}
+
+func TestReadReturnsTheEntriesARefNames(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	mustApply(t, s, set("a", "1", at(0, 1)), del("b", at(0, 2)))
+	for _, e := range []Entry{set("a", "1", at(0, 1)), del("b", at(0, 2))} {
+		h := placement.KeyHash(e.Key)
+		sh := shardOf(s, e.Key)
+		b := heldBucket(t, sh)
+		got := sh.Read(b, []uint64{h})
+		if len(got) != 1 || got[0].Key != e.Key || got[0].Version != e.Version || got[0].Tombstone != e.Tombstone || !bytes.Equal(got[0].Value, e.Value) {
+			t.Fatalf("Read(%q) = %+v", e.Key, got)
+		}
+		if got := sh.Read(b, []uint64{h + 1}); len(got) != 0 {
+			t.Fatalf("Read of an unknown hash = %+v", got)
+		}
+	}
+}
+
+func TestRefsAndReadAreInAFixedOrder(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	sh := s.Shard(3)
+	var keys []string
+	for i := 0; len(keys) < 40*Buckets; i++ {
+		if key := fmt.Sprintf("acct-%d", i); shardOf(s, key) == sh {
+			keys = append(keys, key)
+			mustApply(t, s, set(key, "v", at(0, 1)))
+		}
+	}
+	for b := range Buckets {
+		refs := sh.Refs(b)
+		if !slices.IsSortedFunc(refs, func(x, y Ref) int { return cmp.Compare(x.KeyHash, y.KeyHash) }) {
+			t.Fatalf("bucket %d refs are out of order", b)
+		}
+		hashes := make([]uint64, len(refs))
+		for i, ref := range refs {
+			hashes[i] = ref.KeyHash
+		}
+		if !slices.IsSortedFunc(sh.Read(b, hashes), func(x, y Entry) int { return cmp.Compare(x.Key, y.Key) }) {
+			t.Fatalf("bucket %d entries are out of order", b)
+		}
+	}
+}
+
+func TestReadSurvivesAKeyHashCollision(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	a, b := newRecord(set("a", "1", at(0, 1))), newRecord(set("b", "2", at(0, 1)))
+	b.keyHash = a.keyHash
+	sh := s.shardOf(a.keyHash)
+	for _, r := range []*record{a, b} {
+		if err := sh.apply(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := sh.Read(heldBucket(t, sh), []uint64{a.keyHash}); len(got) != 2 {
+		t.Fatalf("Read = %+v, want both keys", got)
+	}
+}
+
+func TestSealedShardRefusesAllInboundData(t *testing.T) {
+	inbound := map[string]Entry{
+		"new key":   set("other-key-in-any-bucket", "v", at(0, 1)),
+		"newer":     set("k", "newer", at(time.Second, 1)),
+		"older":     set("k", "older", at(-time.Second, 1)),
+		"duplicate": set("k", "held", at(0, 1)),
+		"tombstone": del("k", at(time.Second, 1)),
+		"expired":   set("k", "dead", at(-2*ttl, 1)),
+	}
+	for name, e := range inbound {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newStore(t, Config{})
+			mustApply(t, s, set("k", "held", at(0, 1)))
+			sh := shardOf(s, e.Key)
+			sealed := sh.Seal()
+			before := sh.BucketDigests()
+			if _, err := s.Apply(e); !errors.Is(err, ErrSealed) {
+				t.Fatalf("err = %v, want ErrSealed", err)
+			}
+			if sh.Digest() != sealed || sh.BucketDigests() != before {
+				t.Fatal("a refused write changed the shard")
+			}
+			wantValue(t, s, "k", "held")
+			sh.Unseal()
+			if _, err := s.Apply(e); err != nil {
+				t.Fatalf("after Unseal: %v", err)
+			}
+		})
+	}
+}
+
+func TestSealCoversOneShard(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	shardOf(s, "k").Seal()
+	key := "acct-0"
+	for i := 1; shardOf(s, key) == shardOf(s, "k"); i++ {
+		key = fmt.Sprintf("acct-%d", i)
+	}
+	mustApply(t, s, set(key, "v", at(0, 1)))
+}
+
+func TestSealIsAPointAfterWhichNothingLands(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	sh := s.Shard(5)
+	var keys []string
+	for i := 0; len(keys) < 64; i++ {
+		if key := fmt.Sprintf("acct-%d", i); shardOf(s, key) == sh {
+			keys = append(keys, key)
+		}
+	}
+
+	var accepted [8]atomic.Int64
+	var refused atomic.Int64
+	var wg sync.WaitGroup
+	for w := range accepted {
+		wg.Go(func() {
+			for i := 1; ; i++ {
+				_, err := s.Apply(set(keys[(w*8+i)%len(keys)], "v", at(time.Duration(i)*time.Millisecond, uint64(w))))
+				if errors.Is(err, ErrSealed) {
+					refused.Add(1)
+					return
+				}
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				accepted[w].Add(1)
+			}
+		})
+	}
+	for accepted[0].Load() < 100 {
+		time.Sleep(time.Millisecond)
+	}
+	sealed := sh.Seal()
+	wg.Wait()
+	if got := sh.Digest(); got != sealed {
+		t.Fatalf("digest moved from %#x to %#x after the seal", sealed, got)
+	}
+	if refused.Load() != int64(len(accepted)) {
+		t.Fatalf("%d writers saw the seal, want %d", refused.Load(), len(accepted))
+	}
+}
+
+func TestSweepPassesOverASealedShard(t *testing.T) {
+	s, c := newStore(t, Config{})
+	mustApply(t, s, set("k", "v", at(0, 1)))
+	sh := shardOf(s, "k")
+	sealed := sh.Seal()
+	c.advance(ttl)
+	s.Sweep()
+	if sh.Digest() != sealed {
+		t.Fatal("a sweep changed a sealed shard")
+	}
+	wantMiss(t, s, "k")
+	sh.Unseal()
+	s.Sweep()
+	if sh.Digest() != 0 {
+		t.Fatal("a sweep after Unseal left the expired record")
+	}
+}
+
+func TestEntryExpiresAtItsStampPlusTTL(t *testing.T) {
+	s, c := newStore(t, Config{})
+	mustApply(t, s, set("k", "v", at(0, 1)))
+	c.advance(ttl - time.Millisecond)
+	wantValue(t, s, "k", "v")
+	c.advance(time.Millisecond)
+	wantMiss(t, s, "k")
+}
+
+func TestEntryExpiredOnArrivalIsAcceptedAndNotHeld(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	mustApply(t, s, set("k", "dead", at(-ttl, 1)))
+	wantMiss(t, s, "k")
+	if shardOf(s, "k").Digest() != 0 {
+		t.Fatal("the store kept an entry that had expired")
+	}
+}
+
+func TestTombstoneHoldsUntilItsTTLEnds(t *testing.T) {
+	s, c := newStore(t, Config{})
+	mustApply(t, s, del("k", at(0, 1)))
+	sh := shardOf(s, "k")
+
+	c.advance(ttl - time.Millisecond)
+	s.Sweep()
+	if sh.Digest() == 0 {
+		t.Fatal("the tombstone went before its TTL ended")
+	}
+	mustApply(t, s, set("k", "stale", at(-time.Millisecond, 1)))
+	wantMiss(t, s, "k")
+
+	c.advance(time.Millisecond)
+	s.Sweep()
+	if sh.Digest() != 0 {
+		t.Fatal("the tombstone outlived its TTL")
+	}
+}
+
+func TestDeletedKeyStaysDeletedWhenTheWriterClockRanAhead(t *testing.T) {
+	s, c := newStore(t, Config{})
+	fastWrite := set("k", "stale", at(4*time.Second, 1))
+	mustApply(t, s, fastWrite)
+
+	clock := s.clock
+	deletedAt := version.Version{Stamp: clock.Next(), Origin: 2}
+	if !deletedAt.After(fastWrite.Version) {
+		t.Fatal("the local clock did not observe the write it saw")
+	}
+	mustApply(t, s, del("k", deletedAt))
+
+	c.advance(ttl + 4*time.Second)
+	s.Sweep()
+	if shardOf(s, "k").Digest() != 0 {
+		t.Fatal("the tombstone did not expire")
+	}
+	mustApply(t, s, fastWrite)
+	wantMiss(t, s, "k")
+	if shardOf(s, "k").Digest() != 0 {
+		t.Fatal("a stale replica brought a swept key back")
+	}
+}
+
+func TestStampTooFarAheadIsRefused(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	_, err := s.Apply(set("k", "v", at(version.MaxAhead+time.Second, 1)))
+	if !errors.Is(err, ErrAhead) {
+		t.Fatalf("err = %v, want ErrAhead", err)
+	}
+	wantMiss(t, s, "k")
+	mustApply(t, s, set("k", "v", at(version.MaxAhead-time.Second, 1)))
+	wantValue(t, s, "k", "v")
+}
+
+func TestConfigValidation(t *testing.T) {
+	merge := func(a, b []byte) []byte { return a }
+	tests := []struct {
+		name string
+		cfg  Config
+		want error
+	}{
+		{"defaults with a TTL", Config{TTL: ttl}, nil},
+		{"merge with TTL-only", Config{TTL: ttl, Merge: merge}, nil},
+		{"LRU", Config{TTL: ttl, Eviction: LRU, MaxBytes: 1}, nil},
+		{"no TTL", Config{}, ErrNoTTL},
+		{"negative TTL", Config{TTL: -time.Second}, ErrNoTTL},
+		{"TTL under a millisecond", Config{TTL: time.Microsecond}, ErrNoTTL},
+		{"merge with LRU", Config{TTL: ttl, Eviction: LRU, Merge: merge}, ErrMergeLRU},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.cfg.Validate(); !errors.Is(err, tt.want) {
+				t.Fatalf("Validate() = %v, want %v", err, tt.want)
+			}
+			s, err := New(tt.cfg, version.NewClock(time.Now), 1)
+			if !errors.Is(err, tt.want) || (err != nil) != (s == nil) {
+				t.Fatalf("New() = %v, %v, want %v", s, err, tt.want)
+			}
+		})
+	}
+}
+
+func entryCost(key, value string) int64 {
+	return newRecord(set(key, value, at(0, 1))).cost()
+}
+
+func TestFullTableRefusesNewKeysOnly(t *testing.T) {
+	s, _ := newStore(t, Config{MaxBytes: entryCost("a", "1") + entryCost("b", "2")})
+	mustApply(t, s, set("a", "1", at(0, 1)), set("b", "2", at(0, 1)))
+	digest := digests(s)
+
+	if _, err := s.Apply(set("c", "3", at(0, 1))); !errors.Is(err, ErrFull) {
+		t.Fatalf("new key: err = %v, want ErrFull", err)
+	}
+	wantMiss(t, s, "c")
+	if digests(s) != digest {
+		t.Fatal("a refused write changed the store")
+	}
+
+	mustApply(t, s, set("a", "a longer value than before", at(time.Millisecond, 1)))
+	wantValue(t, s, "a", "a longer value than before")
+
+	mustApply(t, s, del("never-held", at(time.Millisecond, 1)))
+	mustApply(t, s, set("never-held", "stale", at(0, 1)))
+	wantMiss(t, s, "never-held")
+
+	if evicted, err := s.Apply(set("c", "3", at(0, 1))); !errors.Is(err, ErrFull) || evicted != nil {
+		t.Fatalf("TTL-only table: evicted %v, err %v", evicted, err)
+	}
+}
+
+func TestSetOverATombstoneCountsAsANewKey(t *testing.T) {
+	s, _ := newStore(t, Config{MaxBytes: entryCost("a", "") + entryCost("b", "2")})
+	mustApply(t, s, del("a", at(0, 1)), set("b", "2", at(0, 1)))
+	if _, err := s.Apply(set("a", "1", at(time.Millisecond, 1))); !errors.Is(err, ErrFull) {
+		t.Fatalf("err = %v, want ErrFull", err)
+	}
+	wantMiss(t, s, "a")
+}
+
+func TestFullTableTakesNewKeysOnceEntriesExpire(t *testing.T) {
+	s, c := newStore(t, Config{MaxBytes: entryCost("a", "1")})
+	mustApply(t, s, set("a", "1", at(0, 1)))
+	if _, err := s.Apply(set("b", "2", at(0, 1))); !errors.Is(err, ErrFull) {
+		t.Fatalf("err = %v, want ErrFull", err)
+	}
+	c.advance(ttl - time.Millisecond)
+	if _, err := s.Apply(set("b", "2", at(ttl-time.Millisecond, 1))); !errors.Is(err, ErrFull) {
+		t.Fatalf("one millisecond early: err = %v, want ErrFull", err)
+	}
+	c.advance(time.Millisecond)
+	mustApply(t, s, set("b", "2", at(ttl, 1)))
+	wantValue(t, s, "b", "2")
+}
+
+func TestRefusedWritesScanAtABoundedRate(t *testing.T) {
+	s, c := newStore(t, Config{MaxBytes: 2 * entryCost("a", "1")})
+	mustApply(t, s, set("a", "1", at(0, 1)), set("b", "2", at(time.Millisecond, 1)))
+
+	c.advance(ttl)
+	mustApply(t, s, set("c", "3", at(ttl, 1)))
+
+	c.advance(time.Millisecond)
+	if _, err := s.Apply(set("d", "4", at(ttl+time.Millisecond, 1))); !errors.Is(err, ErrFull) {
+		t.Fatalf("second scan in one interval: err = %v, want ErrFull", err)
+	}
+	wantMiss(t, s, "b")
+
+	c.advance(ttl / reclaimsPerTTL)
+	mustApply(t, s, set("d", "4", at(ttl+ttl/reclaimsPerTTL, 1)))
+	wantValue(t, s, "d", "4")
+}
+
+func TestBudgetIsReturnedByEveryRemoval(t *testing.T) {
+	const rounds, keys = 5, 20
+	cost := entryCost("key-00", "value-00")
+	s, c := newStore(t, Config{MaxBytes: keys * cost})
+	key := func(i int) string { return fmt.Sprintf("key-%02d", i) }
+	for round := range rounds {
+		v := at(time.Duration(round)*2*ttl, 1)
+		for i := range keys {
+			mustApply(t, s, set(key(i), "value-00", v))
+		}
+		if _, err := s.Apply(set("key-xx", "value-00", v)); !errors.Is(err, ErrFull) {
+			t.Fatalf("round %d: err = %v, want ErrFull", round, err)
+		}
+		for i := range keys / 2 {
+			mustApply(t, s, set(key(i), "value-11", at(time.Duration(round)*2*ttl+time.Millisecond, 1)))
+			mustApply(t, s, del(key(i), at(time.Duration(round)*2*ttl+2*time.Millisecond, 1)))
+		}
+		c.advance(2 * ttl)
+	}
+}
+
+// A tombstone keeps its key and overhead, so these tests use values large enough
+// that one eviction makes room, and a table with room for a few tombstones.
+func pad(value string) string { return value + strings.Repeat(".", 1024) }
+
+func fat(key, value string, v version.Version) Entry { return set(key, pad(value), v) }
+
+func lruTable(t testing.TB, keys int) (*Store, *testClock) {
+	return newStore(t, Config{Eviction: LRU, MaxBytes: int64(keys)*entryCost("a", pad("1")) + 4*entryCost("a", "")})
+}
+
+func TestLRUEvictsTheLeastRecentlyUsedKey(t *testing.T) {
+	s, _ := lruTable(t, 3)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)), fat("c", "3", at(0, 1)))
+	wantValue(t, s, "a", pad("1"))
+	mustApply(t, s, fat("b", "4", at(time.Millisecond, 1)))
+
+	evicted, err := s.Apply(fat("d", "5", at(0, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evicted) != 1 || evicted[0].Key != "c" || !evicted[0].Tombstone {
+		t.Fatalf("evicted %+v, want a tombstone for c", evicted)
+	}
+	wantMiss(t, s, "c")
+	wantValue(t, s, "a", pad("1"))
+	wantValue(t, s, "b", pad("4"))
+	wantValue(t, s, "d", pad("5"))
+}
+
+func TestEvictionTombstoneIsANormalWrite(t *testing.T) {
+	s, c := lruTable(t, 1)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	c.advance(time.Second)
+	evicted, err := s.Apply(fat("b", "2", at(time.Second, 1)))
+	if err != nil || len(evicted) != 1 {
+		t.Fatalf("evicted %+v, err %v", evicted, err)
+	}
+	tombstone := evicted[0]
+	if tombstone.Version.Origin != 99 {
+		t.Fatalf("tombstone origin %d, want this node's", tombstone.Version.Origin)
+	}
+
+	replica, _ := newStoreAt(t, Config{}, start+time.Second.Milliseconds())
+	mustApply(t, replica, fat("a", "1", at(0, 1)), tombstone)
+	wantMiss(t, replica, "a")
+	if replica.Shard(placement.PartitionOf(placement.KeyHash("a"))).Digest() != shardOf(s, "a").Digest() {
+		t.Fatal("the replica and the evicting node disagree")
+	}
+
+	c.advance(ttl - time.Millisecond)
+	s.Sweep()
+	if shardOf(s, "a").Digest() == 0 {
+		t.Fatal("the tombstone went before now plus TTL")
+	}
+	c.advance(time.Millisecond)
+	s.Sweep()
+	if shardOf(s, "a").Digest() != 0 {
+		t.Fatal("the tombstone outlived now plus TTL")
+	}
+}
+
+func TestEvictionTombstoneBeatsAVictimAheadOfTheLocalClock(t *testing.T) {
+	s, _ := lruTable(t, 1)
+	victim := fat("a", "1", at(4*time.Second, 1))
+	mustApply(t, s, victim)
+	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
+	if err != nil || len(evicted) != 1 {
+		t.Fatalf("evicted %+v, err %v", evicted, err)
+	}
+	if !evicted[0].Version.After(victim.Version) {
+		t.Fatalf("tombstone %+v does not beat victim %+v", evicted[0].Version, victim.Version)
+	}
+	mustApply(t, s, victim)
+	wantMiss(t, s, "a")
+}
+
+func TestNewerSetBeatsAnEvictionTombstoneInEitherOrder(t *testing.T) {
+	s, c := lruTable(t, 1)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
+	if err != nil || len(evicted) != 1 {
+		t.Fatalf("evicted %+v, err %v", evicted, err)
+	}
+	c.advance(time.Millisecond)
+	newer := fat("a", "new", version.Version{Stamp: evicted[0].Version.Stamp + 1, Origin: 1})
+
+	for _, order := range [][]Entry{{evicted[0], newer}, {newer, evicted[0]}} {
+		replica, _ := newStoreAt(t, Config{}, c.ms.Load())
+		mustApply(t, replica, fat("a", "1", at(0, 1)))
+		mustApply(t, replica, order...)
+		wantValue(t, replica, "a", pad("new"))
+	}
+}
+
+func TestEvictionLeavesAWriteThatLandedAfterTheVictimWasPicked(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)))
+	victim := s.lru.oldestUnsealed(s)
+	if victim.key != "a" {
+		t.Fatalf("victim %q", victim.key)
+	}
+	mustApply(t, s, fat("a", "newer", at(time.Millisecond, 1)))
+	if _, ok := s.shardOf(victim.keyHash).evict(victim); ok {
+		t.Fatal("eviction replaced a write it never saw")
+	}
+	wantValue(t, s, "a", pad("newer"))
+}
+
+func TestEvictionLeavesAShardSealedAfterTheVictimWasPicked(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	victim := s.lru.oldestUnsealed(s)
+	sh := s.shardOf(victim.keyHash)
+	sealed := sh.Seal()
+	if _, ok := sh.evict(victim); ok || sh.Digest() != sealed {
+		t.Fatal("eviction changed a shard sealed after it picked the victim")
+	}
+}
+
+func TestEvictionNeverLosesAWriteAheadOfItsTombstone(t *testing.T) {
+	const hot = "hot"
+	s, _ := lruTable(t, 4)
+	var newestSet, hotEvictions atomic.Uint64
+	var newestTombstone atomic.Uint64
+	stop := make(chan struct{})
+	var hotWriter, coldWriters sync.WaitGroup
+
+	hotWriter.Go(func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Microsecond):
+			}
+			stamp := s.clock.Next()
+			_, err := s.Apply(fat(hot, "v", version.Version{Stamp: stamp, Origin: 1}))
+			if err == nil {
+				newestSet.Store(uint64(stamp))
+			} else if !errors.Is(err, ErrFull) {
+				t.Error(err)
+				return
+			}
+		}
+	})
+	for w := range 4 {
+		coldWriters.Go(func() {
+			for i := range 20000 {
+				key := fmt.Sprintf("cold-%d-%d", w, i%8)
+				evicted, err := s.Apply(fat(key, "v", version.Version{Stamp: s.clock.Next(), Origin: 2}))
+				if err != nil && !errors.Is(err, ErrFull) {
+					t.Error(err)
+					return
+				}
+				for _, e := range evicted {
+					if e.Key == hot {
+						hotEvictions.Add(1)
+						for {
+							seen := newestTombstone.Load()
+							if uint64(e.Version.Stamp) <= seen || newestTombstone.CompareAndSwap(seen, uint64(e.Version.Stamp)) {
+								break
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+	coldWriters.Wait()
+	close(stop)
+	hotWriter.Wait()
+
+	if hotEvictions.Load() == 0 {
+		t.Fatal("the run never evicted the hot key, so it proves nothing")
+	}
+	if newestTombstone.Load() < newestSet.Load() {
+		wantValue(t, s, hot, pad("v"))
+	}
+}
+
+func TestLRUSkipsASealedShard(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)))
+	sh := shardOf(s, "a")
+	sealed := sh.Seal()
+
+	evicted, err := s.Apply(fat("c", "3", at(0, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evicted) != 1 || evicted[0].Key != "b" {
+		t.Fatalf("evicted %+v, want b", evicted)
+	}
+	if sh.Digest() != sealed {
+		t.Fatal("eviction changed a sealed shard")
+	}
+	wantValue(t, s, "a", pad("1"))
+}
+
+func TestLRUReturnsErrFullWhenOnlyTombstonesRemain(t *testing.T) {
+	s, c := lruTable(t, 2)
+	for i := range 64 {
+		mustApply(t, s, del(fmt.Sprintf("gone-%d", i), at(0, 1)))
+	}
+	evicted, err := s.Apply(fat("c", "3", at(0, 1)))
+	if !errors.Is(err, ErrFull) || len(evicted) != 0 {
+		t.Fatalf("evicted %+v, err %v, want ErrFull", evicted, err)
+	}
+	c.advance(ttl)
+	mustApply(t, s, fat("c", "3", at(ttl, 1)))
+}
+
+func TestLRUChurnWithinOneTTLEndsWithOnlyTombstones(t *testing.T) {
+	const room = 1000
+	value := strings.Repeat("v", 64)
+	key := func(i int) string { return fmt.Sprintf("worker-tier/k-%07d", i) }
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: room * entryCost(key(0), value)})
+	taken := 0
+	for {
+		if _, err := s.Apply(set(key(taken), value, at(0, 1))); errors.Is(err, ErrFull) {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		taken++
+	}
+	t.Logf("room for %d entries took %d new keys", room, taken)
+	if taken < room*5/4 || taken > room*3/2 {
+		t.Errorf("took %d new keys, want about %d", taken, room*27/20)
+	}
+	for i := range taken {
+		if _, ok := s.Get(key(i)); ok {
+			t.Fatalf("key %d is still live", i)
+		}
+	}
+}
+
+func TestLRUReturnsWhatItEvictedAlongWithErrFull(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: entryCost("a", pad("1")) + recordOverhead/2})
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
+	if !errors.Is(err, ErrFull) || len(evicted) != 1 {
+		t.Fatalf("evicted %+v, err %v, want one tombstone and ErrFull", evicted, err)
+	}
+}
+
+func TestLRUKeepsItsKeysWhenAnEntryCanNeverFit(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)))
+	evicted, err := s.Apply(set("huge", strings.Repeat("v", 100_000), at(0, 1)))
+	if !errors.Is(err, ErrFull) || len(evicted) != 0 {
+		t.Fatalf("evicted %+v, err %v, want ErrFull and no eviction", evicted, err)
+	}
+	wantValue(t, s, "a", pad("1"))
+}
+
+func TestLRUDropsExpiredEntriesBeforeEvicting(t *testing.T) {
+	s, c := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	c.advance(time.Second)
+	mustApply(t, s, fat("b", "2", at(time.Second, 1)))
+	c.advance(ttl - time.Second)
+	evicted, err := s.Apply(fat("c", "3", at(ttl, 1)))
+	if err != nil || len(evicted) != 0 {
+		t.Fatalf("evicted %+v, err %v, want room from the expired key", evicted, err)
+	}
+	wantValue(t, s, "b", pad("2"))
+}
+
+func TestSweptKeyLeavesTheLRUOrder(t *testing.T) {
+	s, c := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	c.advance(time.Second)
+	mustApply(t, s, fat("b", "2", at(time.Second, 1)))
+	c.advance(ttl - time.Second)
+	s.Sweep()
+	mustApply(t, s, fat("c", "3", at(ttl, 1)))
+	evicted, err := s.Apply(fat("d", "4", at(ttl, 1)))
+	if err != nil || len(evicted) != 1 || evicted[0].Key != "b" {
+		t.Fatalf("evicted %+v, err %v, want b", evicted, err)
+	}
+}
+
+func TestLRUOrderSurvivesDeletes(t *testing.T) {
+	s, _ := lruTable(t, 3)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)), fat("c", "3", at(0, 1)))
+	mustApply(t, s, del("a", at(time.Millisecond, 1)), fat("d", "4", at(0, 1)))
+	evicted, err := s.Apply(fat("e", "5", at(0, 1)))
+	if err != nil || len(evicted) != 1 || evicted[0].Key != "b" {
+		t.Fatalf("evicted %+v, err %v, want b", evicted, err)
+	}
+}

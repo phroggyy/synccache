@@ -15,6 +15,8 @@ type Stamp uint64
 
 func stampAt(t time.Time) Stamp { return Stamp(t.UnixMilli()) << logicalBits }
 
+func (s Stamp) UnixMilli() int64 { return int64(s >> logicalBits) }
+
 type Version struct {
 	Stamp  Stamp
 	Origin uint64
@@ -33,6 +35,8 @@ type Clock struct {
 }
 
 func NewClock(now func() time.Time) *Clock { return &Clock{now: now} }
+
+func (c *Clock) Now() time.Time { return c.now() }
 
 func (c *Clock) Next() Stamp {
 	for {

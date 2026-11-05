@@ -1,0 +1,189 @@
+package store
+
+import (
+	"fmt"
+	"runtime"
+	"runtime/debug"
+	"testing"
+	"time"
+
+	"github.com/phroggyy/synccache/internal/version"
+)
+
+const (
+	benchKeys  = 1 << 18
+	valueBytes = 64
+)
+
+func benchKey(i int) string { return fmt.Sprintf("worker-tier/k-%07d", i) } // 20 bytes
+
+func heapInUse() uint64 {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
+
+// heapPerEntry applies n distinct entries and returns the heap they hold, with the
+// empty store's fixed cost left out.
+func heapPerEntry(t testing.TB, cfg Config, n int, makeEntry func(key string, v version.Version) Entry) float64 {
+	keys := make([]string, n)
+	for i := range keys {
+		keys[i] = benchKey(i)
+	}
+	s, _ := newStore(t, cfg)
+	before := heapInUse()
+	v := at(0, 1)
+	for _, key := range keys {
+		e := makeEntry(string([]byte(key)), v)
+		mustApply(t, s, e)
+	}
+	after := heapInUse()
+	runtime.KeepAlive(s)
+	runtime.KeepAlive(keys)
+	return float64(after-before) / float64(n)
+}
+
+func liveEntry(key string, v version.Version) Entry {
+	return Entry{Key: key, Value: make([]byte, valueBytes), Version: v}
+}
+
+func deadEntry(key string, v version.Version) Entry {
+	return Entry{Key: key, Version: v, Tombstone: true}
+}
+
+func TestBytesPerEntryStayUnderThePlanLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("allocates a large table")
+	}
+	const limit = 400
+	for name, cfg := range map[string]Config{"TTL-only": {}, "LRU": {Eviction: LRU}} {
+		got := heapPerEntry(t, cfg, benchKeys, liveEntry)
+		t.Logf("%s: %.0f bytes per entry", name, got)
+		if got >= limit {
+			t.Errorf("%s: %.0f bytes per 64-byte entry, limit %d", name, got, limit)
+		}
+	}
+}
+
+func TestChargeTracksHeap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("allocates a large table")
+	}
+	for name, makeEntry := range map[string]func(string, version.Version) Entry{"entry": liveEntry, "tombstone": deadEntry} {
+		cfg := Config{Eviction: LRU}
+		got := heapPerEntry(t, cfg, benchKeys, makeEntry)
+		charged := float64(newRecord(makeEntry(benchKey(0), at(0, 1))).cost())
+		t.Logf("%s: heap %.0f bytes, charged %.0f", name, got, charged)
+		if charged < got*0.75 || charged > got*1.25 {
+			t.Errorf("%s: charged %.0f bytes for %.0f on the heap", name, charged, got)
+		}
+	}
+}
+
+func filled(b *testing.B, cfg Config) (*Store, []string) {
+	s, _ := newStore(b, cfg)
+	keys := make([]string, benchKeys)
+	for i := range keys {
+		keys[i] = benchKey(i)
+		mustApply(b, s, set(keys[i], string(make([]byte, valueBytes)), at(0, 1)))
+	}
+	debug.FreeOSMemory()
+	return s, keys
+}
+
+func BenchmarkGet(b *testing.B) {
+	for name, cfg := range map[string]Config{"ttl": {}, "lru": {Eviction: LRU}} {
+		b.Run(name, func(b *testing.B) {
+			s, keys := filled(b, cfg)
+			b.ResetTimer()
+			i := 0
+			for b.Loop() {
+				if _, ok := s.Get(keys[i&(benchKeys-1)]); !ok {
+					b.Fatal("miss")
+				}
+				i += 7919
+			}
+		})
+		b.Run(name+"-parallel", func(b *testing.B) {
+			s, keys := filled(b, cfg)
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				i := 0
+				for pb.Next() {
+					if _, ok := s.Get(keys[i&(benchKeys-1)]); !ok {
+						b.Fatal("miss")
+					}
+					i += 7919
+				}
+			})
+		})
+	}
+}
+
+// BenchmarkApply overwrites with a new Version each time, so every iteration takes
+// the winning path and none is an idempotent no-op.
+func BenchmarkApply(b *testing.B) {
+	merge := func(a, b []byte) []byte { return b }
+	for name, cfg := range map[string]Config{"ttl": {}, "lru": {Eviction: LRU}, "merge": {Merge: merge}} {
+		b.Run(name, func(b *testing.B) {
+			s, keys := filled(b, cfg)
+			value := make([]byte, valueBytes)
+			writer := version.NewClock(func() time.Time { return time.UnixMilli(start) })
+			applied := 0
+			b.ResetTimer()
+			i := 0
+			for b.Loop() {
+				e := Entry{Key: keys[i&(benchKeys-1)], Value: value, Version: version.Version{Stamp: writer.Next(), Origin: 1}}
+				if _, err := s.Apply(e); err != nil {
+					b.Fatal(err)
+				}
+				applied++
+				i += 7919
+			}
+			b.StopTimer()
+			if digests(s) == ([1024]Digest{}) || applied == 0 {
+				b.Fatal("nothing was applied")
+			}
+		})
+	}
+}
+
+// BenchmarkEvict is a new key on a full LRU table, including the evictions it
+// causes. Values are large enough that tombstones do not fill the table first.
+func BenchmarkEvict(b *testing.B) {
+	s, c := newStore(b, Config{Eviction: LRU, MaxBytes: 1 << 24})
+	value := make([]byte, 1024)
+	writer := version.NewClock(c.now)
+	evictions, i := 0, 0
+	for b.Loop() {
+		if i%2048 == 0 {
+			c.advance(ttl / 8)
+		}
+		evicted, err := s.Apply(Entry{Key: benchKey(i), Value: value, Version: version.Version{Stamp: writer.Next(), Origin: 1}})
+		if err != nil {
+			b.Fatal(err)
+		}
+		evictions += len(evicted)
+		i++
+	}
+	b.ReportMetric(float64(evictions)/float64(b.N), "evictions/op")
+	if evictions == 0 {
+		b.Fatal("nothing was evicted")
+	}
+}
+
+// BenchmarkSweep is one scan of a full table that has nothing to remove yet, which
+// is what a table pays each time its oldest record expires.
+func BenchmarkSweep(b *testing.B) {
+	s, keys := filled(b, Config{})
+	mustApply(b, s, set(keys[0], "old", at(-ttl+time.Second, 1)))
+	now := s.nowMilli()
+	b.ResetTimer()
+	for b.Loop() {
+		for i := range s.shards {
+			s.shards[i].sweep(now)
+		}
+	}
+}
