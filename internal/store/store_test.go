@@ -1423,3 +1423,168 @@ func TestEvictionTombstoneDoesNotCoverAKeyWithTheSameHash(t *testing.T) {
 	wantMiss(t, s, crafted)
 	wantValue(t, s, victim, "live")
 }
+
+func liveKeys(s *Store, keys []string) int {
+	live := 0
+	for _, key := range keys {
+		if _, ok := s.Get(key); ok {
+			live++
+		}
+	}
+	return live
+}
+
+func TestLRUTableOfEntriesThatBeatADeleteStillTakesNewKeys(t *testing.T) {
+	const room = 5000
+	key := func(i int) string { return fmt.Sprintf("acct-%05d", i) }
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: room * entryCost(key(0), "")})
+	var keys []string
+	for i := 0; ; i++ {
+		keys = append(keys, key(i))
+		mustApply(t, s, del(key(i), at(0, 1)))
+		evicted, err := s.Apply(set(key(i), "", at(time.Millisecond, 1)))
+		if err != nil {
+			t.Fatalf("key %d: %d evictions and %v, with %d live keys left", i, len(evicted), err, liveKeys(s, keys))
+		}
+		if len(evicted) > 0 {
+			if len(evicted) > 2 {
+				t.Errorf("key %d took %d evictions, want the two that make its room", i, len(evicted))
+			}
+			break
+		}
+	}
+	if got, want := liveKeys(s, keys), len(keys)-2; got != want {
+		t.Fatalf("%d live keys, want %d", got, want)
+	}
+}
+
+func TestLRUEvictsNothingForAWriteEvictionCannotSave(t *testing.T) {
+	s, _ := lruTable(t, 4)
+	keys := []string{"a", "b", "c", "d"}
+	for _, key := range keys {
+		mustApply(t, s, fat(key, "1", at(0, 1)))
+	}
+	for i := range 40 {
+		mustApply(t, s, del(fmt.Sprintf("gone-%d", i), at(0, 1)))
+	}
+	for used := s.used.Load(); used < 5*entryCost("a", pad("1")); used = s.used.Load() {
+		mustApply(t, s, del(fmt.Sprintf("gone-%d", used), at(0, 1)))
+	}
+	evicted, err := s.Apply(fat("e", "5", at(0, 1)))
+	if !errors.Is(err, ErrFull) || len(evicted) != 0 {
+		t.Fatalf("%d evictions, err %v, want ErrFull and none", len(evicted), err)
+	}
+	if got := liveKeys(s, keys); got != len(keys) {
+		t.Fatalf("%d of %d keys left after a refused write", got, len(keys))
+	}
+}
+
+func TestLRUEvictsNothingWhenSealedShardsHoldTheRoomItNeeds(t *testing.T) {
+	s, _ := lruTable(t, 3)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)))
+	small := set("c", "3", at(0, 1))
+	mustApply(t, s, small)
+	shardOf(s, "a").Seal()
+	shardOf(s, "b").Seal()
+	evicted, err := s.Apply(set("huge", pad(pad("v")), at(0, 1)))
+	if !errors.Is(err, ErrFull) || len(evicted) != 0 {
+		t.Fatalf("evicted %+v, err %v, want ErrFull and none", evicted, err)
+	}
+	wantValue(t, s, "c", "3")
+
+	shardOf(s, "a").Unseal()
+	shardOf(s, "b").Unseal()
+	if _, err := s.Apply(set("huge", pad(pad("v")), at(0, 1))); err != nil {
+		t.Fatalf("after Unseal: %v", err)
+	}
+	wantValue(t, s, "huge", pad(pad("v")))
+}
+
+// A replica that missed the delete still holds the value from before it. The new
+// owner must refuse that value after eviction takes the live entry and a full
+// budget takes the marker, even though the node that took the delete has left.
+func TestDeleteUnderALiveEntrySurvivesAHandoff(t *testing.T) {
+	before := set("k", "before the delete", at(0, 1))
+	deleted := del("k", at(time.Millisecond, 1))
+	after := set("k", "after the delete", at(2*time.Millisecond, 1))
+	for name, heldAlready := range map[string]bool{
+		"owner holds nothing":       false,
+		"owner holds the new value": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			leaving, _ := newStore(t, Config{Eviction: LRU})
+			mustApply(t, leaving, deleted, after)
+			stale, _ := newStore(t, Config{Eviction: LRU})
+			mustApply(t, stale, before)
+			owner, _ := newStore(t, Config{Eviction: LRU})
+			owner.evictions = newEvictions(1)
+			if heldAlready {
+				mustApply(t, owner, after)
+			}
+
+			pull(t, owner, leaving)
+			wantValue(t, owner, "k", "after the delete")
+			if digests(owner) != digests(leaving) {
+				t.Fatal("the handoff left the two nodes with different digests")
+			}
+
+			mustApply(t, owner, evict("k", after.Version), evict("fills-the-budget", at(0, 1)))
+			pull(t, owner, stale)
+			wantMiss(t, owner, "k")
+		})
+	}
+}
+
+func TestDeleteUnderAnEntrySpreadsByAntiEntropyAlone(t *testing.T) {
+	deleted := del("k", at(time.Millisecond, 1))
+	after := set("k", "after the delete", at(2*time.Millisecond, 1))
+	a, _ := newStore(t, Config{Eviction: LRU})
+	b, _ := newStore(t, Config{Eviction: LRU})
+	c, _ := newStore(t, Config{Eviction: LRU})
+	mustApply(t, a, after, deleted)
+	mustApply(t, b, after)
+	mustApply(t, c, after)
+	exchange(t, a, b)
+	exchange(t, b, c)
+	if digests(a) != digests(c) {
+		t.Fatal("the delete did not reach the replica that never saw it")
+	}
+	mustApply(t, c, evict("k", after.Version))
+	wantMiss(t, c, "k")
+	if shardOf(c, "k").Digest() == 0 {
+		t.Fatal("evicting the entry did not put the delete back")
+	}
+}
+
+func TestDeleteUnderAnEntryExpiresOnItsOwnTTL(t *testing.T) {
+	s, c := newStore(t, Config{Eviction: LRU})
+	after := set("k", "after", at(time.Second, 1))
+	mustApply(t, s, del("k", at(0, 1)), after)
+
+	alone, _ := newStoreAt(t, Config{Eviction: LRU}, start+ttl.Milliseconds())
+	mustApply(t, alone, after)
+
+	c.advance(ttl)
+	s.Sweep()
+	if got, want := shardOf(s, "k").Digest(), shardOf(alone, "k").Digest(); got != want {
+		t.Fatalf("digest %#x after the delete expired, want the entry's %#x", got, want)
+	}
+	if got, want := s.used.Load(), entryCost("k", "after"); got != want {
+		t.Fatalf("%d bytes used after the delete expired, want %d", got, want)
+	}
+	wantValue(t, s, "k", "after")
+}
+
+func TestTableThatDoesNotEvictKeepsNoDeleteUnderAnEntry(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	after := set("k", "after", at(time.Second, 1))
+	mustApply(t, s, del("k", at(0, 1)), after)
+	alone, _ := newStore(t, Config{})
+	mustApply(t, alone, after)
+	if digests(s) != digests(alone) {
+		t.Fatal("a table that does not evict digests a delete that nothing can bring back")
+	}
+	if got, want := s.used.Load(), entryCost("k", "after"); got != want {
+		t.Fatalf("%d bytes used, want %d", got, want)
+	}
+}
