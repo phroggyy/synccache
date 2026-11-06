@@ -554,7 +554,11 @@ func TestSealIsAPointAfterWhichNothingLands(t *testing.T) {
 	for w := range accepted {
 		wg.Go(func() {
 			for i := 1; ; i++ {
-				_, err := s.Apply(set(keys[(w*8+i)%len(keys)], "v", at(time.Duration(i)*time.Millisecond, uint64(w))))
+				// i counts logical ticks, because a starved writer 0 leaves the rest running
+				// for millions of writes, and one millisecond each would pass the 5s cap.
+				v := at(0, uint64(w))
+				v.Stamp += version.Stamp(i)
+				_, err := s.Apply(set(keys[(w*8+i)%len(keys)], "v", v))
 				if errors.Is(err, ErrSealed) {
 					refused.Add(1)
 					return
