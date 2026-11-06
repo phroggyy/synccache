@@ -678,7 +678,11 @@ func wireSize(m protocol.Message) int {
 		}
 		return size
 	case protocol.Refs:
-		return header + 16*len(m.Refs) + len(m.Buckets)
+		size := header
+		for _, r := range m.Refs {
+			size += 33 + len(r.Key)
+		}
+		return size
 	case protocol.Want:
 		return header + 8*len(m.KeyHashes)
 	case protocol.Entries:

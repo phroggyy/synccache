@@ -184,7 +184,7 @@ func freedAfterCompare(t *testing.T, broken Broken) Verdict {
 	}
 	f.wire.take()
 
-	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: compared.Held, Buckets: []int{0}})
+	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: compared.Held})
 	return only[Outcome](t, f.wire).Verdict
 }
 
@@ -196,6 +196,32 @@ func TestReceiverRefusesToAckAShardItFreedAfterComparing(t *testing.T) {
 	}
 	if got := freedAfterCompare(t, Broken{AckAfterFree: true}); got != Acked {
 		t.Fatalf("with the rule removed the ack should be false: verdict %d", got)
+	}
+}
+
+func TestReceiverAcksWhatItHoldsNewerWithoutAskingForIt(t *testing.T) {
+	f := newFixture(t, store.Config{MaxBytes: 1 << 20, Eviction: store.LRU}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	part := placement.Partition(5)
+	key := keyInPart(part)
+	older, newer := entry(key, "old", stamp(f)), entry(key, "new", stamp(f)+1)
+	if _, err := f.store.Apply(newer); err != nil {
+		t.Fatal(err)
+	}
+	sender, _ := store.New(store.Config{TTL: time.Hour}, version.NewClock(func() time.Time { return f.now }))
+	if _, err := sender.Apply(older); err != nil {
+		t.Fatal(err)
+	}
+	var every []int
+	for b := range store.Buckets {
+		every = append(every, b)
+	}
+	refs := sender.Shard(part).Refs(every...)
+
+	offered := Refs{Session: 1, Shard: ShardID{"t", part}, Held: store.AnyGeneration, Refs: refs}
+	f.node.Handle("a", offered)
+	if got := only[Outcome](t, f.wire); got.Verdict != Acked {
+		t.Fatalf("outcome %+v", got)
 	}
 }
 

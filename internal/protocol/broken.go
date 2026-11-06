@@ -1,5 +1,11 @@
 package protocol
 
+import (
+	"slices"
+
+	"github.com/phroggyy/synccache/internal/store"
+)
+
 // Broken removes one rule per field, so a test can watch the loss that rule prevents.
 // The zero value is the design, and only tests set it. Each field before the blank line
 // has the name of the constant in model/Drain.tla that removes the same rule there. The
@@ -33,4 +39,25 @@ type Broken struct {
 	// ExchangesExpireAlone keeps a silent peer's other exchanges alive, so each waits for
 	// a listing slot and then its own timeout.
 	ExchangesExpireAlone bool
+	// ExactRefs asks for every entry the receiver does not hold byte for byte, so a sealed
+	// shard that has gone stale is sent whole on every attempt.
+	ExactRefs bool
+}
+
+func notHeldExactly(sh *store.Shard, refs []store.Ref) []uint64 {
+	var every []int
+	for b := range store.Buckets {
+		every = append(every, b)
+	}
+	held := make(map[store.Ref]struct{})
+	for _, ref := range sh.Refs(every...) {
+		held[ref] = struct{}{}
+	}
+	var want []uint64
+	for _, ref := range refs {
+		if _, ok := held[ref]; !ok {
+			want = append(want, ref.KeyHash)
+		}
+	}
+	return slices.Compact(want)
 }

@@ -246,7 +246,7 @@ func (n *Node) list(s *session) {
 		}
 	}
 	n.stats.Listings++
-	n.cfg.Cluster.Send(s.peer, Refs{Session: s.id, Shard: s.shard, Held: s.held, Buckets: differ, Refs: sh.Refs(differ...)})
+	n.cfg.Cluster.Send(s.peer, Refs{Session: s.id, Shard: s.shard, Held: s.held, Refs: sh.Refs(differ...)})
 }
 
 // onRefs compares refs, which proves nothing yet: the shard can change before this
@@ -257,17 +257,11 @@ func (n *Node) onRefs(from NodeID, m Refs) {
 		n.cfg.Cluster.Send(from, Outcome{Session: m.Session, Phase: n.phase, Verdict: Refused})
 		return
 	}
-	held := make(map[store.Ref]struct{})
-	for _, ref := range t.Store.Shard(m.Shard.Part).Refs(m.Buckets...) {
-		held[ref] = struct{}{}
+	sh := t.Store.Shard(m.Shard.Part)
+	want := sh.Lacks(m.Refs)
+	if n.broken.ExactRefs {
+		want = notHeldExactly(sh, m.Refs)
 	}
-	var want []uint64
-	for _, ref := range m.Refs {
-		if _, ok := held[ref]; !ok {
-			want = append(want, ref.KeyHash)
-		}
-	}
-	want = slices.Compact(want)
 	if len(want) == 0 {
 		n.finish(from, m.Session, m.Shard, m.Held, 0, nil, true)
 		return

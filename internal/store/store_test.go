@@ -584,6 +584,82 @@ func TestSealIsAPointAfterWhichNothingLands(t *testing.T) {
 	}
 }
 
+// Lacks must answer for merge without the value. A wrong "no" would be a false ack. A
+// wrong "yes" would only move data, and a sealed shard would then be sent whole forever.
+func TestLacksAgreesWithWhatAMergeWouldDo(t *testing.T) {
+	configs := map[string]Config{
+		"ttl only": {},
+		"lru":      {MaxBytes: 1 << 20, Eviction: LRU},
+		"merge": {Merge: func(a, b []byte) []byte {
+			if string(a) > string(b) {
+				return a
+			}
+			return b
+		}},
+	}
+	for name, cfg := range configs {
+		t.Run(name, func(t *testing.T) {
+			rng := rand.New(rand.NewPCG(1, 2))
+			keys := sameShard(t, 4)
+			for range 5000 {
+				s, _ := newStore(t, cfg)
+				sh := s.Shard(placement.PartitionOf(placement.KeyHash(keys[0])))
+				for range rng.IntN(6) {
+					_, _ = s.Apply(randomEntry(rng, keys, cfg, true))
+				}
+				e := randomEntry(rng, keys, cfg, false)
+				ref := newRecord(e).ref()
+				before := sh.Digest()
+				lacks := len(sh.Lacks([]Ref{ref})) > 0
+				if _, err := s.Apply(e); err != nil {
+					t.Fatal(err)
+				}
+				// A merge rule needs the value, so a merge table can only say yes to be safe.
+				changed := sh.Digest() != before
+				if changed && !lacks || lacks && !changed && cfg.Merge == nil {
+					t.Fatalf("Lacks said %v for %+v, and the merge changed the shard: %v", lacks, ref, changed)
+				}
+			}
+		})
+	}
+}
+
+func sameShard(t *testing.T, n int) []string {
+	t.Helper()
+	var keys []string
+	for i := 0; len(keys) < n; i++ {
+		key := fmt.Sprintf("acct-%d", i)
+		if placement.PartitionOf(placement.KeyHash(key)) == 5 {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// randomEntry draws versions from a small range, so that ties and repeats come up.
+func randomEntry(rng *rand.Rand, keys []string, cfg Config, evictions bool) Entry {
+	key := keys[rng.IntN(len(keys))]
+	v := at(time.Duration(rng.IntN(5))*time.Millisecond, uint64(rng.IntN(2)))
+	switch n := rng.IntN(6); {
+	case cfg.Merge == nil && n < 2:
+		return del(key, v)
+	case cfg.Eviction == LRU && evictions && n == 2:
+		return evict(key, v)
+	}
+	return set(key, string(rune('a'+rng.IntN(3))), v)
+}
+
+// A key hash can be forged, so a newer entry under the same hash proves nothing.
+func TestLacksIsNotFooledByANewerEntryUnderTheSameKeyHash(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	mustApply(t, s, set("held", "v", at(time.Second, 1)))
+	forged := newRecord(set("offered", "v", at(0, 1))).ref()
+	forged.KeyHash = placement.KeyHash("held")
+	if got := shardOf(s, "held").Lacks([]Ref{forged}); !slices.Equal(got, []uint64{forged.KeyHash}) {
+		t.Fatalf("lacks %v", got)
+	}
+}
+
 func TestSweepPassesOverASealedShard(t *testing.T) {
 	s, c := newStore(t, Config{})
 	mustApply(t, s, set("k", "v", at(0, 1)))
@@ -1240,17 +1316,7 @@ func pull(t testing.TB, dst, src *Store) {
 			if have[b] == offered[b] {
 				continue
 			}
-			held := make(map[Ref]bool)
-			for _, ref := range to.Refs(b) {
-				held[ref] = true
-			}
-			var want []uint64
-			for _, ref := range from.Refs(b) {
-				if !held[ref] {
-					want = append(want, ref.KeyHash)
-				}
-			}
-			mustApply(t, dst, from.Read(want)...)
+			mustApply(t, dst, from.Read(to.Lacks(from.Refs(b)))...)
 		}
 	}
 }

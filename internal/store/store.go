@@ -81,9 +81,15 @@ type Entry struct {
 	Kind    Kind
 }
 
+// Ref is an entry without its value, which is enough for a receiver to decide whether
+// it lacks the entry. It names the key itself, because a key hash can be forged, and a
+// newer entry under a forged hash must not pass for this one.
 type Ref struct {
 	KeyHash   uint64
 	EntryHash uint64
+	Key       string
+	Version   version.Version
+	Tombstone bool
 }
 
 type Digest uint64
@@ -396,6 +402,14 @@ func newRecord(e Entry) *record {
 		hash:      entryHash(keyHash, e.Version, tombstone, e.Value),
 		tombstone: tombstone,
 	}
+}
+
+func (r *record) ref() Ref {
+	return Ref{KeyHash: r.keyHash, EntryHash: r.hash, Key: r.key, Version: r.version, Tombstone: r.tombstone}
+}
+
+func (ref Ref) record() *record {
+	return &record{key: ref.Key, version: ref.Version, keyHash: ref.KeyHash, hash: ref.EntryHash, tombstone: ref.Tombstone}
 }
 
 func (r *record) entry() Entry {

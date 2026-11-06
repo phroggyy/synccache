@@ -76,7 +76,6 @@ type Refs struct {
 	Session Session
 	Shard   ShardID
 	Held    store.Generation
-	Buckets []int
 	Refs    []store.Ref
 }
 

@@ -144,6 +144,15 @@ func TestADrainOfAStaleShardEarnsItsSecondAck(t *testing.T) {
 			if r := Draw(seed).Run(); r.Loss != nil || r.Stuck != nil {
 				t.Fatalf("loss %v, stuck %v", r.Loss, r.Stuck)
 			}
+			s := Draw(seed)
+			s.Broken = protocol.Broken{ExactRefs: true}
+			r := s.Run()
+			if r.Loss != nil {
+				t.Fatal(r.Loss)
+			}
+			if r.Stuck == nil {
+				t.Fatal("with the rule removed this drain should leave on one ack, so this test proves nothing")
+			}
 		})
 	}
 }
