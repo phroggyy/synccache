@@ -450,17 +450,17 @@ An LRU table returns `ErrFull` only when evicting everything it may would still 
 
 ### Size a pod from `MaxBytes`
 
-`MaxBytes` is not the memory a process uses. For each table on one node, the live heap after a garbage collection is at most:
+`MaxBytes` is not the memory a process uses. In every case measured, the live heap of one table on one node, after a garbage collection, stayed within this bound:
 
 ```text
   1.25 x MaxBytes              entries
 + max(MaxBytes/16, 128 KiB)    eviction tombstones, LRU tables only
-+ 0.6 MB                       the table's 1024 shards
++ 1.1 MB                       the table's 1024 shards, 0.6 MB, and their maps, up to 0.5 MB
 ```
 
-`TestHeapStaysInsideTheDocumentedBound` measures this on Go 1.26.4, arm64, for a table at its cap and again after new keys have turned it over four times. It fails if any case passes the bound. Rerun it with `go test ./internal/store -run TestHeapStaysInsideTheDocumentedBound -v`.
+`TestHeapStaysInsideTheDocumentedBound` measures this on Go 1.26.4, arm64, for a table at its cap and again after new keys have turned it over four times. It fails if any case passes the bound. Rerun it with `go test ./internal/store -run TestHeapStaysInsideTheDocumentedBound -v`. This is a measured limit and not a proof, so a shape nobody has tried could pass it.
 
-How much of the 1.25 you use depends on your entries. The table gives heap per byte of `MaxBytes` after churn, with tombstones and the fixed cost left out (measured).
+How much of the 1.25 you use depends on your entries. The table gives heap per byte of `MaxBytes` after churn on a 16 MiB table, with tombstones and the empty table's 0.6 MB left out (measured).
 
 | Entries | Heap per byte of `MaxBytes` |
 | --- | --- |
@@ -471,7 +471,9 @@ How much of the 1.25 you use depends on your entries. The table gives heap per b
 | 64 B values with keys of 8 B to 129 B | 0.96 to 1.05 |
 | Values that grew from 0 B to 4 KiB during the churn | 0.99 |
 
-The heap passes `MaxBytes` in most of these rows, so leave the headroom. Small entries pass it because Go map slots cost more than the 160 bytes allow once a shard's map has doubled. Awkward sizes pass it because Go rounds an allocation up to a size class and the charge counts the bytes you wrote. Go rounds a 32,769-byte value up to 40,960, which is the worst case at 1.25 (derived). A table whose values fill their size class stays near 1.0.
+The heap passes `MaxBytes` in several of these rows before tombstones and the fixed cost, so leave the headroom. Small entries pass it because Go map slots cost more than the 160 bytes allow once a shard's map has doubled. Awkward sizes pass it because Go rounds an allocation up to a size class and the charge counts the bytes you wrote. Go rounds a 32,769-byte value up to 40,960, which makes 1.25 the allocator's worst case (derived). A table whose values fill their size class stays near 1.0.
+
+A small table pays more per byte, because each of its 1024 shards keeps a Go map of 250 to 500 bytes once it holds entries, however little those entries weigh. A 1 MiB table reached 1.45 per byte when tiny values gave way to 32,769-byte values (measured). The last line of the bound covers this, so the bound still held at 1 MiB.
 
 Delete tombstones and key changes add to the bound, because they can pass the cap. An LRU table that took a delete under every entry charged 35.6 MB against a 16 MiB `MaxBytes`, and held 32.4 MB (measured). The heap followed the charge, so count a table's deletes per TTL as extra bytes at the key plus 160 each.
 
@@ -481,7 +483,7 @@ The garbage collector adds the rest. With the default `GOGC=100`, the heap grows
 pod memory limit >= 2.25 x (sum of table bounds + your application's live heap) + 10 MB
 ```
 
-A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 40 MB, so the limit is about 145 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 125 MB (derived). Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
+A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB, so the limit is about 147 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 125 MB (derived). Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
 
 ## Roadmap
 

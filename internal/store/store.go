@@ -175,7 +175,7 @@ func (s *Store) Apply(e Entry) (evicted []Entry, err error) {
 	}
 }
 
-// reclaimsPerTTL bounds the scans that writes pay for. A scan takes about 60ns per
+// reclaimsPerTTL bounds the scans that writes pay for. A scan takes about 25ns per
 // record (measured), and the oldest record of a full table expires every few
 // milliseconds, so without a bound a write would stall on a scan at each refusal.
 const reclaimsPerTTL = 64

@@ -17,8 +17,11 @@ const (
 	heapFactor = 1.25
 	// exactFactor is the same for values that fill their allocator size class.
 	exactFactor = 1.05
-	fixedHeap   = 620_000
-	turnovers   = 4
+	// emptyHeap is a table's 1024 shards. fixedHeap adds what their maps cost once each
+	// holds a few entries, which is 250 to 500 bytes whatever the entries weigh.
+	emptyHeap = 620_000
+	fixedHeap = 1_100_000
+	turnovers = 4
 )
 
 // heapCase fills one table to MaxBytes, then writes turnovers tables' worth of new
@@ -124,6 +127,12 @@ func heapCases() []heapCase {
 	for _, key := range []int{8, 33, 129} {
 		cases = append(cases, heapCase{name: fmt.Sprintf("lru-16MiB-%dB-keys", key), maxBytes: 16 * mib, eviction: LRU, key: key, value: 64, factor: heapFactor})
 	}
+	// A small table of tiny values fills every shard's map, then large values leave
+	// the maps nearly empty and too small to rebuild. These were the worst of 336
+	// shapes across table, key, and value sizes.
+	for _, maxBytes := range []int64{1 * mib, 2 * mib, 3 * mib, 4 * mib} {
+		cases = append(cases, heapCase{name: fmt.Sprintf("lru-%dMiB-values-grow-1B-to-32769B", maxBytes/mib), maxBytes: maxBytes, eviction: LRU, key: 17, value: 1, churnValue: 32769, factor: heapFactor})
+	}
 	return cases
 }
 
@@ -137,8 +146,8 @@ func TestHeapStaysInsideTheDocumentedBound(t *testing.T) {
 	for _, c := range heapCases() {
 		t.Run(c.name, func(t *testing.T) {
 			r := c.run(t)
-			if r.empty > fixedHeap {
-				t.Errorf("an empty table holds %d bytes, fixed cost %d", r.empty, fixedHeap)
+			if r.empty > emptyHeap {
+				t.Errorf("an empty table holds %d bytes, want at most %d", r.empty, emptyHeap)
 			}
 			bound := c.bound(r.used)
 			over := func(heap int64) float64 {
