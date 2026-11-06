@@ -8,7 +8,7 @@ import (
 
 const (
 	// evictionShare makes the budget for eviction tombstones 1/16 of MaxBytes. A 30 MB
-	// table holds about 20,000, which covers one 30s anti-entropy pass at about 680
+	// table holds about 20,000, which covers one 30s anti-entropy pass at about 650
 	// evictions a second (derived).
 	evictionShare = 16
 	// evictionBytes is the most one tombstone costs: its ring slot, its map slot, and

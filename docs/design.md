@@ -415,7 +415,7 @@ Eviction is a replicated delete of one version. The evicting node removes the en
 
 A node does not store an eviction tombstone as an entry. It holds a key hash and a `Version` in a table of its own, outside `MaxBytes`, digests, refs, and `Read`. The tombstone expires when its victim would have. A user `Delete` works differently. Its tombstone is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. A newer write still replaces it, and an eviction of that newer write takes its place.
 
-Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 96 KiB. Each is charged 96 bytes, against 49 to 85 bytes on the heap (measured), so a 30 MB table holds about 20,000 of them. That covers one 30s anti-entropy pass at about 680 evictions a second (derived). When the budget fills, the node drops its oldest tombstone. An LRU table therefore uses at most `MaxBytes`, plus the larger of `MaxBytes`/16 and 96 KiB, plus its fixed 1.1 MB, plus whatever key changes and delete tombstones add past the cap as described above.
+Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 96 KiB. Each is charged 96 bytes, against 49 to 85 bytes on the heap (measured), so a 30 MB table holds about 20,000 of them. That covers one 30s anti-entropy pass at about 650 evictions a second (derived). When the budget fills, the node drops its oldest tombstone. An LRU table therefore uses at most `MaxBytes`, plus the larger of `MaxBytes`/16 and 96 KiB, plus its fixed 1.1 MB, plus whatever key changes and delete tombstones add past the cap as described above.
 
 An evicted key can return. A replica that still holds the key can hand it back through anti-entropy once a node has dropped its tombstone, and the key may come back at an older version than the one evicted. It then lives until that entry's own TTL ends. For a cache this costs one stale read and some memory, and nothing else.
 
@@ -425,7 +425,7 @@ Digests count only entries, so holding, dropping, or expiring an eviction tombst
 
 A tombstone keeps only a key hash, so two keys with the same 64-bit hash share one. It can then refuse the other key's write, but only a write at or below the evicted version.
 
-An LRU table returns `ErrFull` only when nothing evictable remains, which means delete tombstones and sealed shards hold its bytes. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
+An LRU table returns `ErrFull` in two cases. An entry larger than `MaxBytes` can never fit, and it evicts nothing for it. Otherwise it refuses only when nothing evictable remains, which means delete tombstones and sealed shards hold its bytes. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
 
 `Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination.
 
