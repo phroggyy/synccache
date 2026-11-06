@@ -238,6 +238,47 @@ func TestSealingFreesOnlyOnAcksEarnedUnderThatSeal(t *testing.T) {
 	}
 }
 
+// lateAckAfterSeal opens a pull's exchange, lets a write land, seals the shard for
+// release, and only then delivers the ack the pull earned. That ack says nothing about
+// the write, so it must not free the shard.
+func lateAckAfterSeal(t *testing.T, broken Broken) (freed bool) {
+	t.Helper()
+	f := newFixture(t, store.Config{}, 1, broken, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	var part placement.Partition
+	for part = range placement.Partitions {
+		if !f.node.place.InWriteSet(part, 1, "self") {
+			break
+		}
+	}
+	id := ShardID{"t", part}
+	first := entry(keyInPart(part), "first", stamp(f))
+	f.node.Handle("a", Writes{Items: []WriteItem{{Table: "t", Entry: first}}})
+	f.wire.take()
+
+	f.node.Handle("a", Pull{Shards: []ShardID{id}})
+	pulled := only[Offer](t, f.wire).Items[0].Session
+	f.node.Handle("a", Writes{Items: []WriteItem{{Table: "t", Entry: entry(first.Key, "second", stamp(f)+1)}}})
+	f.wire.take()
+
+	f.now = f.now.Add(100 * time.Millisecond)
+	f.node.Tick()
+	if _, sealed := f.node.custody[id]; !sealed {
+		t.Fatal("no release sealed the shard")
+	}
+	f.node.Handle("a", Compared{Phase: phase.Serving, Items: []Comparison{{Session: pulled, Verdict: Acked}}})
+	return f.store.Shard(part).Empty()
+}
+
+func TestSealEndsExchangesOpenedBeforeIt(t *testing.T) {
+	if lateAckAfterSeal(t, Broken{}) {
+		t.Fatal("an ack earned before the seal freed what the seal holds")
+	}
+	if !lateAckAfterSeal(t, Broken{AckAcrossSeals: true}) {
+		t.Fatal("with the rule removed the late ack should free the shard, so this test proves nothing")
+	}
+}
+
 func TestRefusalWithAPhaseMovesAWriteToTheNewWriteSet(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving), member("b", phase.Serving))
 	f.serve()
