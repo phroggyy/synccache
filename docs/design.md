@@ -125,8 +125,8 @@ The phrase "at this moment" is the part that is easy to get wrong. An earlier dr
 | `Phase` | `Joining`, `Serving`, `Draining`, `Gone`, forward only | the lifecycle state machine |
 | `view` | sorted members with phases, this node's belief | the view goroutine |
 | `placement` | immutable rank table, behind an atomic pointer | `place`, a pure function |
-| `entry` | key, value bytes, `Version`, tombstone flag, hash, the newest delete it beat | the shard lock |
-| `shard` | one (table, partition): entries in 64 digest buckets, `Digest`, `sealed` flag | the shard lock |
+| `entry` | key, value bytes, `Version`, tombstone flag, hash | the shard lock |
+| `shard` | one (table, partition): one map of entries, one map of deletes under live entries, 64 bucket digests, `sealed` flag | the shard lock |
 | `evictions` | one table's eviction tombstones, each a seeded key fingerprint and a `Version` | the shard lock of the key, then its own lock |
 | `outbox` | per-peer async writes, coalesced by key | the write path adds, the flusher removes |
 
@@ -161,7 +161,7 @@ Join sync, anti-entropy, rebalancing, and drain are the same pairwise exchange, 
 
 1. The sender offers `(shard, digest)` pairs. A matching digest moves no data.
 2. On a mismatch, the sender and receiver compare the 64 bucket digests.
-3. For each differing bucket, the sender lists `(keyHash, entryHash)` refs.
+3. The sender lists `(keyHash, entryHash)` refs for the differing buckets.
 4. The receiver asks for what it lacks and merges it. It then acknowledges the offer, which means "I hold every entry you offered, or something newer, or an eviction covers it".
 
 The acknowledgement names the offer, and it does not claim the two digests are equal. A receiver keeps taking writes, so its own digest usually differs from a frozen offer. A matching digest is a shortcut that skips the transfer, and the ref comparison is what proves the receiver holds the entries.
@@ -169,6 +169,8 @@ The acknowledgement names the offer, and it does not claim the two digests are e
 An acknowledgement that rests on an eviction proves less than the other two cases. The receiver holds no entry for that key, and its tombstone may be dropped later. This applies only to a live entry at or below a version that an LRU table has evicted, so the entry was already on its way out of the cluster. [Memory limits](#memory-limits) has the rules, and [the model](#what-the-model-proves) does not cover them.
 
 `Digest` is an XOR of entry hashes. It ignores order, and one write updates it in O(1). `apply` is idempotent, so a crash or retry repeats nothing that took effect.
+
+A bucket exists only as a digest, and a shard keeps its entries in one map. Listing refs therefore scans the whole shard, so the sender names every differing bucket in one call. At 1024 entries a shard, which is 1M keys on a node, listing one bucket takes about 30µs and listing all 64 about 130µs (measured, `BenchmarkRefs`). A key has two refs when a delete sits under its live entry, and `Read` returns both entries.
 
 | Situation | Who runs it | Direction | Pace |
 | --- | --- | --- | --- |
@@ -332,6 +334,8 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 The grace period must cover the drain. A pod holding 30 MB drains in about 3s (derived, guessed 50 MB/s usable). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
+Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
+
 ## Failure behavior
 
 | Failure | What happens | Data outcome |
@@ -340,7 +344,7 @@ The grace period must cover the drain. A pod holding 30 MB drains in about 3s (d
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
 | Network partition | Both sides declare the other dead, re-replicate, and accept writes. Rejoin merges within 5s of healing | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
-| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, and refuse new keys only when nothing evictable remains |
+| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, and refuse a new key only when eviction cannot make room for it |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
 | Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
@@ -354,7 +358,7 @@ Derived placement gives up some things a coordinator would provide. No node can 
 
 [`model/Drain.tla`](../model/Drain.tla) specifies write, join, drain, transfer, release, exit, and crash. [`model/scenarios.tsv`](../model/scenarios.tsv) lists each configuration and the verdict it must produce, and `check.sh` fails if any verdict differs.
 
-To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/check.sh`, which takes about 90 seconds (measured). Set `SLOW=1` to add the two largest rollouts, which took about 50 minutes in total (measured).
+To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/check.sh`, which takes about 3 minutes (measured). Set `SLOW=1` to add the two largest rollouts, which took about 50 minutes in total, and a three-write delete row, which took about 3 minutes (measured).
 
 | Property | Bounds | Result |
 | --- | --- | --- |
@@ -373,12 +377,15 @@ To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/che
 | A sealed holder still takes writes | broken variant | loses data, as it must |
 | Evicting a version loses only that version and older | 3 nodes, 2 writes, with and without a rollout | holds, up to 826,595 states |
 | An eviction marker stamped "now" | broken variant | loses a newer write, as it must |
+| Some live node holds every acknowledged delete, even under a later live entry | 3 nodes, 2 writes, with and without a rollout | holds, up to 1,687,936 states |
+| The same, with a value from before the delete | 2 of 3 nodes replaced, 3 writes | holds, 26,044,613 states (slow) |
+| A handoff moves only a node's newest entry | broken variant | loses a delete, as it must |
 | One exit ack with one crash | limit of the design | loses data, which is why `need` is 2 |
 | Two exit acks with default async writes and one crash | limit of the design | loses data, which is why `WriteAcks: 2` exists |
 
-Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, and for the design's rollouts that a release really happens during the rollout. All 39 checks in `scenarios.tsv` give the expected verdict, 37 by default and 2 with `SLOW=1`.
+Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, for the design's rollouts that a release really happens during the rollout, and that a delete under a live entry outlives every original node. All 46 checks in `scenarios.tsv` give the expected verdict, 43 by default and 3 with `SLOW=1`.
 
-The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, tombstones, or the wait in `Open`. Eviction is modeled as a discard of one version, so `NoLoss` means an acknowledged write survives unless an eviction discarded that version or a newer one. The model covers the marker, its spread on the write path, dropping it, and an acknowledgement that rests on it. It does not cover a delete restored by an eviction, the fingerprint table, or memory bounds, which Go tests cover. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
+The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, TTLs, or the wait in `Open`. Eviction is modeled as a discard of one version, so `NoLoss` means an acknowledged write survives unless an eviction discarded that version or a newer one. The model covers the marker, its spread on the write path, dropping it, and an acknowledgement that rests on it. It covers a delete under a live entry, a handoff that carries it, and an eviction that leaves it as the key's entry. With no TTL in the model, a delete lasts forever there, so `NoDeleteLoss` speaks for a delete's TTL and no longer. The model does not cover the fingerprint table or memory bounds, which Go tests cover. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
 
 ## How this design was chosen
 
@@ -410,7 +417,7 @@ The exploration also rejected three other ideas. Raft over membership fails beca
 
 Every table has a TTL, and tombstones rely on it. A write expires at its stamp's time plus the TTL, and no entry stores another expiry. A later write therefore expires later on every clock, so a tombstone outlives everything it beat, and a stale replica cannot bring back a key after its tombstone has gone. An entry that has already expired when it arrives needs no holder, so `apply` accepts it and keeps nothing.
 
-`MaxBytes` caps a node's memory, and each table chooses what happens at that cap. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any delete tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add.
+`MaxBytes` caps what one table charges for its entries on one node, and each table chooses what happens at that cap. Each entry is charged its key, its value, and 160 bytes. The charge tracks the heap and is not the heap, so [size a pod](#size-a-pod-from-maxbytes) from the measured bound. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any delete tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add.
 
 - A TTL-only table is the default. `Set` returns `ErrFull` for new keys until entries expire. Writes pay for at most 64 scans per TTL, so a refusal can outlast an expiry by up to TTL/64.
 - A table with `Eviction: synccache.LRU` evicts its least recently used keys on that node, and each eviction frees the whole entry.
@@ -419,9 +426,15 @@ Eviction is a replicated delete of one version. The evicting node removes the en
 
 A node does not store an eviction tombstone as an entry. It holds a key fingerprint and a `Version` in a table of its own, outside `MaxBytes`, digests, refs, and `Read`. The tombstone expires when its victim would have.
 
-An eviction never removes a delete. A user `Delete` writes a tombstone that is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. A later `Set` can still replace it, as it always could. The live entry then remembers the newest delete it beat, and evicting that entry puts the delete back. A tombstone that a full budget can drop therefore never stands in for a delete. That memory stays on the node, so a node that received the later write and never saw the delete has nothing to put back. It learns the delete from any replica that holds it, because deletes are entries and the exchange moves them. A key's state is three maximums: its newest delete, its newest eviction, and its newest live entry above that eviction. That is why `apply` gives one answer in any order.
+An eviction never removes a delete. A user `Delete` writes a tombstone that is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. On a table that evicts, a later `Set` does not replace it. The delete stays under the live entry as an entry of its own, with its charge, its own ref, and its place in digests, and it expires on its own TTL. Evicting the live entry leaves the delete as the key's entry, and the eviction still frees the live entry's whole charge. A tombstone that a full budget can drop therefore never stands in for a delete.
 
-Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 128 KiB. Each is charged 128 bytes, against 65 to 111 bytes on the heap (measured, and flat over 20 turnovers of the budget), so a 30 MB table holds about 14,600 of them. That covers one 30s anti-entropy pass at about 490 evictions a second (derived). When the budget fills, the node drops its oldest tombstone, and raising a tombstone's version makes it the newest. An LRU table therefore uses at most `MaxBytes`, plus the larger of `MaxBytes`/16 and 128 KiB, plus its fixed 1.1 MB, plus whatever key changes and delete tombstones add past the cap as described above.
+Because a delete under a live entry is an entry, the exchange moves it. A node that received only the later write has a different digest, so it pulls the delete from any replica that holds it. The outbox can coalesce a delete into a later `Set`, and this is how the delete still arrives. A handoff carries the delete, and the exit gate covers it, so through a graceful rollout some live node holds every acknowledged delete until its TTL ends (TLC, with no crash).
+
+A value from before a delete can still return on a node that has not heard the delete. That node must have evicted the later entry, dropped its eviction tombstone, and taken the old value from a stale replica. The value lasts until the next exchange with a node that holds the delete. If every node that held the delete crashes first, the value lasts until its own TTL ends.
+
+A key's state is three maximums: its newest delete, its newest eviction, and its newest live entry above that eviction. The key holds the delete, and the live entry too if that is the higher of the two. That is why `apply` gives one answer in any order. A table that does not evict keeps no delete under a `Set`, because nothing removes that `Set` before everything the delete guarded has expired.
+
+Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 128 KiB. Each is charged 128 bytes, against 65 to 111 bytes on the heap (measured, and flat over 20 turnovers of the budget), so a 30 MB table holds about 14,600 of them. That covers one 30s anti-entropy pass at about 490 evictions a second (derived). When the budget fills, the node drops its oldest tombstone, and raising a tombstone's version makes it the newest.
 
 An evicted key can return. A replica that still holds the key can hand it back through anti-entropy once a node has dropped its tombstone, and the key may come back at an older version than the one evicted. It then lives until that entry's own TTL ends. For a cache this costs one stale read and some memory, and nothing else.
 
@@ -431,9 +444,44 @@ Digests count only entries, so holding, dropping, or expiring an eviction tombst
 
 A tombstone is keyed on a 64-bit fingerprint under a seed each node draws for itself, and not on the key hash. The key hash is unseeded wire format, and two keys that share it can be found in minutes on a laptop (measured), so a tombstone for one crafted key would otherwise refuse writes to another. Nobody outside the node knows the seed, and the fingerprint never leaves the node.
 
-An LRU table returns `ErrFull` in two cases. An entry larger than `MaxBytes` can never fit, and it evicts nothing for it. Otherwise it refuses only when nothing evictable remains, which means delete tombstones and sealed shards hold its bytes. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
+An LRU table returns `ErrFull` only when evicting everything it may would still leave no room. Delete tombstones and sealed shards hold bytes that no eviction frees, and an entry larger than `MaxBytes` can never fit. The table checks this first, so a refused write evicts nothing. Otherwise a write evicts its least recently used keys until it fits. Each eviction frees at least 160 bytes, so a table past the cap catches up on its next new key, and that key can evict more than its own size. A race can still return evictions with an error, because a seal or a delete can land between an eviction and the retry. Those evictions stand, and the caller replicates them. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
 
 `Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination.
+
+### Size a pod from `MaxBytes`
+
+`MaxBytes` is not the memory a process uses. For each table on one node, the live heap after a garbage collection is at most:
+
+```text
+  1.25 x MaxBytes              entries
++ max(MaxBytes/16, 128 KiB)    eviction tombstones, LRU tables only
++ 0.6 MB                       the table's 1024 shards
+```
+
+`TestHeapStaysInsideTheDocumentedBound` measures this on Go 1.26.4, arm64, for a table at its cap and again after new keys have turned it over four times. It fails if any case passes the bound. Rerun it with `go test ./internal/store -run TestHeapStaysInsideTheDocumentedBound -v`.
+
+How much of the 1.25 you use depends on your entries. The table gives heap per byte of `MaxBytes` after churn, with tombstones and the fixed cost left out (measured).
+
+| Entries | Heap per byte of `MaxBytes` |
+| --- | --- |
+| Values that fill a size class, such as 64 B, 1 KiB, 4 KiB, or 32 KiB | 0.94 to 1.00 |
+| Values under 64 B | 1.04 to 1.13 |
+| Values just past a size class, such as 1025 B, 4097 B, or 32,769 B | 1.01 to 1.21 |
+| Values of 256 KiB and up | 0.88 to 0.96 |
+| 64 B values with keys of 8 B to 129 B | 0.96 to 1.05 |
+| Values that grew from 0 B to 4 KiB during the churn | 0.99 |
+
+The heap passes `MaxBytes` in most of these rows, so leave the headroom. Small entries pass it because Go map slots cost more than the 160 bytes allow once a shard's map has doubled. Awkward sizes pass it because Go rounds an allocation up to a size class and the charge counts the bytes you wrote. Go rounds a 32,769-byte value up to 40,960, which is the worst case at 1.25 (derived). A table whose values fill their size class stays near 1.0.
+
+Delete tombstones and key changes add to the bound, because they can pass the cap. An LRU table that took a delete under every entry charged 35.6 MB against a 16 MiB `MaxBytes`, and held 32.4 MB (measured). The heap followed the charge, so count a table's deletes per TTL as extra bytes at the key plus 160 each.
+
+The garbage collector adds the rest. With the default `GOGC=100`, the heap grows to about twice its live size before each collection. Peak heap in use measured 1.96 to 2.25 times live heap, and process RSS measured about twice live heap plus 10 MB. So set:
+
+```text
+pod memory limit >= 2.25 x (sum of table bounds + your application's live heap) + 10 MB
+```
+
+A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 40 MB, so the limit is about 145 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 125 MB (derived). Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
 
 ## Roadmap
 
