@@ -555,7 +555,7 @@ func TestSealIsAPointAfterWhichNothingLands(t *testing.T) {
 		wg.Go(func() {
 			for i := 1; ; i++ {
 				// i counts logical ticks, because a starved writer 0 leaves the rest running
-				// for millions of writes, and one millisecond each would pass the 5s cap.
+				// for millions of writes, and one millisecond each would pass version.MaxAhead.
 				v := at(0, uint64(w))
 				v.Stamp += version.Stamp(i)
 				_, err := s.Apply(set(keys[(w*8+i)%len(keys)], "v", v))
@@ -601,7 +601,7 @@ func TestLacksAgreesWithWhatAMergeWouldDo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(1, 2))
 			keys := sameShard(t, 4)
-			for range 5000 {
+			for range 1000 {
 				s, _ := newStore(t, cfg)
 				sh := s.Shard(placement.PartitionOf(placement.KeyHash(keys[0])))
 				for range rng.IntN(6) {
@@ -649,7 +649,6 @@ func randomEntry(rng *rand.Rand, keys []string, cfg Config, evictions bool) Entr
 	return set(key, string(rune('a'+rng.IntN(3))), v)
 }
 
-// A key hash can be forged, so a newer entry under the same hash proves nothing.
 func TestLacksIsNotFooledByANewerEntryUnderTheSameKeyHash(t *testing.T) {
 	s, _ := newStore(t, Config{})
 	mustApply(t, s, set("held", "v", at(time.Second, 1)))

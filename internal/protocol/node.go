@@ -131,8 +131,7 @@ type Stats struct {
 	Listings uint64
 	// WritesAhead counts writes a peer refused for a stamp too far ahead.
 	WritesAhead uint64
-	// WritesNever counts writes a peer can never take, which only a rollout that changes
-	// a table's configuration can cause.
+	// WritesNever counts writes a peer can never take.
 	WritesNever uint64
 	// FreedSinceCompare counts exchanges that reached their last step after this node
 	// freed the shard they compared. The design refuses each one.

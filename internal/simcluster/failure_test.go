@@ -589,7 +589,7 @@ func TestFailureFullTargetDoesNotHoldADrainWhoseWriteAnotherNodeHolds(t *testing
 }
 
 // Nothing bounds this queue but the TTL, which is why docs/design.md leaves the outbox out
-// of a pod's size and P5 has to decide what a full cluster does with a default Set.
+// of a pod's size.
 func TestFailureFullOwnerKeepsAWriteNothingElseHoldsUntilItExpires(t *testing.T) {
 	const ttl = 5 * time.Second
 	opts := Defaults(12)

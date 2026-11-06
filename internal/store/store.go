@@ -223,8 +223,7 @@ func (s *Store) Receive(p placement.Partition, admit func() bool, held Generatio
 	}
 }
 
-// Fits reports whether a replica with nothing else in it could take e. An entry past
-// MaxBytes never fits, so a write of one has no target to wait for.
+// Fits reports whether a replica with nothing else in it could take e.
 func (s *Store) Fits(e Entry) bool {
 	r := record{key: e.Key, value: e.Value}
 	return e.Kind != Write || s.cfg.MaxBytes == 0 || r.cost() <= s.cfg.MaxBytes

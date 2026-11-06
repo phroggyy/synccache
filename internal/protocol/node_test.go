@@ -264,9 +264,6 @@ func TestSealingFreesOnlyOnAcksEarnedUnderThatSeal(t *testing.T) {
 	}
 }
 
-// lateAckAfterSeal opens a pull's exchange, lets a write land, seals the shard for
-// release, and only then delivers the ack the pull earned. That ack says nothing about
-// the write, so it must not free the shard.
 func lateAckAfterSeal(t *testing.T, broken Broken) (freed bool) {
 	t.Helper()
 	f := newFixture(t, store.Config{}, 1, broken, member("self", phase.Serving), member("a", phase.Serving))
@@ -651,8 +648,6 @@ func TestAFullTargetFallsOutOfTheOutboxOnceSomeNodeHoldsTheWrite(t *testing.T) {
 	})
 }
 
-// This is the case the rule above does not cover, and P5 owns it: nothing else holds the
-// write, so the outbox is its only copy.
 func TestAFullTargetKeepsAWriteNothingElseHolds(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
 	f.serve()

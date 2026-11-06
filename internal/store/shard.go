@@ -217,7 +217,7 @@ func (sh *Shard) Refs(buckets ...int) []Ref {
 	return refs
 }
 
-// Lacks returns the key hashes of the refs whose entries a merge here would change, in
+// Lacks returns the key hashes of the refs whose entries a merge here could change, in
 // the order of refs. A receiver that keeps taking writes soon holds something newer
 // than a sealed shard does, and asking for all of that would send the whole shard on
 // every attempt and keep none of it.
@@ -233,8 +233,7 @@ func (sh *Shard) Lacks(refs []Ref) []uint64 {
 	return slices.Compact(want)
 }
 
-// lacks answers for merge, and differs from join only where a merge rule would need the
-// value, so a merge table lacks whatever it does not hold exactly.
+// A merge rule needs the value, so a merge table lacks whatever it does not hold exactly.
 func (sh *Shard) lacks(r *record) bool {
 	if sh.needsNoHolder(r) {
 		return false
@@ -248,7 +247,7 @@ func (sh *Shard) lacks(r *record) bool {
 	case sh.store.cfg.Merge != nil, r.beats(old):
 		return true
 	}
-	return sh.shadows(r)
+	return sh.shadows(old, r)
 }
 
 // Read returns the shard's entries for these key hashes, in key order. A key the
@@ -313,7 +312,7 @@ func (sh *Shard) merge(r *record) error {
 	old := sh.entries.records[r.key]
 	next := s.join(old, r)
 	if next == old {
-		sh.shadow(r)
+		sh.shadow(old, r)
 		return nil
 	}
 	if !s.admit(old, next) {
@@ -328,9 +327,8 @@ func (sh *Shard) needsNoHolder(r *record) bool {
 	return s.expired(r.version, s.nowMilli()) || (!r.tombstone && s.evictions.covers(r.key, r.version))
 }
 
-// shadows reports whether d, which lost to the key's entry, should go under it.
-func (sh *Shard) shadows(d *record) bool {
-	if sh.store.lru == nil || !d.tombstone || sh.entries.records[d.key].tombstone {
+func (sh *Shard) shadows(old, d *record) bool {
+	if sh.store.lru == nil || !d.tombstone || old.tombstone {
 		return false
 	}
 	held := sh.shadowed.records[d.key]
@@ -338,9 +336,9 @@ func (sh *Shard) shadows(d *record) bool {
 }
 
 // shadow keeps a delete that lost to a live record, so eviction can put it back.
-func (sh *Shard) shadow(d *record) {
+func (sh *Shard) shadow(old, d *record) {
 	s := sh.store
-	if !sh.shadows(d) {
+	if !sh.shadows(old, d) {
 		return
 	}
 	if held := sh.shadowed.records[d.key]; held != nil {

@@ -16,7 +16,6 @@ import (
 // replay one schedule with its steps printed:
 //
 //	go test ./internal/simcluster -run TestRollout -schedules=100000 -timeout=4h
-//	go test ./internal/simcluster -run TestRollout -seedbase=7000000 -schedules=30000 -timeout=4h
 //	go test ./internal/simcluster -run TestRollout/graceful -seed=4242 -v
 var (
 	schedules = flag.Uint64("schedules", defaultSchedules, "seeded rollouts per test")
@@ -134,10 +133,9 @@ func witness(t *testing.T, total sweep) {
 	}
 }
 
-// A receiver that keeps taking writes soon holds something newer than every entry a
-// sealed shard holds. These three fresh seeds found a drain that kept asking such a
-// receiver for all of it, one lost message from starting over, until half its budget
-// had gone and it left on one ack.
+// These three fresh seeds found a receiver that kept asking a stale sealed shard for all
+// of it, one lost message from starting over, until half the budget had gone and the
+// drain left on one ack.
 func TestADrainOfAStaleShardEarnsItsSecondAck(t *testing.T) {
 	for _, seed := range []uint64{1019918, 1022912, 1027305} {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
