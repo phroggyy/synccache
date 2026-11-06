@@ -607,6 +607,63 @@ func TestAWriteATargetCanNeverTakeLeavesTheGateOpen(t *testing.T) {
 	}
 }
 
+func written(f *fixture, peer NodeID, key string, v version.Version, o WriteOutcome) {
+	f.node.Handle(peer, Written{Phase: phase.Serving, Items: []WriteResult{{Table: "t", Key: key, Version: v, Outcome: o}}})
+}
+
+func TestAFullTargetFallsOutOfTheOutboxOnceSomeNodeHoldsTheWrite(t *testing.T) {
+	t.Run("this node holds it", func(t *testing.T) {
+		f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+		f.serve()
+		key := mine(t, f, 2)
+		w := f.node.Set("t", key, []byte("v"), 0)
+		written(f, "a", key, w.Version, WriteFull)
+		if got := f.node.Queued(); got != 0 {
+			t.Fatalf("%d writes queued for a full target, and this node holds them", got)
+		}
+	})
+	t.Run("another target holds it", func(t *testing.T) {
+		f := newFixture(t, store.Config{}, 2, Broken{}, member("a", phase.Serving), member("b", phase.Serving))
+		f.serve()
+		key := keyInPart(0)
+		w := f.node.Set("t", key, []byte("v"), 0)
+		written(f, "a", key, w.Version, WriteFull)
+		if got := f.node.Queued(); got != 2 {
+			t.Fatalf("%d queued while nobody holds the write, want both targets", got)
+		}
+		written(f, "b", key, w.Version, Applied)
+		written(f, "a", key, w.Version, WriteFull)
+		if got := f.node.Queued(); got != 0 {
+			t.Fatalf("%d queued for a full target, and b holds the write", got)
+		}
+	})
+	t.Run("a holder of an older write proves nothing", func(t *testing.T) {
+		f := newFixture(t, store.Config{}, 2, Broken{}, member("a", phase.Serving), member("b", phase.Serving))
+		f.serve()
+		key := keyInPart(0)
+		older := f.node.Set("t", key, []byte("old"), 0)
+		written(f, "b", key, older.Version, Applied)
+		newer := f.node.Set("t", key, []byte("new"), 0)
+		written(f, "a", key, newer.Version, WriteFull)
+		if got := f.node.Queued(); got != 2 {
+			t.Fatalf("%d queued, and nobody holds the newer write", got)
+		}
+	})
+}
+
+// This is the case the rule above does not cover, and P5 owns it: nothing else holds the
+// write, so the outbox is its only copy.
+func TestAFullTargetKeepsAWriteNothingElseHolds(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	key := notMine(t, f, 1)
+	w := f.node.Set("t", key, []byte("v"), 0)
+	written(f, "a", key, w.Version, WriteFull)
+	if got := f.node.Queued(); got != 1 {
+		t.Fatalf("the only copy of a write left the outbox: %d queued", got)
+	}
+}
+
 // The simulator runs on one goroutine, so these run on many. Every Node entry point
 // takes one lock, and readers reach the store past it.
 func TestEntryPointsAreSafeTogether(t *testing.T) {

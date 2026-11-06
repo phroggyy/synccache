@@ -71,6 +71,14 @@ type queued struct {
 	sendAt  time.Time
 }
 
+// held reports whether some node has applied this entry. The exchange can then bring it
+// to a target that had no room, so that target need not keep a place in the outbox.
+func (q *queued) held() bool {
+	return slices.ContainsFunc(q.waiters, func(w *Write) bool {
+		return w.Version == q.entry.Version && len(w.holders) > 0
+	})
+}
+
 // outbox keeps a write for each target until that target applies it. unplaced has
 // writes with no target in view.
 type outbox struct {
@@ -399,6 +407,10 @@ func (n *Node) onWritten(from NodeID, m Written) {
 		case WriteNever:
 			n.out.remove(from, s)
 			n.stats.WritesNever++
+		case WriteFull:
+			if q.held() {
+				n.out.remove(from, s)
+			}
 		case WriteRefused:
 			if !slices.Contains(n.writeSet(t, partitionOf(r.Key)), from) {
 				n.out.remove(from, s)

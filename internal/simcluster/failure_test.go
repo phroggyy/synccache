@@ -546,3 +546,72 @@ func TestFailureCrashOfADrainTargetCostsOneTimeoutAndNotOnePerShard(t *testing.T
 		t.Log(lost)
 	}
 }
+
+// fill takes a pod to MaxBytes with keys only it holds, so that a table can be full on
+// one replica and have room on the others.
+func fill(p *Pod) {
+	for i := 0; ; i++ {
+		e := store.Entry{Key: fmt.Sprintf("fill-%d", i), Value: []byte("v"), Version: version.Version{Stamp: p.Clock.Next(), Origin: 1}}
+		if _, err := p.Stores["t"].Apply(e); err != nil {
+			return
+		}
+	}
+}
+
+func TestFailureFullTargetDoesNotHoldADrainWhoseWriteAnotherNodeHolds(t *testing.T) {
+	opts := Defaults(11)
+	opts.Tables[0].Config.MaxBytes = 4000
+	c := New(opts)
+	pods := up(t, c, 4)
+	writer, full := pods[0], pods[1]
+	fill(full)
+	key := ""
+	for i := 0; key == ""; i++ {
+		candidate := fmt.Sprintf("new-%d", i)
+		if owners := ownersOf(c, "t", candidate); slices.Contains(owners, writer) && slices.Contains(owners, full) {
+			key = candidate
+		}
+	}
+	c.Set(writer, "t", key, []byte("v"), 1)
+	c.Run(time.Second)
+	if got := writer.Node.Queued(); got != 0 {
+		t.Fatalf("%d writes queued for a full target, and this node holds them", got)
+	}
+
+	c.Drain(writer, drainBudget, 0)
+	if !c.RunUntil(drainBudget, func() bool { return !writer.Live() }) {
+		t.Fatal("the drain did not finish")
+	}
+	if r := writer.Node.Report(); r.Err != nil || len(r.Relaxed) != 0 || r.WritesAbandoned != 0 {
+		t.Fatalf("report %+v", *r)
+	}
+	noLoss(t, c)
+}
+
+// Nothing bounds this queue but the TTL, which is why docs/design.md leaves the outbox out
+// of a pod's size and P5 has to decide what a full cluster does with a default Set.
+func TestFailureFullOwnerKeepsAWriteNothingElseHoldsUntilItExpires(t *testing.T) {
+	const ttl = 5 * time.Second
+	opts := Defaults(12)
+	opts.Tables[0].R = 1
+	opts.Tables[0].Config = store.Config{TTL: ttl, MaxBytes: 4000}
+	c := New(opts)
+	pods := up(t, c, 2)
+	writer, owner := pods[0], pods[1]
+	fill(owner)
+	writes := 0
+	for i := 0; writes < 100; i++ {
+		if key := fmt.Sprintf("new-%d", i); ownersOf(c, "t", key)[0] == owner {
+			c.Set(writer, "t", key, []byte("v"), 0)
+			writes++
+		}
+	}
+	c.Run(ttl / 2)
+	if got := writer.Node.Queued(); got != writes {
+		t.Fatalf("%d writes queued, want all %d", got, writes)
+	}
+	c.Run(ttl)
+	if got := writer.Node.Queued(); got != 0 {
+		t.Fatalf("%d writes outlived their TTL in the outbox", got)
+	}
+}
