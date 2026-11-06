@@ -14,9 +14,37 @@ const (
 	Buckets    = 1 << bucketBits
 )
 
-type bucket struct {
+// minRebuild is the smallest map worth rebuilding. A map of up to 8 records is one
+// group that cannot shrink further.
+const minRebuild = 16
+
+// index maps keys to records and gives memory back. A Go map keeps the capacity of
+// its largest size for good, so an index that has lost half its records moves to a
+// new map. A rebuild copies n records after at least n removals, so it adds at most
+// one insert per removal.
+type index struct {
 	records map[string]*record
-	digest  Digest
+	peak    int
+}
+
+func (x *index) put(r *record) {
+	if x.records == nil {
+		x.records = make(map[string]*record)
+	}
+	x.records[r.key] = r
+	x.peak = max(x.peak, len(x.records))
+}
+
+func (x *index) remove(key string) {
+	delete(x.records, key)
+	if x.peak < minRebuild || 2*len(x.records) >= x.peak {
+		return
+	}
+	rebuilt := make(map[string]*record, len(x.records))
+	for key, r := range x.records {
+		rebuilt[key] = r
+	}
+	x.records, x.peak = rebuilt, len(rebuilt)
 }
 
 // Shard is one (table, partition), the unit of placement, sync, and handoff.
@@ -25,12 +53,24 @@ type Shard struct {
 	mu    sync.RWMutex
 	// sealed changes only under mu. It is atomic so the LRU walk can skip sealed
 	// shards without taking a shard lock under the LRU lock.
-	sealed  atomic.Bool
-	buckets [Buckets]bucket
+	sealed atomic.Bool
+	// entries holds each key's newest entry. A bucket is only a digest. A Go map costs
+	// about 250 bytes empty, and 64 of them per shard outweighed the entries they held.
+	entries index
+	// shadowed holds the newest delete under each live entry, on a table that evicts.
+	// It is an entry like any other: charged, digested, listed, read, and swept. That
+	// is why evicting the live entry frees all of it, and why the delete survives a
+	// handoff.
+	shadowed index
+	digests  [Buckets]Digest
 }
 
-func (sh *Shard) bucketOf(keyHash uint64) *bucket {
-	return &sh.buckets[keyHash<<placement.PartitionBits>>(64-bucketBits)]
+func bucketOf(keyHash uint64) int {
+	return int(keyHash << placement.PartitionBits >> (64 - bucketBits))
+}
+
+func (sh *Shard) flip(r *record) {
+	sh.digests[bucketOf(r.keyHash)] ^= Digest(r.hash)
 }
 
 // Seal freezes the shard and returns the digest of what it froze. Nothing changes
@@ -38,14 +78,34 @@ func (sh *Shard) bucketOf(keyHash uint64) *bucket {
 func (sh *Shard) Seal() Digest {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	sh.sealed.Store(true)
+	if !sh.sealed.Swap(true) {
+		sh.pin(1)
+	}
 	return sh.digest()
 }
 
 func (sh *Shard) Unseal() {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	sh.sealed.Store(false)
+	if sh.sealed.Swap(false) {
+		sh.pin(-1)
+	}
+}
+
+// pin tells the LRU list that eviction cannot reach this shard's live bytes, or that
+// it can again. Nothing changes a sealed shard, so both directions sum the same.
+func (sh *Shard) pin(sign int64) {
+	l := sh.store.lru
+	if l == nil {
+		return
+	}
+	var bytes int64
+	for _, r := range sh.entries.records {
+		if !r.tombstone {
+			bytes += r.cost()
+		}
+	}
+	l.pin(sign * bytes)
 }
 
 func (sh *Shard) Digest() Digest {
@@ -56,8 +116,8 @@ func (sh *Shard) Digest() Digest {
 
 func (sh *Shard) digest() Digest {
 	var d Digest
-	for i := range sh.buckets {
-		d ^= sh.buckets[i].digest
+	for _, b := range sh.digests {
+		d ^= b
 	}
 	return d
 }
@@ -65,30 +125,44 @@ func (sh *Shard) digest() Digest {
 func (sh *Shard) BucketDigests() [Buckets]Digest {
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
-	var digests [Buckets]Digest
-	for i := range sh.buckets {
-		digests[i] = sh.buckets[i].digest
-	}
-	return digests
+	return sh.digests
 }
 
-// Refs lists one bucket in key-hash order, so a seeded simulation replays exactly.
-func (sh *Shard) Refs(bucket int) []Ref {
+// held calls visit for every entry the shard holds.
+func (sh *Shard) held(visit func(r *record)) {
+	for _, r := range sh.entries.records {
+		visit(r)
+	}
+	for _, r := range sh.shadowed.records {
+		visit(r)
+	}
+}
+
+// Refs lists the given buckets in key-hash order, so a seeded simulation replays
+// exactly. It scans the whole shard, so a caller with many buckets should name them
+// in one call.
+func (sh *Shard) Refs(buckets ...int) []Ref {
+	var wanted [Buckets]bool
+	for _, b := range buckets {
+		wanted[b] = true
+	}
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
-	refs := make([]Ref, 0, len(sh.buckets[bucket].records))
-	for _, r := range sh.buckets[bucket].records {
-		refs = append(refs, Ref{r.keyHash, r.hash})
-	}
+	var refs []Ref
+	sh.held(func(r *record) {
+		if wanted[bucketOf(r.keyHash)] {
+			refs = append(refs, Ref{r.keyHash, r.hash})
+		}
+	})
 	slices.SortFunc(refs, func(a, b Ref) int {
 		return cmp.Or(cmp.Compare(a.KeyHash, b.KeyHash), cmp.Compare(a.EntryHash, b.EntryHash))
 	})
 	return refs
 }
 
-// Read returns the bucket's entries for these key hashes, in key order. A key the
-// bucket no longer holds is left out.
-func (sh *Shard) Read(bucket int, keyHashes []uint64) []Entry {
+// Read returns the shard's entries for these key hashes, in key order. A key the
+// shard no longer holds is left out.
+func (sh *Shard) Read(keyHashes []uint64) []Entry {
 	want := make(map[uint64]struct{}, len(keyHashes))
 	for _, h := range keyHashes {
 		want[h] = struct{}{}
@@ -96,12 +170,14 @@ func (sh *Shard) Read(bucket int, keyHashes []uint64) []Entry {
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
 	entries := make([]Entry, 0, len(keyHashes))
-	for _, r := range sh.buckets[bucket].records {
+	sh.held(func(r *record) {
 		if _, ok := want[r.keyHash]; ok {
 			entries = append(entries, r.entry())
 		}
-	}
-	slices.SortFunc(entries, func(a, b Entry) int { return cmp.Compare(a.Key, b.Key) })
+	})
+	slices.SortFunc(entries, func(a, b Entry) int {
+		return cmp.Or(cmp.Compare(a.Key, b.Key), cmp.Compare(a.Kind, b.Kind))
+	})
 	return entries
 }
 
@@ -115,32 +191,59 @@ func (sh *Shard) apply(r *record) error {
 	if s.expired(r.version, s.nowMilli()) || (!r.tombstone && s.evictions.covers(r.key, r.version)) {
 		return nil
 	}
-	b := sh.bucketOf(r.keyHash)
-	old := b.records[r.key]
+	old := sh.entries.records[r.key]
 	next := s.join(old, r)
 	if next == old {
-		old.outrank(r)
+		sh.shadow(r)
 		return nil
 	}
 	if !s.admit(old, next) {
 		return ErrFull
 	}
-	next.outrank(old)
-	sh.replace(b, old, next)
+	sh.replace(old, next)
 	return nil
 }
 
-func (sh *Shard) replace(b *bucket, old, next *record) {
-	if b.records == nil {
-		b.records = make(map[string]*record)
+// shadow keeps a delete that lost to a live record, so eviction can put it back.
+func (sh *Shard) shadow(d *record) {
+	s := sh.store
+	if s.lru == nil || !d.tombstone || sh.entries.records[d.key].tombstone {
+		return
 	}
-	if old != nil {
-		b.digest ^= Digest(old.hash)
+	held := sh.shadowed.records[d.key]
+	if held != nil && !d.beats(held) {
+		return
 	}
-	b.digest ^= Digest(next.hash)
-	b.records[next.key] = next
-	sh.store.lru.replace(old, next)
-	sh.store.noteExpiry(next)
+	if held != nil {
+		sh.unshadow(held)
+	}
+	sh.shadowed.put(d)
+	sh.flip(d)
+	s.used.Add(d.cost())
+	s.noteExpiry(d)
+}
+
+func (sh *Shard) unshadow(d *record) {
+	sh.shadowed.remove(d.key)
+	sh.flip(d)
+	sh.store.used.Add(-d.cost())
+}
+
+func (sh *Shard) replace(old, next *record) {
+	s := sh.store
+	switch {
+	case s.buries(old, next):
+		sh.shadowed.put(old)
+	case old != nil:
+		sh.flip(old)
+	}
+	if d := sh.shadowed.records[next.key]; d != nil && next.tombstone {
+		sh.unshadow(d)
+	}
+	sh.flip(next)
+	sh.entries.put(next)
+	s.lru.replace(old, next)
+	s.noteExpiry(next)
 }
 
 // applyEviction keeps the tombstone even when nothing is held, because the victim
@@ -148,7 +251,6 @@ func (sh *Shard) replace(b *bucket, old, next *record) {
 // one, so it keeps its record until that expires, and no record goes unguarded.
 func (sh *Shard) applyEviction(e Entry) error {
 	s := sh.store
-	keyHash := placement.KeyHash(e.Key)
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if sh.sealed.Load() {
@@ -157,13 +259,12 @@ func (sh *Shard) applyEviction(e Entry) error {
 	if s.evictions == nil {
 		return nil
 	}
-	b := sh.bucketOf(keyHash)
-	old := b.records[e.Key]
+	old := sh.entries.records[e.Key]
 	if old != nil && old.version.After(e.Version) {
 		return nil
 	}
 	if old != nil && !old.tombstone {
-		sh.retire(b, old)
+		sh.retire(old)
 	}
 	s.evictions.add(e.Key, e.Version)
 	return nil
@@ -175,29 +276,34 @@ func (sh *Shard) evict(victim *record) (Entry, bool) {
 	s := sh.store
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	b := sh.bucketOf(victim.keyHash)
-	if sh.sealed.Load() || b.records[victim.key] != victim {
+	if sh.sealed.Load() || sh.entries.records[victim.key] != victim {
 		return Entry{}, false
 	}
-	sh.retire(b, victim)
+	sh.retire(victim)
 	s.evictions.add(victim.key, victim.version)
 	return Entry{Key: victim.key, Version: victim.version, Kind: Evict}, true
 }
 
-func (sh *Shard) retire(b *bucket, r *record) {
+// retire takes a live record out for an eviction. The delete under it, if it still
+// holds, becomes the key's entry, and it was charged and digested all along.
+func (sh *Shard) retire(r *record) {
 	s := sh.store
-	if s.expired(r.outranked, s.nowMilli()) {
-		sh.remove(b, r)
+	sh.remove(r)
+	d := sh.shadowed.records[r.key]
+	if d == nil {
 		return
 	}
-	deleted := newRecord(Entry{Key: r.key, Version: r.outranked, Kind: Delete})
-	s.used.Add(deleted.cost() - r.cost())
-	sh.replace(b, r, deleted)
+	if s.expired(d.version, s.nowMilli()) {
+		sh.unshadow(d)
+		return
+	}
+	sh.shadowed.remove(d.key)
+	sh.entries.put(d)
 }
 
-func (sh *Shard) remove(b *bucket, r *record) {
-	delete(b.records, r.key)
-	b.digest ^= Digest(r.hash)
+func (sh *Shard) remove(r *record) {
+	sh.entries.remove(r.key)
+	sh.flip(r)
 	sh.store.used.Add(-r.cost())
 	sh.store.lru.remove(r)
 }
@@ -207,16 +313,23 @@ func (sh *Shard) sweep(now int64) (removed bool) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sealed := sh.sealed.Load()
-	for i := range sh.buckets {
-		b := &sh.buckets[i]
-		for _, r := range b.records {
-			if sealed || !s.expired(r.version, now) {
-				s.noteExpiry(r)
-				continue
-			}
-			sh.remove(b, r)
-			removed = true
+	// A rebuild during this loop leaves it on the old map, which still lists every
+	// record the loop has not reached.
+	for _, r := range sh.entries.records {
+		if sealed || !s.expired(r.version, now) {
+			s.noteExpiry(r)
+			continue
 		}
+		sh.remove(r)
+		removed = true
+	}
+	for _, d := range sh.shadowed.records {
+		if sealed || !s.expired(d.version, now) {
+			s.noteExpiry(d)
+			continue
+		}
+		sh.unshadow(d)
+		removed = true
 	}
 	return removed
 }

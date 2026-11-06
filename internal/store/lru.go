@@ -11,6 +11,20 @@ import "sync"
 type lru struct {
 	mu             sync.Mutex
 	newest, oldest *record
+	bytes          int64 // what the list's records cost
+	sealed         int64 // the part of bytes in sealed shards
+}
+
+func (l *lru) evictable() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.bytes - l.sealed
+}
+
+func (l *lru) pin(delta int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sealed += delta
 }
 
 func (l *lru) touch(r *record) {
@@ -69,6 +83,7 @@ func (l *lru) unlink(r *record) {
 		l.oldest = r.newer
 	}
 	r.newer, r.older = nil, nil
+	l.bytes -= r.cost()
 }
 
 func (l *lru) push(r *record) {
@@ -79,4 +94,5 @@ func (l *lru) push(r *record) {
 		l.oldest = r
 	}
 	l.newest = r
+	l.bytes += r.cost()
 }

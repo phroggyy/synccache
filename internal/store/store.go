@@ -34,8 +34,10 @@ const (
 )
 
 type Config struct {
-	TTL      time.Duration
-	MaxBytes int64 // zero means no limit
+	TTL time.Duration
+	// MaxBytes caps what the table charges for its entries, which is not its heap.
+	// docs/design.md has the measured bound. Zero means no limit.
+	MaxBytes int64
 	Eviction Eviction
 	// Merge must be commutative, associative, and idempotent on the bytes it
 	// returns, because replicas compare hashes of those bytes. It must not change
@@ -126,7 +128,7 @@ func (s *Store) Get(key string) ([]byte, bool) {
 	sh := s.shardOf(h)
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
-	r := sh.bucketOf(h).records[key]
+	r := sh.entries.records[key]
 	if r == nil || r.tombstone || s.expired(r.version, s.nowMilli()) {
 		return nil, false
 	}
@@ -140,8 +142,8 @@ func (s *Store) Get(key string) ([]byte, bool) {
 // did not take the entry.
 //
 // The returned entries are evictions this call made to free room. They are
-// ordinary writes that the caller must replicate, and they come back even with
-// ErrFull.
+// ordinary writes that the caller must replicate. They come back with any error,
+// because a seal or a delete can land between an eviction and the retry.
 func (s *Store) Apply(e Entry) (evicted []Entry, err error) {
 	if e.Kind != Write && s.cfg.Merge != nil {
 		return nil, ErrMergeTombstone
@@ -162,7 +164,7 @@ func (s *Store) Apply(e Entry) (evicted []Entry, err error) {
 		if s.reclaim() {
 			continue
 		}
-		if s.lru == nil || r.cost() > s.cfg.MaxBytes {
+		if !s.evictionCanFit(r) {
 			return evicted, ErrFull
 		}
 		eviction, ok := s.evict()
@@ -204,6 +206,14 @@ func (s *Store) Sweep() (removed bool) {
 	return removed
 }
 
+// evictionCanFit reports whether evicting all it may would make room for r. A write
+// that eviction cannot save must evict nothing, because an eviction removes the key
+// from every replica and a refused write gains nothing from that. Delete tombstones
+// and sealed shards hold bytes that no eviction frees.
+func (s *Store) evictionCanFit(r *record) bool {
+	return s.lru != nil && s.used.Load()-s.lru.evictable()+r.cost() <= s.cfg.MaxBytes
+}
+
 func (s *Store) evict() (Entry, bool) {
 	for {
 		victim := s.lru.oldestUnsealed(s)
@@ -243,6 +253,9 @@ func (s *Store) join(old, r *record) *record {
 // stale, and refusing a tombstone would let a deleted key survive here.
 func (s *Store) admit(old, next *record) bool {
 	delta := next.cost() - old.cost()
+	if s.buries(old, next) {
+		delta = next.cost()
+	}
 	used := s.used.Add(delta)
 	addsKey := !next.tombstone && (old == nil || old.tombstone)
 	if s.cfg.MaxBytes > 0 && addsKey && used > s.cfg.MaxBytes {
@@ -250,6 +263,11 @@ func (s *Store) admit(old, next *record) bool {
 		return false
 	}
 	return true
+}
+
+// buries reports whether next goes on top of a delete that stays held under it.
+func (s *Store) buries(old, next *record) bool {
+	return s.lru != nil && old != nil && old.tombstone && !next.tombstone
 }
 
 func (s *Store) expiresAt(v version.Version) int64 {
@@ -271,7 +289,7 @@ func (s *Store) noteExpiry(r *record) {
 }
 
 // record is an Entry at rest. It never changes after it is stored, except for its
-// LRU links and outranked. A new write replaces the whole record.
+// LRU links. A new write replaces the whole record.
 type record struct {
 	key       string
 	value     []byte
@@ -279,10 +297,6 @@ type record struct {
 	keyHash   uint64
 	hash      uint64
 	tombstone bool
-	// outranked is the newest delete this live record beat. It stays on this node and
-	// out of the hash. Evicting the record puts that delete back, so a tombstone a
-	// full budget can drop never stands in for one that holds for its whole TTL.
-	outranked version.Version
 
 	newer, older *record // guarded by lru.mu
 }
@@ -313,19 +327,6 @@ func (r *record) entry() Entry {
 		e.Kind = Delete
 	}
 	return e
-}
-
-func (r *record) outrank(o *record) {
-	if o == nil {
-		return
-	}
-	v := o.outranked
-	if o.tombstone {
-		v = o.version
-	}
-	if v.After(r.outranked) {
-		r.outranked = v
-	}
 }
 
 func (r *record) cost() int64 {

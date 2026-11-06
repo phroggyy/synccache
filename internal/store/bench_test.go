@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phroggyy/synccache/internal/placement"
 	"github.com/phroggyy/synccache/internal/version"
 )
 
@@ -193,6 +194,33 @@ func BenchmarkEvict(b *testing.B) {
 	b.ReportMetric(float64(evictions)/float64(b.N), "evictions/op")
 	if evictions == 0 {
 		b.Fatal("nothing was evicted")
+	}
+}
+
+// BenchmarkRefs is what the exchange pays to list a shard: one differing bucket, and
+// all 64 when the receiver is empty.
+func BenchmarkRefs(b *testing.B) {
+	all := make([]int, Buckets)
+	for i := range all {
+		all[i] = i
+	}
+	for _, perShard := range []int{128, 1024, 4096} {
+		s, _ := newStore(b, Config{})
+		for i := range perShard * placement.Partitions {
+			mustApply(b, s, set(benchKey(i), string(make([]byte, valueBytes)), at(0, 1)))
+		}
+		for name, buckets := range map[string][]int{"one-bucket": all[:1], "whole-shard": all} {
+			b.Run(fmt.Sprintf("%s/%d-per-shard", name, perShard), func(b *testing.B) {
+				listed, i := 0, 0
+				for b.Loop() {
+					listed += len(s.Shard(placement.Partition(i % placement.Partitions)).Refs(buckets...))
+					i += 7
+				}
+				if listed == 0 {
+					b.Fatal("nothing was listed")
+				}
+			})
+		}
 	}
 }
 

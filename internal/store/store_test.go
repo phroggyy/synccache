@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -102,7 +103,7 @@ func contents(s *Store) map[placement.Partition][]Entry {
 			for _, ref := range sh.Refs(b) {
 				hashes = append(hashes, ref.KeyHash)
 			}
-			all[p] = append(all[p], sh.Read(b, hashes)...)
+			all[p] = append(all[p], sh.Read(hashes)...)
 		}
 	}
 	return all
@@ -302,7 +303,8 @@ func TestApplyIsIdempotent(t *testing.T) {
 }
 
 // A key's state is three maximums: its newest delete, its newest eviction, and its
-// newest live entry above that eviction. It holds the higher of the first and last.
+// newest live entry above that eviction. It holds the delete, and the live entry
+// too if that is the higher of the two.
 func TestApplyHoldsWhatTheThreeMaximumsOfEachKeySay(t *testing.T) {
 	higher := func(a, b Entry) bool {
 		if a.Version != b.Version {
@@ -314,37 +316,47 @@ func TestApplyHoldsWhatTheThreeMaximumsOfEachKeySay(t *testing.T) {
 	cfg := Config{Eviction: LRU}
 	for range 300 {
 		entries := randomEntries(rng, cfg)
-		evicted := make(map[string]version.Version)
-		for _, e := range entries {
-			if v, ok := evicted[e.Key]; e.Kind == Evict && (!ok || e.Version.After(v)) {
-				evicted[e.Key] = e.Version
+		newest := func(keep func(Entry) bool) map[string]Entry {
+			held := make(map[string]Entry)
+			for _, e := range entries {
+				if old, ok := held[e.Key]; keep(e) && (!ok || higher(e, old)) {
+					held[e.Key] = e
+				}
+			}
+			return held
+		}
+		evicted := newest(func(e Entry) bool { return e.Kind == Evict })
+		deletes := newest(func(e Entry) bool { return e.Kind == Delete })
+		lives := newest(func(e Entry) bool {
+			gone, ok := evicted[e.Key]
+			return e.Kind == Write && (!ok || e.Version.After(gone.Version))
+		})
+		want := make(map[string][]Entry)
+		for key, e := range lives {
+			if d, ok := deletes[key]; !ok || higher(e, d) {
+				want[key] = []Entry{e}
 			}
 		}
-		want := make(map[string]Entry)
-		for _, e := range entries {
-			v, ok := evicted[e.Key]
-			if e.Kind == Evict || (e.Kind == Write && ok && !e.Version.After(v)) {
-				continue
-			}
-			if held, ok := want[e.Key]; !ok || higher(e, held) {
-				want[e.Key] = e
-			}
+		for key, d := range deletes {
+			want[key] = append(want[key], d)
 		}
 		s, _ := newStore(t, cfg)
 		mustApply(t, s, entries...)
-		got := make(map[string]Entry)
+		got := make(map[string][]Entry)
 		for _, held := range contents(s) {
 			for _, e := range held {
-				got[e.Key] = e
+				got[e.Key] = append(got[e.Key], e)
 			}
+		}
+		same := func(a, b Entry) bool {
+			return a.Version == b.Version && a.Kind == b.Kind && bytes.Equal(a.Value, b.Value)
 		}
 		if len(got) != len(want) {
 			t.Fatalf("holds %+v, want %+v, after %+v", got, want, entries)
 		}
 		for key, e := range want {
-			held, ok := got[key]
-			if !ok || held.Version != e.Version || held.Kind != e.Kind || !bytes.Equal(held.Value, e.Value) {
-				t.Fatalf("%q holds %+v, want %+v, after %+v", key, held, e, entries)
+			if !slices.EqualFunc(got[key], e, same) {
+				t.Fatalf("%q holds %+v, want %+v, after %+v", key, got[key], e, entries)
 			}
 		}
 	}
@@ -428,29 +440,17 @@ func TestDigestsFollowEveryChange(t *testing.T) {
 	}
 }
 
-func heldBucket(t *testing.T, sh *Shard) int {
-	t.Helper()
-	for b, d := range sh.BucketDigests() {
-		if d != 0 {
-			return b
-		}
-	}
-	t.Fatal("no bucket holds anything")
-	return 0
-}
-
 func TestReadReturnsTheEntriesARefNames(t *testing.T) {
 	s, _ := newStore(t, Config{})
 	mustApply(t, s, set("a", "1", at(0, 1)), del("b", at(0, 2)))
 	for _, e := range []Entry{set("a", "1", at(0, 1)), del("b", at(0, 2))} {
 		h := placement.KeyHash(e.Key)
 		sh := shardOf(s, e.Key)
-		b := heldBucket(t, sh)
-		got := sh.Read(b, []uint64{h})
+		got := sh.Read([]uint64{h})
 		if len(got) != 1 || got[0].Key != e.Key || got[0].Version != e.Version || got[0].Kind != e.Kind || !bytes.Equal(got[0].Value, e.Value) {
 			t.Fatalf("Read(%q) = %+v", e.Key, got)
 		}
-		if got := sh.Read(b, []uint64{h + 1}); len(got) != 0 {
+		if got := sh.Read([]uint64{h + 1}); len(got) != 0 {
 			t.Fatalf("Read of an unknown hash = %+v", got)
 		}
 	}
@@ -475,7 +475,7 @@ func TestRefsAndReadAreInAFixedOrder(t *testing.T) {
 		for i, ref := range refs {
 			hashes[i] = ref.KeyHash
 		}
-		if !slices.IsSortedFunc(sh.Read(b, hashes), func(x, y Entry) int { return cmp.Compare(x.Key, y.Key) }) {
+		if !slices.IsSortedFunc(sh.Read(hashes), func(x, y Entry) int { return cmp.Compare(x.Key, y.Key) }) {
 			t.Fatalf("bucket %d entries are out of order", b)
 		}
 	}
@@ -491,7 +491,7 @@ func TestReadSurvivesAKeyHashCollision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := sh.Read(heldBucket(t, sh), []uint64{a.keyHash}); len(got) != 2 {
+	if got := sh.Read([]uint64{a.keyHash}); len(got) != 2 {
 		t.Fatalf("Read = %+v, want both keys", got)
 	}
 }
@@ -997,7 +997,7 @@ func TestDroppedEvictionTombstoneLetsAReplicaRefillTheKey(t *testing.T) {
 
 func heldRecord(s *Store, key string) *record {
 	h := placement.KeyHash(key)
-	return s.shardOf(h).bucketOf(h).records[key]
+	return s.shardOf(h).entries.records[key]
 }
 
 // Any entry can miss any replica, and a budget of a few slots drops tombstones
@@ -1178,15 +1178,6 @@ func TestLRUReturnsErrFullWhenOnlyTombstonesRemain(t *testing.T) {
 	mustApply(t, s, fat("c", "3", at(ttl, 1)))
 }
 
-func TestLRUReturnsWhatItEvictedAlongWithErrFull(t *testing.T) {
-	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: entryCost("b", pad("2"))})
-	mustApply(t, s, del("gone", at(0, 1)), set("a", "1", at(0, 1)))
-	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
-	if !errors.Is(err, ErrFull) || len(evicted) != 1 {
-		t.Fatalf("evicted %+v, err %v, want one eviction and ErrFull", evicted, err)
-	}
-}
-
 func TestLRUKeepsItsKeysWhenAnEntryCanNeverFit(t *testing.T) {
 	s, _ := lruTable(t, 2)
 	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)))
@@ -1255,7 +1246,7 @@ func pull(t testing.TB, dst, src *Store) {
 					want = append(want, ref.KeyHash)
 				}
 			}
-			mustApply(t, dst, from.Read(b, want)...)
+			mustApply(t, dst, from.Read(want)...)
 		}
 	}
 }
@@ -1557,22 +1548,100 @@ func TestDeleteUnderAnEntrySpreadsByAntiEntropyAlone(t *testing.T) {
 }
 
 func TestDeleteUnderAnEntryExpiresOnItsOwnTTL(t *testing.T) {
+	deleted, after := del("k", at(0, 1)), set("k", "after", at(time.Second, 1))
+	for _, order := range [][]Entry{{deleted, after}, {after, deleted}} {
+		s, c := newStore(t, Config{Eviction: LRU})
+		mustApply(t, s, order...)
+		alone, _ := newStoreAt(t, Config{Eviction: LRU}, start+ttl.Milliseconds())
+		mustApply(t, alone, after)
+
+		c.advance(ttl)
+		if !s.Sweep() {
+			t.Fatal("the sweep removed nothing")
+		}
+		if got, want := shardOf(s, "k").Digest(), shardOf(alone, "k").Digest(); got != want {
+			t.Fatalf("digest %#x after the delete expired, want the entry's %#x", got, want)
+		}
+		if got, want := s.used.Load(), entryCost("k", "after"); got != want {
+			t.Fatalf("%d bytes used after the delete expired, want %d", got, want)
+		}
+		wantValue(t, s, "k", "after")
+	}
+}
+
+func TestSweepThatFindsAnotherExpiryStillNotesADeleteUnderAnEntry(t *testing.T) {
 	s, c := newStore(t, Config{Eviction: LRU})
-	after := set("k", "after", at(time.Second, 1))
-	mustApply(t, s, del("k", at(0, 1)), after)
-
-	alone, _ := newStoreAt(t, Config{Eviction: LRU}, start+ttl.Milliseconds())
-	mustApply(t, alone, after)
-
+	mustApply(t, s, set("first", "v", at(0, 1)), del("k", at(time.Second, 1)), set("k", "after", at(2*time.Second, 1)))
 	c.advance(ttl)
 	s.Sweep()
-	if got, want := shardOf(s, "k").Digest(), shardOf(alone, "k").Digest(); got != want {
-		t.Fatalf("digest %#x after the delete expired, want the entry's %#x", got, want)
+	wantMiss(t, s, "first")
+	c.advance(time.Second)
+	if !s.Sweep() {
+		t.Fatal("the sweep did not come back for the delete")
 	}
 	if got, want := s.used.Load(), entryCost("k", "after"); got != want {
-		t.Fatalf("%d bytes used after the delete expired, want %d", got, want)
+		t.Fatalf("%d bytes used, want %d", got, want)
 	}
-	wantValue(t, s, "k", "after")
+}
+
+func TestSweepPassesOverADeleteUnderAnEntryInASealedShard(t *testing.T) {
+	s, c := newStore(t, Config{Eviction: LRU})
+	mustApply(t, s, del("k", at(0, 1)), set("k", "after", at(time.Second, 1)))
+	sh := shardOf(s, "k")
+	sealed := sh.Seal()
+	c.advance(ttl)
+	s.Sweep()
+	if sh.Digest() != sealed {
+		t.Fatal("a sweep changed a sealed shard")
+	}
+}
+
+func TestReadListsEachEntryAboveTheDeleteUnderIt(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU})
+	keys := sameShardKeys(s, 64)
+	hashes := make([]uint64, len(keys))
+	for i, key := range keys {
+		hashes[i] = placement.KeyHash(key)
+		mustApply(t, s, del(key, at(0, 1)), set(key, "after", at(time.Second, 1)))
+	}
+	slices.Sort(keys)
+	got := shardOf(s, keys[0]).Read(hashes)
+	if len(got) != 2*len(keys) {
+		t.Fatalf("Read returned %d entries for %d keys", len(got), len(keys))
+	}
+	for i, key := range keys {
+		if live, deleted := got[2*i], got[2*i+1]; live.Key != key || live.Kind != Write || deleted.Key != key || deleted.Kind != Delete {
+			t.Fatalf("entries %d and %d are %+v and %+v, want %q and its delete", 2*i, 2*i+1, live, deleted, key)
+		}
+	}
+}
+
+func TestNewerDeleteReplacesTheDeleteUnderAnEntry(t *testing.T) {
+	first, second := del("k", at(0, 1)), del("k", at(time.Millisecond, 1))
+	after := set("k", "after", at(time.Second, 1))
+	for _, order := range [][]Entry{{first, after, second}, {second, after, first}} {
+		s, _ := newStore(t, Config{Eviction: LRU})
+		mustApply(t, s, order...)
+		mustApply(t, s, evict("k", after.Version))
+		only, _ := newStore(t, Config{Eviction: LRU})
+		mustApply(t, only, second)
+		if digests(s) != digests(only) {
+			t.Fatalf("order %+v did not leave the newer delete", order)
+		}
+	}
+}
+
+func TestDeleteAboveAnEntryReturnsTheDeleteUnderIt(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU})
+	mustApply(t, s, del("k", at(0, 1)), set("k", "after", at(time.Second, 1)), del("k", at(2*time.Second, 1)))
+	only, _ := newStore(t, Config{Eviction: LRU})
+	mustApply(t, only, del("k", at(2*time.Second, 1)))
+	if digests(s) != digests(only) {
+		t.Fatal("the older delete stayed under a delete")
+	}
+	if got, want := s.used.Load(), entryCost("k", ""); got != want {
+		t.Fatalf("%d bytes used, want %d", got, want)
+	}
 }
 
 func TestTableThatDoesNotEvictKeepsNoDeleteUnderAnEntry(t *testing.T) {
@@ -1586,5 +1655,148 @@ func TestTableThatDoesNotEvictKeepsNoDeleteUnderAnEntry(t *testing.T) {
 	}
 	if got, want := s.used.Load(), entryCost("k", "after"); got != want {
 		t.Fatalf("%d bytes used, want %d", got, want)
+	}
+}
+
+// sameShardKeys returns n keys that all land in one shard, so a test can move that
+// shard's maps past the size a rebuild needs.
+func sameShardKeys(s *Store, n int) []string {
+	want := shardOf(s, "acct-0")
+	keys := make([]string, 0, n)
+	for i := 0; len(keys) < n; i++ {
+		if key := fmt.Sprintf("acct-%d", i); shardOf(s, key) == want {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+func TestShardKeepsEveryEntryWhenItsMapIsRebuilt(t *testing.T) {
+	s, c := newStore(t, Config{Eviction: LRU})
+	keys := sameShardKeys(s, 4*minRebuild)
+	keep, expire := keys[:minRebuild], keys[minRebuild:]
+	mustApply(t, s, del(keep[0], at(0, 1)))
+	for _, key := range expire {
+		mustApply(t, s, set(key, "short", at(0, 1)))
+	}
+	for _, key := range keep {
+		mustApply(t, s, set(key, "long", at(time.Second, 1)))
+	}
+	want, _ := newStoreAt(t, Config{Eviction: LRU}, start+ttl.Milliseconds())
+	for _, key := range keep {
+		mustApply(t, want, set(key, "long", at(time.Second, 1)))
+	}
+
+	c.advance(ttl)
+	if !s.Sweep() {
+		t.Fatal("the sweep removed nothing")
+	}
+	for _, key := range expire {
+		wantMiss(t, s, key)
+	}
+	for _, key := range keep {
+		wantValue(t, s, key, "long")
+	}
+	if digests(s) != digests(want) {
+		t.Fatal("a rebuild changed what the shard holds")
+	}
+	for _, key := range keep {
+		mustApply(t, s, evict(key, at(time.Second, 1)))
+		wantMiss(t, s, key)
+	}
+	if got := s.used.Load(); got != 0 {
+		t.Fatalf("%d bytes used after every entry left", got)
+	}
+}
+
+func TestSealingTwiceCountsAShardsBytesOnce(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "2", at(0, 1)))
+	live := s.lru.evictable()
+	sh := shardOf(s, "a")
+	sh.Seal()
+	sh.Seal()
+	if got, want := s.lru.evictable(), live-entryCost("a", pad("1")); got != want {
+		t.Fatalf("%d bytes evictable while sealed, want %d", got, want)
+	}
+	sh.Unseal()
+	sh.Unseal()
+	if got := s.lru.evictable(); got != live {
+		t.Fatalf("%d bytes evictable after Unseal, want %d", got, live)
+	}
+}
+
+// Every byte the table charges belongs to an entry a peer can see, and eviction can
+// reach every live byte, whatever order writes, deletes, and evictions came in.
+func TestChargesMatchWhatTheStoreHolds(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 10))
+	cfg := Config{Eviction: LRU}
+	for range 300 {
+		s, c := newStore(t, cfg)
+		mustApply(t, s, randomEntries(rng, cfg)...)
+		if rng.IntN(2) == 0 {
+			c.advance(ttl + time.Duration(rng.IntN(5))*time.Millisecond)
+			s.Sweep()
+		}
+		var charged, live int64
+		for _, held := range contents(s) {
+			for _, e := range held {
+				cost := newRecord(e).cost()
+				charged += cost
+				if e.Kind == Write {
+					live += cost
+				}
+			}
+		}
+		if got := s.used.Load(); got != charged {
+			t.Fatalf("%d bytes used, the store holds %d", got, charged)
+		}
+		if got := s.lru.evictable(); got != live {
+			t.Fatalf("%d bytes evictable, the store holds %d live", got, live)
+		}
+		for p := range placement.Partition(placement.Partitions) {
+			s.Shard(p).Seal()
+		}
+		if got := s.lru.evictable(); got != 0 {
+			t.Fatalf("%d bytes evictable with every shard sealed", got)
+		}
+		for p := range placement.Partition(placement.Partitions) {
+			s.Shard(p).Unseal()
+		}
+		if got := s.lru.evictable(); got != live {
+			t.Fatalf("%d bytes evictable after Unseal, the store holds %d live", got, live)
+		}
+	}
+}
+
+func TestLRUEvictsToAnExactFit(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: entryCost("a", "1")})
+	mustApply(t, s, set("a", "1", at(0, 1)))
+	evicted, err := s.Apply(set("b", "2", at(0, 1)))
+	if err != nil || len(evicted) != 1 {
+		t.Fatalf("evicted %+v, err %v", evicted, err)
+	}
+	wantValue(t, s, "b", "2")
+}
+
+func TestIndexRebuildsAtMostOncePerHalving(t *testing.T) {
+	const records = 4096
+	var x index
+	keys := make([]string, records)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("acct-%d", i)
+		x.put(newRecord(set(keys[i], "v", at(0, 1))))
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for _, key := range keys {
+		x.remove(key)
+	}
+	runtime.ReadMemStats(&after)
+	if got := after.Mallocs - before.Mallocs; got > records/8 {
+		t.Fatalf("%d allocations to empty an index of %d records", got, records)
+	}
+	if len(x.records) != 0 {
+		t.Fatalf("%d records left", len(x.records))
 	}
 }
