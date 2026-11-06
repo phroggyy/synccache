@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"testing"
 	"time"
 
-	"github.com/phroggyy/synccache/internal/placement"
 	"github.com/phroggyy/synccache/internal/version"
 )
 
@@ -87,11 +87,12 @@ func TestEvictionBudgetHoldsOnTheHeap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("allocates a large table")
 	}
-	for _, slots := range []int{minEvictions, 1800, 3000, 20_000, 100_000, 233_000, 1 << 20} {
+	const turnovers = 20
+	for _, slots := range []int{minEvictions, 1462, 1800, 3000, 20_000, 100_000, 233_000} {
 		before := heapInUse()
 		ev := newEvictions(int64(slots))
-		for i := range 2 * slots {
-			ev.add(placement.Mix(uint64(i)), at(0, 1))
+		for i := range turnovers * slots {
+			ev.add(strconv.Itoa(i), at(0, 1))
 		}
 		after := heapInUse()
 		runtime.KeepAlive(ev)

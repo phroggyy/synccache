@@ -53,15 +53,14 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// Kind is what an Entry does to its key.
 type Kind uint8
 
 const (
 	Write Kind = iota
 	Delete
-	// Evict beats every entry at or below its Version, and nothing above it. An
-	// eviction carries its victim's Version, so it cannot delete a write the evicting
-	// node never saw.
+	// Evict beats every live entry at or below its Version, and no delete. An eviction
+	// carries its victim's Version, so it cannot delete a write the evicting node
+	// never saw.
 	Evict
 )
 
@@ -272,7 +271,7 @@ func (s *Store) noteExpiry(r *record) {
 }
 
 // record is an Entry at rest. It never changes after it is stored, except for its
-// LRU links. A new write replaces the whole record.
+// LRU links and outranked. A new write replaces the whole record.
 type record struct {
 	key       string
 	value     []byte
@@ -280,6 +279,10 @@ type record struct {
 	keyHash   uint64
 	hash      uint64
 	tombstone bool
+	// outranked is the newest delete this live record beat. It stays on this node and
+	// out of the hash. Evicting the record puts that delete back, so a tombstone a
+	// full budget can drop never stands in for one that holds for its whole TTL.
+	outranked version.Version
 
 	newer, older *record // guarded by lru.mu
 }
@@ -310,6 +313,19 @@ func (r *record) entry() Entry {
 		e.Kind = Delete
 	}
 	return e
+}
+
+func (r *record) outrank(o *record) {
+	if o == nil {
+		return
+	}
+	v := o.outranked
+	if o.tombstone {
+		v = o.version
+	}
+	if v.After(r.outranked) {
+		r.outranked = v
+	}
 }
 
 func (r *record) cost() int64 {

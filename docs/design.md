@@ -125,9 +125,9 @@ The phrase "at this moment" is the part that is easy to get wrong. An earlier dr
 | `Phase` | `Joining`, `Serving`, `Draining`, `Gone`, forward only | the lifecycle state machine |
 | `view` | sorted members with phases, this node's belief | the view goroutine |
 | `placement` | immutable rank table, behind an atomic pointer | `place`, a pure function |
-| `entry` | key, value bytes, `Version`, tombstone flag, hash | the shard lock |
+| `entry` | key, value bytes, `Version`, tombstone flag, hash, the newest delete it beat | the shard lock |
 | `shard` | one (table, partition): entries in 64 digest buckets, `Digest`, `sealed` flag | the shard lock |
-| `evictions` | one table's eviction tombstones, each a key hash and a `Version` | the shard lock of the key, then its own lock |
+| `evictions` | one table's eviction tombstones, each a seeded key fingerprint and a `Version` | the shard lock of the key, then its own lock |
 | `outbox` | per-peer async writes, coalesced by key | the write path adds, the flusher removes |
 
 A shard is the unit of placement, sync, and handoff. Handing off whole shards means a drain compares a digest per shard and never scans keys one by one.
@@ -162,9 +162,11 @@ Join sync, anti-entropy, rebalancing, and drain are the same pairwise exchange, 
 1. The sender offers `(shard, digest)` pairs. A matching digest moves no data.
 2. On a mismatch, the sender and receiver compare the 64 bucket digests.
 3. For each differing bucket, the sender lists `(keyHash, entryHash)` refs.
-4. The receiver asks for what it lacks and merges it. It then acknowledges the offer, which means "I hold every entry you offered, or something newer".
+4. The receiver asks for what it lacks and merges it. It then acknowledges the offer, which means "I hold every entry you offered, or something newer, or an eviction covers it".
 
 The acknowledgement names the offer, and it does not claim the two digests are equal. A receiver keeps taking writes, so its own digest usually differs from a frozen offer. A matching digest is a shortcut that skips the transfer, and the ref comparison is what proves the receiver holds the entries.
+
+An acknowledgement that rests on an eviction proves less than the other two cases. The receiver holds no entry for that key, and its tombstone may be dropped later. This applies only to a live entry at or below a version that an LRU table has evicted, so the entry was already on its way out of the cluster. [Memory limits](#memory-limits) has the rules, and [the model](#what-the-model-proves) does not cover them.
 
 `Digest` is an XOR of entry hashes. It ignores order, and one write updates it in O(1). `apply` is idempotent, so a crash or retry repeats nothing that took effect.
 
@@ -210,7 +212,7 @@ Waiting for a view is not waiting for sync. `Open` returns while the node is sti
 1. Set the phase to `Draining`. `Ready` starts returning `ErrDraining`.
 2. Seal every shard under its lock. A sealed shard refuses inbound writes and handoffs, and the refusal carries the phase. The seal is the snapshot, and nothing can arrive after it.
 3. Publish `Draining` and start `quiesce`.
-4. Push every held shard to the write set. Each receiver checks its own phase and merges under the same shard lock, so its acknowledgement proves it was not draining at that instant, and that it holds everything offered.
+4. Push every held shard to the write set. Each receiver checks its own phase and merges under the same shard lock, so its acknowledgement proves it was not draining at that instant, and that it holds everything offered, apart from entries an eviction covers.
 5. If a peer refuses, offer further down the rank. Any non-draining member may take a shard, and it passes the shard to the owners later.
 6. When the gate opens, flush, call `memberlist.Leave`, and return the report.
 
@@ -411,19 +413,21 @@ Every table has a TTL, and tombstones rely on it. A write expires at its stamp's
 - A TTL-only table is the default. `Set` returns `ErrFull` for new keys until entries expire. Writes pay for at most 64 scans per TTL, so a refusal can outlast an expiry by up to TTL/64.
 - A table with `Eviction: synccache.LRU` evicts its least recently used keys on that node, and each eviction frees the whole entry.
 
-Eviction is a replicated delete of one version. The evicting node removes the entry and sends an eviction tombstone that carries the victim's own `Version`, and that tombstone follows the normal write path. It beats the victim and anything older, and it wins a tie against an entry at an equal version. A concurrent `Set` with a higher `Version` survives on every replica, even if the evicting node never saw it. The cost is that one node's memory pressure removes that version from every replica.
+Eviction is a replicated delete of one version. The evicting node removes the entry and sends an eviction tombstone that carries the victim's own `Version`, and that tombstone follows the normal write path. It beats the victim and any older live entry, and it wins a tie against a live entry at an equal version. A concurrent `Set` with a higher `Version` survives on every replica, even if the evicting node never saw it. The cost is that one node's memory pressure removes that version from every replica.
 
-A node does not store an eviction tombstone as an entry. It holds a key hash and a `Version` in a table of its own, outside `MaxBytes`, digests, refs, and `Read`. The tombstone expires when its victim would have. A user `Delete` works differently. Its tombstone is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. A newer write still replaces it, and an eviction of that newer write takes its place.
+A node does not store an eviction tombstone as an entry. It holds a key fingerprint and a `Version` in a table of its own, outside `MaxBytes`, digests, refs, and `Read`. The tombstone expires when its victim would have.
 
-Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 96 KiB. Each is charged 96 bytes, against 49 to 85 bytes on the heap (measured), so a 30 MB table holds about 20,000 of them. That covers one 30s anti-entropy pass at about 650 evictions a second (derived). When the budget fills, the node drops its oldest tombstone. An LRU table therefore uses at most `MaxBytes`, plus the larger of `MaxBytes`/16 and 96 KiB, plus its fixed 1.1 MB, plus whatever key changes and delete tombstones add past the cap as described above.
+An eviction never removes a delete. A user `Delete` writes a tombstone that is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. A later `Set` can still replace it, as it always could. The live entry then remembers the newest delete it beat, and evicting that entry puts the delete back. A tombstone that a full budget can drop therefore never stands in for a delete. That memory stays on the node, so a node that received the later write and never saw the delete has nothing to put back. It learns the delete from any replica that holds it, because deletes are entries and the exchange moves them. A key's state is three maximums: its newest delete, its newest eviction, and its newest live entry above that eviction. That is why `apply` gives one answer in any order.
+
+Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 128 KiB. Each is charged 128 bytes, against 65 to 111 bytes on the heap (measured, and flat over 20 turnovers of the budget), so a 30 MB table holds about 14,600 of them. That covers one 30s anti-entropy pass at about 490 evictions a second (derived). When the budget fills, the node drops its oldest tombstone, and raising a tombstone's version makes it the newest. An LRU table therefore uses at most `MaxBytes`, plus the larger of `MaxBytes`/16 and 128 KiB, plus its fixed 1.1 MB, plus whatever key changes and delete tombstones add past the cap as described above.
 
 An evicted key can return. A replica that still holds the key can hand it back through anti-entropy once a node has dropped its tombstone, and the key may come back at an older version than the one evicted. It then lives until that entry's own TTL ends. For a cache this costs one stale read and some memory, and nothing else.
 
-Eviction tombstones travel only on the write path. They hold no key, so the exchange cannot list or send them, and a shard handoff leaves them behind. A replica that misses one keeps its copy until that copy expires, and a new owner can refill the key.
+Eviction tombstones travel only on the write path. They hold no key, so the exchange cannot list or send them, and a shard handoff leaves them behind. A replica that misses one keeps its copy until that copy expires, and a new owner can refill the key. A table that does not evict ignores an eviction from a peer, which can only happen while a configuration change rolls out. It has nowhere to hold a tombstone, so it keeps its record until that expires.
 
-Digests count only entries, so holding, dropping, or expiring an eviction tombstone changes no digest. Two replicas differ only where one holds an entry and the other holds a tombstone that covers it. Each anti-entropy pass then moves that entry again, and the receiver accepts it and keeps nothing. The difference ends when the tombstone goes, because the receiver then takes the entry, or when the entry expires. An entry at or below a tombstone's version expires no later than the tombstone, so the difference lasts at most one TTL past the victim's stamp.
+Digests count only entries, so holding, dropping, or expiring an eviction tombstone changes no digest. Two replicas differ only where one holds a live entry and the other holds a tombstone that covers it. Each anti-entropy pass then moves that entry again, and the receiver accepts it and keeps nothing. The difference ends when the tombstone goes, because the receiver then takes the entry, or when the entry expires. An entry at or below a tombstone's version expires no later than the tombstone, so the difference lasts at most one TTL past the victim's stamp.
 
-A tombstone keeps only a key hash, so two keys with the same 64-bit hash share one. It can then refuse the other key's write, but only a write at or below the evicted version.
+A tombstone is keyed on a 64-bit fingerprint under a seed each node draws for itself, and not on the key hash. The key hash is unseeded wire format, and two keys that share it can be found in minutes on a laptop (measured), so a tombstone for one crafted key would otherwise refuse writes to another. Nobody outside the node knows the seed, and the fingerprint never leaves the node.
 
 An LRU table returns `ErrFull` in two cases. An entry larger than `MaxBytes` can never fit, and it evicts nothing for it. Otherwise it refuses only when nothing evictable remains, which means delete tombstones and sealed shards hold its bytes. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
 

@@ -112,18 +112,20 @@ func (sh *Shard) apply(r *record) error {
 	if sh.sealed.Load() {
 		return ErrSealed
 	}
-	if s.expired(r.version, s.nowMilli()) || s.evictions.covers(r.keyHash, r.version) {
+	if s.expired(r.version, s.nowMilli()) || (!r.tombstone && s.evictions.covers(r.key, r.version)) {
 		return nil
 	}
 	b := sh.bucketOf(r.keyHash)
 	old := b.records[r.key]
 	next := s.join(old, r)
 	if next == old {
+		old.outrank(r)
 		return nil
 	}
 	if !s.admit(old, next) {
 		return ErrFull
 	}
+	next.outrank(old)
 	sh.replace(b, old, next)
 	return nil
 }
@@ -141,26 +143,29 @@ func (sh *Shard) replace(b *bucket, old, next *record) {
 	sh.store.noteExpiry(next)
 }
 
-// applyEviction removes what the eviction beats, and keeps the tombstone even when
-// nothing is held, because the victim may still be on its way here. A delete at or
-// below the version goes too: the victim was a later write, and it replaces that
-// delete on every replica it reaches.
+// applyEviction keeps the tombstone even when nothing is held, because the victim
+// may still be on its way here. A table that does not evict has nowhere to hold
+// one, so it keeps its record until that expires, and no record goes unguarded.
 func (sh *Shard) applyEviction(e Entry) error {
+	s := sh.store
 	keyHash := placement.KeyHash(e.Key)
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if sh.sealed.Load() {
 		return ErrSealed
 	}
+	if s.evictions == nil {
+		return nil
+	}
 	b := sh.bucketOf(keyHash)
 	old := b.records[e.Key]
 	if old != nil && old.version.After(e.Version) {
 		return nil
 	}
-	if old != nil {
-		sh.remove(b, old)
+	if old != nil && !old.tombstone {
+		sh.retire(b, old)
 	}
-	sh.store.evictions.add(keyHash, e.Version)
+	s.evictions.add(e.Key, e.Version)
 	return nil
 }
 
@@ -174,9 +179,20 @@ func (sh *Shard) evict(victim *record) (Entry, bool) {
 	if sh.sealed.Load() || b.records[victim.key] != victim {
 		return Entry{}, false
 	}
-	sh.remove(b, victim)
-	s.evictions.add(victim.keyHash, victim.version)
+	sh.retire(b, victim)
+	s.evictions.add(victim.key, victim.version)
 	return Entry{Key: victim.key, Version: victim.version, Kind: Evict}, true
+}
+
+func (sh *Shard) retire(b *bucket, r *record) {
+	s := sh.store
+	if s.expired(r.outranked, s.nowMilli()) {
+		sh.remove(b, r)
+		return
+	}
+	deleted := newRecord(Entry{Key: r.key, Version: r.outranked, Kind: Delete})
+	s.used.Add(deleted.cost() - r.cost())
+	sh.replace(b, r, deleted)
 }
 
 func (sh *Shard) remove(b *bucket, r *record) {
