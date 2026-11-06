@@ -12,13 +12,15 @@ import (
 	"github.com/phroggyy/synccache/internal/protocol"
 )
 
-// Pass -schedules for a longer run, and -seed to replay one schedule with its steps
-// printed:
+// Pass -schedules for a longer run, -seedbase for seeds nobody has run, and -seed to
+// replay one schedule with its steps printed:
 //
 //	go test ./internal/simcluster -run TestRollout -schedules=100000 -timeout=4h
+//	go test ./internal/simcluster -run TestRollout -seedbase=7000000 -schedules=30000 -timeout=4h
 //	go test ./internal/simcluster -run TestRollout/graceful -seed=4242 -v
 var (
 	schedules = flag.Uint64("schedules", defaultSchedules, "seeded rollouts per test")
+	seedBase  = flag.Uint64("seedbase", 0, "start the seeds after this one")
 	onlySeed  = flag.Uint64("seed", 0, "replay this one seed with its steps printed")
 )
 
@@ -37,6 +39,7 @@ func run(t *testing.T, shape func(*Schedule)) sweep {
 		shape(&s)
 		s.Log = &log
 		r := s.Run()
+		s.Log = nil
 		t.Logf("%+v\n%s", s, log.String())
 		if r.Loss != nil || r.Stuck != nil {
 			t.Fatalf("loss %v, stuck %v", r.Loss, r.Stuck)
@@ -52,10 +55,11 @@ func run(t *testing.T, shape func(*Schedule)) sweep {
 		go func() {
 			defer wg.Done()
 			for {
-				seed := next.Add(1)
-				if seed > *schedules {
+				i := next.Add(1)
+				if i > *schedules {
 					return
 				}
+				seed := *seedBase + i
 				s := Draw(seed)
 				shape(&s)
 				r := s.Run()
