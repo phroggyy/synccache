@@ -411,7 +411,7 @@ TLC searches every order of a small model. [`internal/simcluster`](../internal/s
 
 | Run | Schedules | Steps | Result |
 | --- | --- | --- | --- |
-| Graceful | 50,000 | 127M | no loss, and every drain left through the gate on `need` acks from the first half of its budget |
+| Graceful | 50,000 | 127M | no loss, and every drain left through the gate with `min(R, 2)` acks for every shard |
 | One crash at R=2 with `WriteAcks: 2` | 50,000 | 223M | no loss |
 | Each wave starts before the last is ready | 50,000 | 91M | no loss, and the same for every drain |
 | One crash, with the false acknowledgement below allowed | 50,000 | 229M | no loss |
