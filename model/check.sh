@@ -35,14 +35,14 @@ run() {
 while IFS=$'\t' read -r name check expected constants; do
   [ "$name" = name ] && continue
   case "$name" in slow-*) [ -n "${SLOW:-}" ] || continue ;; esac
-  flags="ExitWithoutAck=FALSE AckWhileDraining=FALSE WriteDuringDrain=FALSE GateOnSnapshot=FALSE PeersNeverAck=FALSE StrayRelease=FALSE UpwardOnly=FALSE VoidReceipts=FALSE SealedRelease=FALSE SealedHolderAcks=FALSE SealedHolderWrites=FALSE DrainRefusesInbound=FALSE"
+  flags="ExitWithoutAck=FALSE AckWhileDraining=FALSE WriteDuringDrain=FALSE GateOnSnapshot=FALSE PeersNeverAck=FALSE StrayRelease=FALSE UpwardOnly=FALSE VoidReceipts=FALSE SealedRelease=FALSE SealedHolderAcks=FALSE SealedHolderWrites=FALSE DrainRefusesInbound=FALSE Eviction=FALSE EvictionStampedNow=FALSE"
   for override in $constants; do
     key="${override%%=*}"
     flags="$(tr ' ' '\n' <<<"$flags" | grep -v "^$key=" | tr '\n' ' ')"
   done
   all="$constants $flags"
   case "$check" in
-    NoLoss|NoFullRollout|NoRolloutWithRelease) directive="INVARIANT $check" ;;
+    NoLoss|NoFullRollout|NoRolloutWithRelease|NoNewerWriteAfterEviction) directive="INVARIANT $check" ;;
     *) directive="PROPERTY $check" ;;
   esac
   got="$(run "$name" "$directive" "$(echo $all)")"

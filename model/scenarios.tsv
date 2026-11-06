@@ -33,3 +33,8 @@ design-crash-one-ack	NoLoss	violated	NodeCount=4 InitialCount=3 PartitionCount=1
 design-crash-two-acks	NoLoss	holds	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=2 ExitAcks=2 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
 design-crash-two-acks-default-writes	NoLoss	violated	NodeCount=4 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=1 ExitAcks=2 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
 design-crash-two-acks	NoRolloutWithRelease	violated	NodeCount=5 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=1 WriteAcks=2 ExitAcks=2 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE
+design-eviction	NoLoss	holds	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE Eviction=TRUE
+design-eviction	NoNewerWriteAfterEviction	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE Eviction=TRUE
+design-eviction-rollout	NoLoss	holds	NodeCount=3 InitialCount=2 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE Eviction=TRUE
+design-eviction-liveness	DrainFinishes	holds	NodeCount=3 InitialCount=2 PartitionCount=1 MaxWrites=1 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE Eviction=TRUE
+broken-eviction-stamped-now	NoLoss	violated	NodeCount=3 InitialCount=3 PartitionCount=1 MaxWrites=2 MaxCrashes=0 WriteAcks=1 ExitAcks=1 SealedRelease=TRUE DrainRefusesInbound=TRUE GateOnSnapshot=TRUE Eviction=TRUE EvictionStampedNow=TRUE

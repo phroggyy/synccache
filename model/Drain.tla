@@ -2,7 +2,8 @@
 (* The synccache drain protocol.
 
    Safety (NoLoss): every write acknowledged to a client is held by at
-   least one live node.
+   least one live node, unless an eviction discarded that version or a newer
+   one on purpose. So evicting version v can lose only v and older.
    Liveness (DrainFinishes): a draining node finishes while enough active
    peers remain.
 
@@ -22,11 +23,14 @@ CONSTANTS NodeCount, InitialCount, PartitionCount, MaxWrites, MaxCrashes,
           ExitWithoutAck, AckWhileDraining, WriteDuringDrain,
           GateOnSnapshot, PeersNeverAck,
           StrayRelease, UpwardOnly, VoidReceipts, SealedRelease,
-          SealedHolderAcks, SealedHolderWrites, DrainRefusesInbound
+          SealedHolderAcks, SealedHolderWrites, DrainRefusesInbound,
+          Eviction, EvictionStampedNow
 
-VARIABLES phase, data, snapshot, ack, acked, written, crashes, sealed, released
+VARIABLES phase, data, snapshot, ack, acked, written, crashes, sealed, released,
+          marker, evicted
 
-vars == <<phase, data, snapshot, ack, acked, written, crashes, sealed, released>>
+vars == <<phase, data, snapshot, ack, acked, written, crashes, sealed, released,
+          marker, evicted>>
 Nodes == 1..NodeCount
 Partitions == 1..PartitionCount
 Max(a, b) == IF a > b THEN a ELSE b
@@ -48,17 +52,19 @@ Init ==
     /\ crashes = 0
     /\ sealed = [n \in Nodes |-> {}]
     /\ released = FALSE
+    /\ marker = [n \in Nodes |-> [p \in Partitions |-> 0]]
+    /\ evicted = [p \in Partitions |-> 0]
 
 Write(p, holders) ==
     LET v == written[p] + 1 IN
     /\ written[p] < MaxWrites
     /\ Cardinality(holders) = WriteAcks
-    /\ \A n \in holders : AcceptsWrite(n, p)
+    /\ \A n \in holders : AcceptsWrite(n, p) /\ marker[n][p] < v
     /\ written' = [written EXCEPT ![p] = v]
     /\ acked' = [acked EXCEPT ![p] = v]
     /\ data' = [n \in Nodes |->
                   IF n \in holders THEN [data[n] EXCEPT ![p] = v] ELSE data[n]]
-    /\ UNCHANGED <<released, sealed, phase, snapshot, ack, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, phase, snapshot, ack, crashes>>
 
 \* Node ids double as the rendezvous rank of the partition: a lower id ranks
 \* higher under every membership view. A draining sender may offer to anyone.
@@ -81,7 +87,9 @@ Transfer(src, dst, p) ==
     /\ v > 0
     /\ \/ data[dst][p] < v
        \/ Acks(src, dst, p) /\ ack[src][dst][p] < v
-    /\ data' = [data EXCEPT ![dst][p] = Max(@, v)]
+    /\ data' = IF marker[dst][p] >= v
+                 THEN data
+                 ELSE [data EXCEPT ![dst][p] = Max(@, v)]
     /\ ack' = [n \in Nodes |-> [m \in Nodes |-> [q \in Partitions |->
                  IF q # p THEN ack[n][m][q]
                  ELSE IF n = src /\ m = dst /\ Acks(src, dst, p)
@@ -89,12 +97,12 @@ Transfer(src, dst, p) ==
                  ELSE IF VoidReceipts /\ n = dst /\ phase[src] = "draining" /\ Acks(src, dst, p)
                       THEN 0
                  ELSE ack[n][m][q]]]]
-    /\ UNCHANGED <<released, sealed, phase, snapshot, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, phase, snapshot, acked, written, crashes>>
 
 Join(n) ==
     /\ phase[n] = "absent"
     /\ phase' = [phase EXCEPT ![n] = "active"]
-    /\ UNCHANGED <<released, sealed, data, snapshot, ack, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, data, snapshot, ack, acked, written, crashes>>
 
 StartDrain(n) ==
     /\ phase[n] = "active"
@@ -102,7 +110,7 @@ StartDrain(n) ==
     /\ snapshot' = IF GateOnSnapshot
                       THEN [snapshot EXCEPT ![n] = data[n]]
                       ELSE snapshot
-    /\ UNCHANGED <<released, sealed, data, ack, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, data, ack, acked, written, crashes>>
 
 Required(n, p) == IF GateOnSnapshot THEN snapshot[n][p] ELSE data[n][p]
 
@@ -123,7 +131,7 @@ Release(n, p) ==
     /\ data[n][p] > 0
     /\ Cardinality({m \in Nodes : ack[n][m][p] >= data[n][p]}) >= ExitAcks
     /\ data' = [data EXCEPT ![n][p] = 0]
-    /\ UNCHANGED <<released, sealed, phase, snapshot, ack, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, phase, snapshot, ack, acked, written, crashes>>
 
 \* The design's release. A holder seals a partition, pushes it with Transfer,
 \* frees it once enough targets have acked, or gives up and unseals. Sealing
@@ -143,7 +151,7 @@ Seal(n, p) ==
     /\ snapshot' = IF GateOnSnapshot
                       THEN [snapshot EXCEPT ![n][p] = data[n][p]]
                       ELSE snapshot
-    /\ UNCHANGED <<released, phase, data, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, phase, data, acked, written, crashes>>
 
 Free(n, p) ==
     /\ phase[n] = "active"
@@ -153,33 +161,70 @@ Free(n, p) ==
     /\ sealed' = [sealed EXCEPT ![n] = @ \ {p}]
     /\ ack' = ClearAcks(n, p)
     /\ released' = TRUE
-    /\ UNCHANGED <<phase, snapshot, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, phase, snapshot, acked, written, crashes>>
 
 Unseal(n, p) ==
     /\ phase[n] = "active"
     /\ Sealed(n, p)
     /\ sealed' = [sealed EXCEPT ![n] = @ \ {p}]
     /\ ack' = ClearAcks(n, p)
-    /\ UNCHANGED <<released, phase, data, snapshot, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, phase, data, snapshot, acked, written, crashes>>
+
+\* LRU eviction. A node discards its copy and keeps a marker for the victim's
+\* version, and evicted records what was discarded on purpose. A marker covers
+\* that version and older, so a covered transfer is acked without being stored.
+\* Markers are droppable and travel only on the write path, never by anti-entropy.
+\* EvictionStampedNow is the broken variant: the marker covers versions the
+\* evicting node has never seen.
+Evict(n, p) ==
+    /\ Eviction
+    /\ phase[n] = "active"
+    /\ ~Sealed(n, p)
+    /\ data[n][p] > 0
+    /\ data' = [data EXCEPT ![n][p] = 0]
+    /\ marker' = [marker EXCEPT ![n][p] =
+                    IF EvictionStampedNow THEN MaxWrites ELSE Max(@, data[n][p])]
+    /\ evicted' = [evicted EXCEPT ![p] = Max(@, data[n][p])]
+    /\ UNCHANGED <<released, sealed, phase, snapshot, ack, acked, written, crashes>>
+
+SpreadEviction(src, dst, p) ==
+    /\ Eviction
+    /\ src # dst
+    /\ Live(src)
+    /\ phase[dst] = "active"
+    /\ ~Sealed(dst, p)
+    /\ marker[src][p] > marker[dst][p]
+    /\ marker' = [marker EXCEPT ![dst][p] = marker[src][p]]
+    /\ data' = IF data[dst][p] <= marker[src][p]
+                 THEN [data EXCEPT ![dst][p] = 0]
+                 ELSE data
+    /\ UNCHANGED <<evicted, released, sealed, phase, snapshot, ack, acked, written, crashes>>
+
+DropMarker(n, p) ==
+    /\ marker[n][p] > 0
+    /\ marker' = [marker EXCEPT ![n][p] = 0]
+    /\ UNCHANGED <<data, evicted, released, sealed, phase, snapshot, ack, acked, written, crashes>>
 
 Exit(n) ==
     /\ phase[n] = "draining"
     /\ MayExit(n)
     /\ phase' = [phase EXCEPT ![n] = "gone"]
-    /\ UNCHANGED <<released, sealed, data, snapshot, ack, acked, written, crashes>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, data, snapshot, ack, acked, written, crashes>>
 
 Crash(n) ==
     /\ Live(n)
     /\ crashes < MaxCrashes
     /\ phase' = [phase EXCEPT ![n] = "crashed"]
     /\ crashes' = crashes + 1
-    /\ UNCHANGED <<released, sealed, data, snapshot, ack, acked, written>>
+    /\ UNCHANGED <<marker, evicted, released, sealed, data, snapshot, ack, acked, written>>
 
 Next ==
     \/ \E p \in Partitions, holders \in SUBSET Nodes : Write(p, holders)
     \/ \E src, dst \in Nodes, p \in Partitions : Transfer(src, dst, p)
     \/ \E n \in Nodes, p \in Partitions : Release(n, p)
     \/ \E n \in Nodes, p \in Partitions : Seal(n, p) \/ Free(n, p) \/ Unseal(n, p)
+    \/ \E n \in Nodes, p \in Partitions : Evict(n, p) \/ DropMarker(n, p)
+    \/ \E src, dst \in Nodes, p \in Partitions : SpreadEviction(src, dst, p)
     \/ \E n \in Nodes : Join(n) \/ StartDrain(n) \/ Exit(n) \/ Crash(n)
 
 DrainTransfer(n) ==
@@ -197,7 +242,7 @@ Spec ==
 
 NoLoss ==
     \A p \in Partitions :
-      \/ acked[p] = 0
+      \/ acked[p] <= evicted[p]
       \/ \E n \in Nodes : Live(n) /\ data[n][p] >= acked[p]
 
 ActivePeers(n) == Cardinality({m \in Nodes \ {n} : phase[m] = "active"})
@@ -215,4 +260,7 @@ NoFullRollout ==
 
 \* Violated on purpose. Proves a release really happens during such a rollout.
 NoRolloutWithRelease == ~(released /\ ~NoFullRollout)
+
+\* Violated on purpose. Proves a write newer than an eviction really exists.
+NoNewerWriteAfterEviction == ~(evicted[1] > 0 /\ acked[1] > evicted[1])
 =======================================================================
