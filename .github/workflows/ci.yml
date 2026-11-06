@@ -41,6 +41,16 @@ jobs:
           go-version-file: go.mod
       - run: go test -race ./...
 
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/simcluster -run TestRollout -schedules=5000 -timeout=25m
+
   model:
     runs-on: ubuntu-latest
     timeout-minutes: 30
