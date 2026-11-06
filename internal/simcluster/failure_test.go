@@ -15,9 +15,9 @@ import (
 	"github.com/phroggyy/synccache/internal/version"
 )
 
-// Each test here replays one row of the failure table in docs/design.md. The row
-// "Seeds list peers and none answer" is about Open, which arrives with the public API,
-// so it has no test here.
+// Each test here replays one row of the failure table in docs/design.md. The row "Rollout
+// faster than sync" is a subtest of TestRollout. The row "Seeds list peers and none
+// answer" is about Open, which arrives with the public API, so it has no test yet.
 
 // expectsLoss makes no write a promise, for a row whose outcome is that data goes. The
 // test then counts what went. Otherwise the oracle would stop the run at the first loss.

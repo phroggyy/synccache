@@ -128,7 +128,9 @@ The phrase "at this moment" is the part that is easy to get wrong. An earlier dr
 | `entry` | key, value bytes, `Version`, tombstone flag, hash | the shard lock |
 | `shard` | one (table, partition): one map of entries, one map of deletes under live entries, 64 bucket digests, `sealed` flag | the shard lock |
 | `evictions` | one table's eviction tombstones, each a seeded key fingerprint and a `Version` | the shard lock of the key, then its own lock |
-| `outbox` | per-peer async writes, coalesced by key | the write path adds, the flusher removes |
+| `outbox` | per-peer async writes, coalesced by key and kind | the write path adds, the flusher removes |
+| `custody` | one sealed shard and the acknowledgements earned under that seal | the node lock |
+| `session` | the sender's side of one exchange. The receiver keeps nothing | the node lock |
 
 A shard is the unit of placement, sync, and handoff. Handing off whole shards means a drain compares a digest per shard and never scans keys one by one.
 
@@ -166,6 +168,13 @@ Join sync, anti-entropy, rebalancing, and drain are the same pairwise exchange, 
 
 The acknowledgement names the offer, and it does not claim the two digests are equal. A receiver keeps taking writes, so its own digest usually differs from a frozen offer. A matching digest is a shortcut that skips the transfer, and the ref comparison is what proves the receiver holds the entries.
 
+The steps are separate messages, and a shard can change between them, so each message that can earn an acknowledgement checks again:
+
+- The receiver checks its phase and the seal under the shard lock when it compares and when it merges. Comparing and merging are the only two places an acknowledgement is earned.
+- The receiver hands out its shard's generation when it compares, and a free starts a new one. A receiver that freed the shard in between refuses, so an acknowledgement is true when it is given.
+- A sender ties an exchange to one seal, and a seal, free, or unseal ends the exchange. An acknowledgement from an earlier seal then finds nothing to credit, so it cannot become a stored receipt.
+- Past 1024 entries a transfer goes in chunks. The sender sends a chunk only after an answer that names the one before it, so the last chunk cannot overtake one the receiver never merged.
+
 An acknowledgement that rests on an eviction proves less than the other two cases. The receiver holds no entry for that key, and its tombstone may be dropped later. This applies only to a live entry at or below a version that an LRU table has evicted, so the entry was already on its way out of the cluster. [Memory limits](#memory-limits) has the rules, and [the model](#what-the-model-proves) does not cover them.
 
 `Digest` is an XOR of entry hashes. It ignores order, and one write updates it in O(1). `apply` is idempotent, so a crash or retry repeats nothing that took effect.
@@ -182,7 +191,7 @@ A bucket exists only as a digest, and a shard keeps its entries in one map. List
 
 ## Writes and reads
 
-Any node can call `Set` as soon as `Open` returns, whether or not it owns the key. There is no separate client role. `Set` stamps a `Version`, applies locally if this node is in the write set, queues the write for the other targets, and returns. The outbox coalesces by key and flushes every 5ms. `WriteAcks: n` waits for n acknowledgements instead.
+Any node can call `Set` as soon as `Open` returns, whether or not it owns the key. There is no separate client role. `Set` stamps a `Version`, applies locally if this node is in the write set, queues the write for the other targets, and returns. The outbox coalesces writes of one kind to one key, and flushes every 5ms. A delete keeps its own place beside a later `Set`, and a merge table coalesces nothing, because neither is replaced by what follows it. `WriteAcks: n` waits for n acknowledgements instead.
 
 A write stays in the outbox until a target applies it. A refusal carries the responder's phase, so the sender corrects its view and sends the write to the new write set. That is why a lagging writer needs no special case during a drain.
 
@@ -205,7 +214,7 @@ A write stays in the outbox until a target applies it. A refusal carries the res
 
 Waiting for a view is not waiting for sync. `Open` returns while the node is still `Joining`, so `Set` works during sync and goes to the real write set. Only `Ready` waits for sync. If `Open` returns an error, you choose whether to fail startup, which lets Kubernetes restart the pod, or to run without the cache.
 
-`ReadyTimeout`, 60s by default, makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout.
+`ReadyTimeout`, 60s by default, makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout. A table at `MaxBytes` can refuse what a pull offers, which is one way a sync stalls.
 
 ## Drain and handoff
 
@@ -218,7 +227,7 @@ Waiting for a view is not waiting for sync. `Open` returns while the node is sti
 5. If a peer refuses, offer further down the rank. Any non-draining member may take a shard, and it passes the shard to the owners later.
 6. When the gate opens, flush, call `memberlist.Leave`, and return the report.
 
-`Set` from your own handlers during a drain writes through synchronously to the write set, and returns `ErrNoCarrier` if nobody acknowledges. You see the failure, so nothing vanishes silently. `Get` keeps working from the sealed store.
+`Set` from your own handlers during a drain writes through synchronously to the write set, and returns `ErrNoCarrier` if nobody acknowledges. So does a `Set` after the node has left. You see the failure, so nothing vanishes silently. `Get` keeps working from the sealed store.
 
 Exactly this gates exit:
 
@@ -234,6 +243,8 @@ no carrier in view  the gate stays closed and the node waits for ctx
 ```
 
 A draining node acknowledges nothing, so two drainers cannot satisfy each other. TLC finds that exact loss when a draining peer may acknowledge.
+
+A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for a second ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, and relaxes to one acknowledgement because of a single crash. A queued write holds the gate until each target applies it or the view drops that target. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
 
 One acknowledgement is enough when nothing crashes. It is not enough during a rollout with crashes, even with two copies of every write. A node exits on an ack from a peer that already held the data, the copy count falls to one, and that peer crashes. Waiting for two acknowledgements closes this at R=2, and only for writes made with `WriteAcks: 2` (TLC, one crash). A default async write can still die with its one holder before any handoff starts.
 
@@ -266,7 +277,7 @@ Requiring two receipts narrows this and does not close it. Voiding a node's rece
 
 ## Versions and conflicts
 
-`Version` is a hybrid logical clock stamp, 48 bits of milliseconds and 16 logical, plus the writer's tag. Every message carries a stamp, so a write that follows another through replication wins whatever the wall clocks say. Two writes that never saw each other order by wall clock, so "most recent" is accurate to clock skew plus replication lag. Stamps more than 5s ahead are refused and counted, so one bad clock cannot pin a key.
+`Version` is a hybrid logical clock stamp, 48 bits of milliseconds and 16 logical, plus the writer's tag. Every write carries its stamp, so a write that follows another through replication wins whatever the wall clocks say. Two writes that never saw each other order by wall clock, so "most recent" is accurate to clock skew plus replication lag. Stamps more than 5s ahead are refused and counted, so one bad clock cannot pin a key.
 
 Last-writer-wins is the default, and it is the right rule when the newest value is the answer, as in the upstream-limit example. It is the wrong rule for counting. Two workers that read 5 and both write 6 lose an increment.
 
@@ -332,7 +343,7 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 `maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
 
-The grace period must cover the drain. A pod holding 30 MB drains in about 3s (derived, guessed 50 MB/s usable). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.8s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 50ms of CPU at most on top (derived). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
 Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
 
@@ -343,14 +354,14 @@ Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes),
 | Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived). New owners pull from survivors | R>=2: only unflushed writes on that node. R=1: its shards are gone |
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
-| Network partition | Both sides declare the other dead, re-replicate, and accept writes. Rejoin merges within 5s of healing | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
+| Network partition | Both sides declare the other dead, re-replicate, and accept writes. Each finds the other within 5s of healing, and shards merge within a second of that | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
 | Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, and refuse a new key only when eviction cannot make room for it |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
 | Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
 | Seeds list peers and none answer | `Open` returns an error when `ctx` ends, and no `Cache` exists | Nothing to lose. The pod restarts or runs without the cache, as you choose |
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
-| Bad clock | Past 5s fast, its writes are refused and counted. Under that, it wins more conflicts | That pod's writes |
+| Bad clock | Past 5s fast, its writes are refused and counted. A drain that holds such a write takes its budget and ends with `ErrDrainIncomplete`. Under 5s, it wins more conflicts | That pod's writes |
 
 Derived placement gives up some things a coordinator would provide. No node can answer "is every partition at R copies?", so you sum per-node metrics. Nothing damps a flapping pod centrally. Copies move about 1.6x to 1.9x the minimum per rollout (measured in an exploratory placement simulation that is not kept in this repo), which is about 8 MB/s across the cluster on a guessed workload of 1M keys at N=20. I accept all three to keep a rollout from deleting anything the cluster depends on.
 
@@ -386,6 +397,34 @@ To run the check, set `TLA2TOOLS` to `model/tla2tools.jar`, then run `model/chec
 Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, for the design's rollouts that a release really happens during the rollout, and that a delete under a live entry outlives every original node. All 46 checks in `scenarios.tsv` give the expected verdict, 43 by default and 3 with `SLOW=1`.
 
 The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, TTLs, or the wait in `Open`. Eviction is modeled as a discard of one version, so `NoLoss` means an acknowledged write survives unless an eviction discarded that version or a newer one. The model covers the marker, its spread on the write path, dropping it, and an acknowledgement that rests on it. It covers a delete under a live entry, a handoff that carries it, and an eviction that leaves it as the key's entry. With no TTL in the model, a delete lasts forever there, so `NoDeleteLoss` speaks for a delete's TTL and no longer. The model does not cover the fingerprint table or memory bounds, which Go tests cover. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
+
+## What simulation adds
+
+TLC searches every order of a small model. [`internal/simcluster`](../internal/simcluster) runs the real code over seeded schedules, with far more nodes, keys, and faults, and it reaches what the model abstracts away: a transfer of several messages, late and repeated messages, the outbox, and a shard of many keys. Every delay, drop, and interleaving comes from one seed, so a failure replays exactly.
+
+`TestRollout` replaces every pod while clients write from every phase, and checks `NoLoss` and `NoDeleteLoss` after each step. Each seed draws 2 to 5 pods, R from 1 to 3, and a mix of drops, repeats, reordering, stalls, clock skew, false deaths, short partitions, slow gossip, tiny chunks, and a second table.
+
+| Run | Schedules | Steps | Result |
+| --- | --- | --- | --- |
+| Graceful | 30,000 | 79M | no loss, and every drain left through the gate |
+| One crash at R=2 with `WriteAcks: 2` | 30,000 | 136M | no loss |
+| Each wave starts before the last is ready | 30,000 | 57M | no loss |
+| One crash, with the false acknowledgement below allowed | 30,000 | 142M | no loss |
+
+These are measured, and a run prints the model's witnesses so a pass cannot be empty. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=30000 -timeout=4h`, which took about 20 minutes on 10 cores. To replay one, add `-seed=N -v`.
+
+A pass only means something if the suite can fail. `TestEveryBrokenVariantLosesData` removes one rule at a time and must see the loss TLC saw, and `TestStoredReceiptTraces` replays four of TLC's own traces against the real code.
+
+Simulation also reached schedules TLC cannot, because its transfer is one atomic step and it has no outbox. Each was a bug in the first version of this code, and none is a flaw in the protocol, so the spec did not change:
+
+- A repeated request for the next chunk let the last chunk overtake one the receiver never merged, which acknowledged a transfer that had not finished and lost data.
+- An acknowledgement that arrived after a seal ended counted toward the next seal, which is a stored receipt and lost data with no crash.
+- The outbox folded a delete into a later write, and no node then held the delete.
+- One crashed target held a drain's queue until the drain relaxed to one acknowledgement, which spent the guarantee that two acknowledgements buy.
+
+A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Schedules reach this state about once in every 7 runs, and with the rule removed none lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
+
+[`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
 
 ## How this design was chosen
 
@@ -428,7 +467,7 @@ A node does not store an eviction tombstone as an entry. It holds a key fingerpr
 
 An eviction never removes a delete. A user `Delete` writes a tombstone that is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. On a table that evicts, a later `Set` does not replace it. The delete stays under the live entry as an entry of its own, with its charge, its own ref, and its place in digests, and it expires on its own TTL. Evicting the live entry leaves the delete as the key's entry, and the eviction still frees the live entry's whole charge. A tombstone that a full budget can drop therefore never stands in for a delete.
 
-Because a delete under a live entry is an entry, the exchange moves it. A node that received only the later write has a different digest, so it pulls the delete from any replica that holds it. The outbox can coalesce a delete into a later `Set`, and this is how the delete still arrives. A handoff carries the delete, and the exit gate covers it, so through a graceful rollout some live node holds every acknowledged delete until its TTL ends (TLC, with no crash).
+Because a delete under a live entry is an entry, the exchange moves it. A node that received only the later write has a different digest, so it pulls the delete from any replica that holds it. A later write can overtake a delete on its way to a node, and this is how the delete still arrives. A handoff carries the delete, and the exit gate covers it, so through a graceful rollout some live node holds every acknowledged delete until its TTL ends (TLC, with no crash).
 
 A value from before a delete can still return on a node that has not heard the delete. That node must have evicted the later entry, dropped its eviction tombstone, and taken the old value from a stale replica. The value lasts until the next exchange with a node that holds the delete. If every node that held the delete crashes first, the value lasts until its own TTL ends.
 
