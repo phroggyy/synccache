@@ -134,6 +134,20 @@ func witness(t *testing.T, total sweep) {
 	}
 }
 
+// A receiver that keeps taking writes soon holds something newer than every entry a
+// sealed shard holds. These three fresh seeds found a drain that kept asking such a
+// receiver for all of it, one lost message from starting over, until half its budget
+// had gone and it left on one ack.
+func TestADrainOfAStaleShardEarnsItsSecondAck(t *testing.T) {
+	for _, seed := range []uint64{1019918, 1022912, 1027305} {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			if r := Draw(seed).Run(); r.Loss != nil || r.Stuck != nil {
+				t.Fatalf("loss %v, stuck %v", r.Loss, r.Stuck)
+			}
+		})
+	}
+}
+
 func TestOneSeedReplaysExactly(t *testing.T) {
 	for _, seed := range []uint64{1, 7, 26, 800} {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
