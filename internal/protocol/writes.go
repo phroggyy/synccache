@@ -159,6 +159,12 @@ func (n *Node) write(table string, e store.Entry, acks int) *Write {
 	case n.phase == phase.Gone:
 		w.finish(ErrNoCarrier)
 		return w
+	case e.Kind == store.Delete && t.Store.Merges():
+		w.finish(store.ErrMergeTombstone)
+		return w
+	case !t.Store.Fits(e):
+		w.finish(store.ErrFull)
+		return w
 	}
 	now := n.now()
 	if n.phase == phase.Draining && !n.broken.WriteDuringDrain {
@@ -345,7 +351,7 @@ func (n *Node) onWrites(from NodeID, m Writes) {
 		r := WriteResult{Table: it.Table, Key: it.Entry.Key, Kind: it.Entry.Kind, Version: it.Entry.Version}
 		t := n.tables[it.Table]
 		if t == nil {
-			r.Outcome = WriteRefused
+			r.Outcome = WriteNever
 			results = append(results, r)
 			continue
 		}
@@ -356,6 +362,8 @@ func (n *Node) onWrites(from NodeID, m Writes) {
 			r.Outcome = WriteFull
 		case errors.Is(err, store.ErrAhead):
 			r.Outcome = WriteAhead
+		case errors.Is(err, store.ErrMergeTombstone):
+			r.Outcome = WriteNever
 		default:
 			r.Outcome = WriteRefused
 		}
@@ -388,6 +396,9 @@ func (n *Node) onWritten(from NodeID, m Written) {
 			for _, w := range q.waiters {
 				w.finish(store.ErrAhead)
 			}
+		case WriteNever:
+			n.out.remove(from, s)
+			n.stats.WritesNever++
 		case WriteRefused:
 			if !slices.Contains(n.writeSet(t, partitionOf(r.Key)), from) {
 				n.out.remove(from, s)

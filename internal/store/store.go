@@ -223,6 +223,13 @@ func (s *Store) Receive(p placement.Partition, admit func() bool, held Generatio
 	}
 }
 
+// Fits reports whether a replica with nothing else in it could take e. An entry past
+// MaxBytes never fits, so a write of one has no target to wait for.
+func (s *Store) Fits(e Entry) bool {
+	r := record{key: e.Key, value: e.Value}
+	return e.Kind != Write || s.cfg.MaxBytes == 0 || r.cost() <= s.cfg.MaxBytes
+}
+
 // Held reports the versions of the newest entry and the newest delete this node holds
 // for key, with zero versions for none. It leaves LRU order alone, so a check that
 // watches a table cannot change which key it evicts next.

@@ -483,6 +483,130 @@ func TestEvictionsThatComeBackWithAnErrorAreStillReplicated(t *testing.T) {
 	}
 }
 
+func notMine(t *testing.T, f *fixture, r int) string {
+	t.Helper()
+	for part := range placement.Partition(placement.Partitions) {
+		if !f.node.place.InWriteSet(part, r, "self") {
+			return keyInPart(part)
+		}
+	}
+	t.Fatal("this node is in every write set")
+	return ""
+}
+
+func mine(t *testing.T, f *fixture, r int) string {
+	t.Helper()
+	for part := range placement.Partition(placement.Partitions) {
+		if f.node.place.InWriteSet(part, r, "self") {
+			return keyInPart(part)
+		}
+	}
+	t.Fatal("this node is in no write set")
+	return ""
+}
+
+func first(a, _ []byte) []byte { return a }
+
+func TestAWriteNoNodeCouldEverTakeIsRefusedAtTheCall(t *testing.T) {
+	tests := []struct {
+		name  string
+		cfg   store.Config
+		write func(n *Node, key string) *Write
+		want  error
+	}{
+		{
+			name:  "a delete on a merge table",
+			cfg:   store.Config{Merge: first},
+			write: func(n *Node, key string) *Write { return n.Delete("t", key, 0) },
+			want:  store.ErrMergeTombstone,
+		},
+		{
+			name:  "an entry larger than the whole table",
+			cfg:   store.Config{MaxBytes: 1000},
+			write: func(n *Node, key string) *Write { return n.Set("t", key, make([]byte, 1000), 0) },
+			want:  store.ErrFull,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, tt.cfg, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+			f.serve()
+			for _, key := range []string{mine(t, f, 1), notMine(t, f, 1)} {
+				if err := tt.write(f.node, key).Err(); !errors.Is(err, tt.want) {
+					t.Fatalf("%s: err %v, want %v", key, err, tt.want)
+				}
+			}
+			if got := f.node.Queued(); got != 0 {
+				t.Fatalf("%d refused writes stayed queued", got)
+			}
+		})
+	}
+}
+
+func TestATargetSaysWhenItCanNeverTakeAWrite(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  store.Config
+		item func(key string, s version.Stamp) WriteItem
+	}{
+		{
+			name: "a table it does not have",
+			item: func(key string, s version.Stamp) WriteItem {
+				return WriteItem{Table: "other", Entry: entry(key, "v", s)}
+			},
+		},
+		{
+			name: "a delete on a table it merges",
+			cfg:  store.Config{Merge: first},
+			item: func(key string, s version.Stamp) WriteItem {
+				e := entry(key, "", s)
+				e.Kind = store.Delete
+				return WriteItem{Table: "t", Entry: e}
+			},
+		},
+		{
+			name: "an eviction on a table it merges",
+			cfg:  store.Config{Merge: first},
+			item: func(key string, s version.Stamp) WriteItem {
+				e := entry(key, "", s)
+				e.Kind = store.Evict
+				return WriteItem{Table: "t", Entry: e}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, tt.cfg, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+			f.serve()
+			f.node.Handle("a", Writes{Items: []WriteItem{tt.item(mine(t, f, 1), stamp(f))}})
+			if got := only[Written](t, f.wire).Items[0].Outcome; got != WriteNever {
+				t.Fatalf("outcome %d", got)
+			}
+		})
+	}
+}
+
+func TestAWriteATargetCanNeverTakeLeavesTheGateOpen(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	key := notMine(t, f, 1)
+	w := f.node.Set("t", key, []byte("v"), 0)
+	f.node.Drain(f.now.Add(time.Minute))
+	f.node.Quiesced()
+	f.node.Flush()
+	only[Writes](t, f.wire)
+	if f.node.Phase() == phase.Gone {
+		t.Fatal("the gate opened with a write still queued")
+	}
+	f.node.Handle("a", Written{Phase: phase.Serving, Items: []WriteResult{{Table: "t", Key: key, Version: w.Version, Outcome: WriteNever}}})
+	if f.node.Phase() != phase.Gone {
+		t.Fatalf("a write no target can take held the gate shut: %d queued", f.node.Queued())
+	}
+	if got := f.node.Stats().WritesNever; got != 1 {
+		t.Fatalf("counted %d", got)
+	}
+}
+
 // The simulator runs on one goroutine, so these run on many. Every Node entry point
 // takes one lock, and readers reach the store past it.
 func TestEntryPointsAreSafeTogether(t *testing.T) {

@@ -137,6 +137,9 @@ const (
 	// WriteAhead means the stamp is too far ahead of the target's clock. The design
 	// refuses and counts such a write, so it does not wait for that clock to catch up.
 	WriteAhead
+	// WriteNever means this target cannot take the write at any time. A rollout that
+	// changes a table's configuration is how two nodes come to disagree about one.
+	WriteNever
 )
 
 func (Pull) isMessage()     {}
