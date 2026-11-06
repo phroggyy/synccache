@@ -415,12 +415,17 @@ These are measured, and a run prints the model's witnesses so a pass cannot be e
 
 A pass only means something if the suite can fail. `TestEveryBrokenVariantLosesData` removes one rule at a time and must see the loss TLC saw, and `TestStoredReceiptTraces` replays four of TLC's own traces against the real code.
 
-Simulation also reached schedules TLC cannot, because its transfer is one atomic step and it has no outbox. Each was a bug in the first version of this code, and none is a flaw in the protocol, so the spec did not change:
+Simulation also reaches schedules TLC cannot, because TLC's transfer is one atomic step and it has no outbox. None of these is a flaw in the protocol, so the spec did not change.
+
+Two were bugs in the first version of this code. Review found both, not a random seed, because the schedules could not yet reach them. Each then failed in simulation before its fix, and the schedules now reach the first.
 
 - A repeated request for the next chunk let the last chunk overtake one the receiver never merged, which acknowledged a transfer that had not finished and lost data.
-- An acknowledgement that arrived after a seal ended counted toward the next seal, which is a stored receipt and lost data with no crash.
-- The outbox folded a delete into a later write, and no node then held the delete.
 - One crashed target held a drain's queue until the drain relaxed to one acknowledgement, which spent the guarantee that two acknowledgements buy.
+
+Two are rules the code has had from the start, and removing either loses data in a way TLC cannot show.
+
+- A late acknowledgement must not count toward a later seal, because that is a stored receipt. It loses data with no crash.
+- The outbox must not fold a delete into a later write, or no node may hold the delete.
 
 A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Schedules reach this state about once in every 7 runs, and with the rule removed none lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
