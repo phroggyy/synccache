@@ -1,0 +1,33 @@
+package protocol
+
+// Broken removes one rule per field, so a test can watch the loss that rule prevents.
+// The zero value is the design, and only tests set it. Each field before the blank line
+// has the name of the constant in model/Drain.tla that removes the same rule there. The
+// rest are rules TLC cannot see, because its transfer is one atomic step and it has no
+// outbox.
+type Broken struct {
+	ExitWithoutAck     bool
+	AckWhileDraining   bool
+	WriteDuringDrain   bool
+	PeersNeverAck      bool
+	StrayRelease       bool
+	UpwardOnly         bool
+	VoidReceipts       bool
+	SealedHolderAcks   bool
+	SealedHolderWrites bool
+	EvictionStampedNow bool
+	HandoffDropsDelete bool
+	// OneExitAck is the model's ExitAcks=1.
+	OneExitAck bool
+
+	// AckAfterFree acks at a generation a free has ended.
+	AckAfterFree bool
+	// AckAcrossSeals lets an exchange outlive the seal it started under, so an ack
+	// from an earlier seal can free what a later seal holds.
+	AckAcrossSeals bool
+	// CoalesceAcrossKinds lets the outbox fold a delete into a later write.
+	CoalesceAcrossKinds bool
+	// RepeatAdvancesChunks lets a repeated More send the next chunk, so Last can overtake
+	// a chunk the receiver never merged.
+	RepeatAdvancesChunks bool
+}

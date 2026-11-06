@@ -1,0 +1,616 @@
+package protocol
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/phroggyy/synccache/internal/phase"
+	"github.com/phroggyy/synccache/internal/placement"
+	"github.com/phroggyy/synccache/internal/store"
+	"github.com/phroggyy/synccache/internal/version"
+)
+
+// wire records what a node sends, so a test can play the peer by hand.
+type wire struct {
+	mu        sync.Mutex
+	sent      []sent
+	published []phase.Phase
+}
+
+type sent struct {
+	to NodeID
+	m  Message
+}
+
+func (w *wire) Send(to NodeID, m Message) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.sent = append(w.sent, sent{to, m})
+}
+
+func (w *wire) Publish(p phase.Phase) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.published = append(w.published, p)
+}
+
+func (w *wire) take() []sent {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := w.sent
+	w.sent = nil
+	return out
+}
+
+func only[M Message](t *testing.T, w *wire) M {
+	t.Helper()
+	for _, s := range w.take() {
+		if m, ok := s.m.(M); ok {
+			return m
+		}
+	}
+	var zero M
+	t.Fatalf("no %T was sent", zero)
+	return zero
+}
+
+type fixture struct {
+	node  *Node
+	wire  *wire
+	store *store.Store
+	now   time.Time
+}
+
+func newFixture(t *testing.T, cfg store.Config, r int, broken Broken, view ...placement.Member) *fixture {
+	t.Helper()
+	f := &fixture{wire: &wire{}, now: begin}
+	clock := version.NewClock(func() time.Time { return f.now })
+	if cfg.TTL == 0 {
+		cfg.TTL = time.Hour
+	}
+	s, err := store.New(cfg, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store = s
+	f.node = New(Config{ID: "self", Origin: 1, Clock: clock, Tables: []Table{{Name: "t", R: r, Store: s}}, Cluster: f.wire, Broken: broken}, view)
+	return f
+}
+
+func (f *fixture) serve() {
+	for range 2 {
+		f.node.Tick()
+		f.now = f.now.Add(100 * time.Millisecond)
+	}
+	f.wire.take()
+}
+
+func entry(key, value string, stamp version.Stamp) store.Entry {
+	return store.Entry{Key: key, Value: []byte(value), Version: version.Version{Stamp: stamp, Origin: 9}}
+}
+
+func keyInPart(part placement.Partition) string {
+	for i := 0; ; i++ {
+		key := "key-" + string(rune('a'+i%26)) + string(rune('a'+i/26%26)) + string(rune('a'+i/676%26))
+		if partitionOf(key) == part {
+			return key
+		}
+	}
+}
+
+func stamp(f *fixture) version.Stamp { return version.Stamp(f.now.UnixMilli()) << 16 }
+
+func TestReceiverActsOnlyWhileItsPhaseAndSealAllowAnAck(t *testing.T) {
+	const offered store.Digest = 0
+	tests := []struct {
+		name string
+		edit func(*fixture, ShardID)
+		want Verdict
+	}{
+		{"an equal digest on a live shard is an ack", func(*fixture, ShardID) {}, Acked},
+		{"a seal refuses", func(f *fixture, id ShardID) { f.store.Shard(id.Part).Seal() }, Refused},
+		{"a drain refuses, even for an equal digest", func(f *fixture, _ ShardID) { f.node.Drain(f.now.Add(time.Minute)) }, Refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, store.Config{}, 2, Broken{}, member("a", phase.Serving))
+			f.serve()
+			id := ShardID{"t", 3}
+			tt.edit(f, id)
+			f.wire.take()
+			f.node.Handle("a", Offer{Items: []OfferItem{{Session: 1, Shard: id, Digest: offered}}})
+			if got := only[Compared](t, f.wire).Items[0].Verdict; got != tt.want {
+				t.Fatalf("verdict %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDrainingNodeRefusesInboundDataAndKeepsItOut(t *testing.T) {
+	f := newFixture(t, store.Config{}, 2, Broken{}, member("a", phase.Serving))
+	f.serve()
+	key := keyInPart(3)
+	f.node.Drain(f.now.Add(time.Minute))
+	f.wire.take()
+
+	f.node.Handle("a", Entries{Session: 1, Shard: ShardID{"t", 3}, Held: store.AnyGeneration, Entries: []store.Entry{entry(key, "v", stamp(f))}, Last: true})
+	if got := only[Outcome](t, f.wire); got.Verdict != Refused || got.Phase != phase.Draining {
+		t.Fatalf("outcome %+v", got)
+	}
+	if _, ok := f.store.Get(key); ok {
+		t.Fatal("a draining node took data")
+	}
+	f.node.Handle("a", Writes{Items: []WriteItem{{Table: "t", Entry: entry(key, "v", stamp(f))}}})
+	if got := only[Written](t, f.wire); got.Phase != phase.Draining || got.Items[0].Outcome != WriteRefused {
+		t.Fatalf("written %+v", got)
+	}
+}
+
+// freedAfterCompare answers an offer, then frees the shard the way a release does, and
+// returns what the exchange's last step is told.
+func freedAfterCompare(t *testing.T, broken Broken) Verdict {
+	f := newFixture(t, store.Config{}, 1, broken, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	var part placement.Partition
+	for part = range placement.Partitions {
+		if !f.node.place.InWriteSet(part, 1, "self") {
+			break
+		}
+	}
+	id := ShardID{"t", part}
+	held := entry(keyInPart(part), "held", stamp(f))
+	if _, err := f.store.Apply(held); err != nil {
+		t.Fatal(err)
+	}
+	f.node.mu.Lock()
+	f.node.tables["t"].touched[part] = true
+	f.node.mu.Unlock()
+
+	f.node.Handle("a", Offer{Items: []OfferItem{{Session: 1, Shard: id, Digest: 99}}})
+	compared := only[Compared](t, f.wire).Items[0]
+	if compared.Verdict != Differs {
+		t.Fatalf("offer: %+v", compared)
+	}
+
+	f.node.Tick()
+	offer := only[Offer](t, f.wire)
+	f.node.Handle("a", Compared{Phase: phase.Serving, Items: []Comparison{{Session: offer.Items[0].Session, Verdict: Acked}}})
+	if !f.store.Shard(part).Empty() {
+		t.Fatal("the release did not free the shard")
+	}
+	f.wire.take()
+
+	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: compared.Held, Buckets: []int{0}})
+	return only[Outcome](t, f.wire).Verdict
+}
+
+// The ack must be true when given. A receiver that held an entry when it compared and
+// has since freed it holds nothing, whatever it said earlier.
+func TestReceiverRefusesToAckAShardItFreedAfterComparing(t *testing.T) {
+	if got := freedAfterCompare(t, Broken{}); got != Refused {
+		t.Fatalf("a receiver acked what it no longer holds: verdict %d", got)
+	}
+	if got := freedAfterCompare(t, Broken{AckAfterFree: true}); got != Acked {
+		t.Fatalf("with the rule removed the ack should be false: verdict %d", got)
+	}
+}
+
+func TestSealingFreesOnlyOnAcksEarnedUnderThatSeal(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	var part placement.Partition
+	for part = range placement.Partitions {
+		if !f.node.place.InWriteSet(part, 1, "self") {
+			break
+		}
+	}
+	if _, err := f.store.Apply(entry(keyInPart(part), "v", stamp(f))); err != nil {
+		t.Fatal(err)
+	}
+	f.node.mu.Lock()
+	f.node.tables["t"].touched[part] = true
+	f.node.mu.Unlock()
+
+	f.node.Tick()
+	first := only[Offer](t, f.wire).Items[0].Session
+	f.node.Handle("a", Compared{Phase: phase.Serving, Items: []Comparison{{Session: first, Verdict: Refused}}})
+	if f.store.Shard(part).Empty() {
+		t.Fatal("a refusal freed data")
+	}
+
+	f.now = f.now.Add(time.Second)
+	f.node.Tick()
+	second := only[Offer](t, f.wire).Items[0].Session
+	if second == first {
+		t.Fatal("two seals share a session")
+	}
+	f.node.Handle("a", Compared{Phase: phase.Serving, Items: []Comparison{{Session: first, Verdict: Acked}}})
+	if f.store.Shard(part).Empty() {
+		t.Fatal("a late ack from an earlier seal freed the shard")
+	}
+	f.node.Handle("a", Compared{Phase: phase.Serving, Items: []Comparison{{Session: second, Verdict: Acked}}})
+	if !f.store.Shard(part).Empty() {
+		t.Fatal("an ack earned under this seal did not free the shard")
+	}
+}
+
+func TestRefusalWithAPhaseMovesAWriteToTheNewWriteSet(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving), member("b", phase.Serving))
+	f.serve()
+	key := ""
+	for i := range placement.Partition(placement.Partitions) {
+		roles := f.node.place.Roles(i, 1)
+		if roles.Owners[0] != "self" {
+			key = keyInPart(i)
+			break
+		}
+	}
+	owner := f.node.place.Roles(partitionOf(key), 1).Owners[0]
+	w := f.node.Set("t", key, []byte("v"), 1)
+	f.node.Flush()
+	writes := only[Writes](t, f.wire)
+	f.node.Handle(owner, Written{Phase: phase.Draining, Items: []WriteResult{{
+		Table: "t", Key: key, Version: writes.Items[0].Entry.Version, Outcome: WriteRefused,
+	}}})
+	f.now = f.now.Add(time.Second)
+	f.node.Flush()
+	sent := f.wire.take()
+	if len(sent) != 1 {
+		t.Fatalf("sent %+v", sent)
+	}
+	if target := f.node.place.Roles(partitionOf(key), 1).Owners[0]; sent[0].to != target || target == owner {
+		t.Fatalf("the write went to %s, the new owner is %s, and %s refused", sent[0].to, target, owner)
+	}
+	f.node.Handle(sent[0].to, Written{Phase: phase.Serving, Items: []WriteResult{{
+		Table: "t", Key: key, Version: writes.Items[0].Entry.Version, Outcome: Applied,
+	}}})
+	select {
+	case <-w.Done():
+		if w.Err() != nil {
+			t.Fatal(w.Err())
+		}
+	default:
+		t.Fatal("the write never finished")
+	}
+}
+
+func TestStalePeerPhaseCannotReviveADrainingNode(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	f.node.Handle("a", Written{Phase: phase.Draining})
+	f.node.SetView(placement.View{member("self", phase.Serving), member("a", phase.Serving)})
+	if got := f.node.known["a"]; got != phase.Draining {
+		t.Fatalf("a stale view moved a peer back to phase %d", got)
+	}
+}
+
+func TestDrainWritesThroughAndFailsWithNoCarrier(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	f.node.Drain(f.now.Add(time.Minute))
+	f.wire.take()
+
+	acked := f.node.Set("t", "acked", []byte("v"), 0)
+	select {
+	case <-acked.Done():
+		t.Fatal("a draining Set returned before anyone held it")
+	default:
+	}
+	f.node.Flush()
+	writes := only[Writes](t, f.wire)
+	if writes.Items[0].Entry.Key != "acked" {
+		t.Fatalf("writes %+v", writes)
+	}
+	f.node.Handle("a", Written{Phase: phase.Serving, Items: []WriteResult{{Table: "t", Key: "acked", Version: acked.Version, Outcome: Applied}}})
+	if acked.Err() != nil {
+		t.Fatal(acked.Err())
+	}
+
+	lost := f.node.Set("t", "lost", []byte("v"), 0)
+	f.now = f.now.Add(2 * time.Second)
+	f.node.Tick()
+	select {
+	case <-lost.Done():
+		if !errors.Is(lost.Err(), ErrNoCarrier) {
+			t.Fatalf("err %v", lost.Err())
+		}
+	default:
+		t.Fatal("a Set nobody took did not fail")
+	}
+	if f.node.Queued() != 0 {
+		t.Fatal("a failed write-through still holds the gate shut")
+	}
+}
+
+func TestSetAfterTheNodeHasLeftFailsAndDoesNotVanish(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	f.node.Drain(f.now.Add(time.Minute))
+	f.node.Quiesced()
+	if f.node.Phase() != phase.Gone {
+		t.Fatal("an empty node should leave at once")
+	}
+	if err := f.node.Set("t", "late", []byte("v"), 0).Err(); !errors.Is(err, ErrNoCarrier) {
+		t.Fatalf("a Set after exit: %v", err)
+	}
+}
+
+func TestOutboxKeepsADeleteUnderALaterWrite(t *testing.T) {
+	f := newFixture(t, store.Config{MaxBytes: 1 << 20, Eviction: store.LRU}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	var part placement.Partition
+	for part = range placement.Partitions {
+		if !f.node.place.InWriteSet(part, 1, "self") {
+			break
+		}
+	}
+	key := keyInPart(part)
+	f.node.Delete("t", key, 0)
+	f.node.Set("t", key, []byte("v"), 0)
+	f.node.Set("t", key, []byte("w"), 0)
+	f.node.Flush()
+	writes := only[Writes](t, f.wire)
+	var kinds []store.Kind
+	for _, it := range writes.Items {
+		kinds = append(kinds, it.Entry.Kind)
+	}
+	slices.Sort(kinds)
+	if !slices.Equal(kinds, []store.Kind{store.Write, store.Delete}) {
+		t.Fatalf("the outbox sent %v", writes.Items)
+	}
+}
+
+func TestOutboxKeepsEveryWriteOfAMergeTable(t *testing.T) {
+	merge := func(a, b []byte) []byte { return append(slices.Clone(a), b...) }
+	f := newFixture(t, store.Config{Merge: merge}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	var part placement.Partition
+	for part = range placement.Partitions {
+		if !f.node.place.InWriteSet(part, 1, "self") {
+			break
+		}
+	}
+	key := keyInPart(part)
+	f.node.Set("t", key, []byte("1"), 0)
+	f.node.Set("t", key, []byte("2"), 0)
+	f.node.Flush()
+	if got := only[Writes](t, f.wire); len(got.Items) != 2 {
+		t.Fatalf("a merge table's writes do not replace each other: %+v", got.Items)
+	}
+}
+
+func TestEvictionsThatComeBackWithAnErrorAreStillReplicated(t *testing.T) {
+	f := newFixture(t, store.Config{MaxBytes: 2 * 1300, Eviction: store.LRU}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	var mine []placement.Partition
+	for part := range placement.Partition(placement.Partitions) {
+		if f.node.place.InWriteSet(part, 1, "self") {
+			mine = append(mine, part)
+		}
+	}
+	pad := string(make([]byte, 1024))
+	victim := keyInPart(mine[0])
+	if _, err := f.store.Apply(entry(victim, pad, stamp(f))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Apply(entry(keyInPart(mine[1]), pad, stamp(f)+1)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The first look passes and the store evicts to make room. The retry finds a seal,
+	// as it would if a drain began between the two.
+	looks := 0
+	admit := func() bool { looks++; return looks == 1 }
+	f.node.mu.Lock()
+	err := f.node.receive(f.node.tables["t"], mine[2], admit, store.AnyGeneration, []store.Entry{entry(keyInPart(mine[2]), pad, stamp(f)+2)})
+	f.node.mu.Unlock()
+	if !errors.Is(err, store.ErrSealed) {
+		t.Fatalf("receive: %v", err)
+	}
+	if f.node.Pending("t", victim, store.Evict) == (version.Version{}) {
+		t.Fatal("an eviction that came back with an error was not replicated")
+	}
+}
+
+// The simulator runs on one goroutine, so these run on many. Every Node entry point
+// takes one lock, and readers reach the store past it.
+func TestEntryPointsAreSafeTogether(t *testing.T) {
+	f := newFixture(t, store.Config{MaxBytes: 1 << 16, Eviction: store.LRU}, 2, Broken{}, member("a", phase.Serving), member("b", phase.Serving))
+	f.serve()
+	var wg sync.WaitGroup
+	do := func(n int, step func(i int)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range n {
+				step(i)
+			}
+		}()
+	}
+	do(2000, func(i int) { f.node.Set("t", keyInPart(placement.Partition(i%32)), []byte("v"), i%3) })
+	do(2000, func(i int) { f.store.Get(keyInPart(placement.Partition(i % 32))) })
+	do(200, func(int) { f.node.Tick() })
+	do(200, func(int) { f.node.Flush() })
+	do(500, func(i int) {
+		id := ShardID{"t", placement.Partition(i % 32)}
+		f.node.Handle("a", Offer{Items: []OfferItem{{Session: Session(i), Shard: id, Digest: 1}}})
+	})
+	do(1, func(int) { f.node.Drain(begin.Add(time.Minute)) })
+	wg.Wait()
+	if f.node.Phase() != phase.Draining {
+		t.Fatalf("phase %d", f.node.Phase())
+	}
+}
+
+func TestDrainRacesInboundDataWithoutAFalseAck(t *testing.T) {
+	for range 300 {
+		f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+		f.serve()
+		id := ShardID{"t", 5}
+		key := keyInPart(id.Part)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			f.node.Handle("a", Entries{Session: 1, Shard: id, Held: store.AnyGeneration, Entries: []store.Entry{entry(key, "v", stamp(f))}, Last: true})
+		}()
+		go func() {
+			defer wg.Done()
+			f.node.Drain(f.now.Add(time.Minute))
+		}()
+		wg.Wait()
+		var outcome Outcome
+		for _, s := range f.wire.take() {
+			if m, ok := s.m.(Outcome); ok {
+				outcome = m
+			}
+		}
+		_, held := f.store.Get(key)
+		if outcome.Verdict == Acked && !held {
+			t.Fatal("an ack went out for an entry the sealed shard does not hold")
+		}
+		if outcome.Verdict == Refused && held {
+			t.Fatal("a refusal left the entry inside the seal")
+		}
+	}
+}
+
+func openTransfer(t *testing.T, f *fixture, id ShardID) Session {
+	t.Helper()
+	f.node.Handle("a", Pull{Shards: []ShardID{id}})
+	session := only[Offer](t, f.wire).Items[0].Session
+	theirs := [store.Buckets]store.Digest{}
+	reply := Compared{Phase: phase.Serving, Items: []Comparison{{Session: session, Verdict: Differs, Held: 1, Buckets: &theirs}}}
+	f.node.Handle("a", reply)
+	f.node.Handle("a", reply)
+	return session
+}
+
+func TestRepeatedMessagesCannotAdvanceAnExchange(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	id := ShardID{"t", 5}
+	var keys []uint64
+	for i := 0; len(keys) < 2500; i++ {
+		key := "chunk-" + strconv.Itoa(i)
+		if partitionOf(key) != id.Part {
+			continue
+		}
+		if _, err := f.store.Apply(entry(key, "v", stamp(f))); err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, placement.KeyHash(key))
+	}
+
+	session := openTransfer(t, f, id)
+	if got := len(f.wire.take()); got != 1 {
+		t.Fatalf("a repeated Compared listed the shard twice: %d sends", got)
+	}
+	f.node.Handle("a", Want{Session: session, KeyHashes: keys})
+	f.node.Handle("a", Want{Session: session, KeyHashes: keys})
+	if sends := f.wire.take(); len(sends) != 1 {
+		t.Fatalf("a repeated Want restarted the chunks: %d sends", len(sends))
+	}
+	f.node.Handle("a", Outcome{Session: session, Verdict: More, Chunk: 1})
+	f.node.Handle("a", Outcome{Session: session, Verdict: More, Chunk: 1})
+	sends := f.wire.take()
+	if len(sends) != 1 || sends[0].m.(Entries).Chunk != 2 || sends[0].m.(Entries).Last {
+		t.Fatalf("a repeated More advanced the sender: %d sends", len(sends))
+	}
+}
+
+func strayFixture(t *testing.T) (*fixture, placement.Partition) {
+	t.Helper()
+	f := newFixture(t, store.Config{}, 2, Broken{}, member("a", phase.Serving), member("b", phase.Serving), member("c", phase.Serving))
+	f.serve()
+	var part placement.Partition
+	for part = range placement.Partitions {
+		if !f.node.place.InWriteSet(part, 2, "self") {
+			break
+		}
+	}
+	if _, err := f.store.Apply(entry(keyInPart(part), "v", stamp(f))); err != nil {
+		t.Fatal(err)
+	}
+	f.node.mu.Lock()
+	f.node.tables["t"].touched[part] = true
+	f.node.mu.Unlock()
+	return f, part
+}
+
+func offers(t *testing.T, w *wire) map[NodeID]Session {
+	t.Helper()
+	sessions := make(map[NodeID]Session)
+	for _, s := range w.take() {
+		if m, ok := s.m.(Offer); ok {
+			sessions[s.to] = m.Items[0].Session
+		}
+	}
+	return sessions
+}
+
+func TestReleaseFreesOnlyWhenBothAcksAreInHand(t *testing.T) {
+	f, part := strayFixture(t)
+	f.node.Tick()
+	sessions := offers(t, f.wire)
+	if len(sessions) != 2 {
+		t.Fatalf("offered to %v, want the write set of two", sessions)
+	}
+	var peers []NodeID
+	for peer := range sessions {
+		peers = append(peers, peer)
+	}
+	slices.Sort(peers)
+	f.node.Handle(peers[0], Compared{Phase: phase.Serving, Items: []Comparison{{Session: sessions[peers[0]], Verdict: Acked}}})
+	if f.store.Shard(part).Empty() {
+		t.Fatal("one ack freed a shard that needs two")
+	}
+	f.node.Handle(peers[1], Compared{Phase: phase.Serving, Items: []Comparison{{Session: sessions[peers[1]], Verdict: Acked}}})
+	if !f.store.Shard(part).Empty() {
+		t.Fatal("two acks did not free the shard")
+	}
+}
+
+func TestReleaseUnsealsOnATimeoutAndTakesWritesAgain(t *testing.T) {
+	f, part := strayFixture(t)
+	f.node.Tick()
+	if len(offers(t, f.wire)) != 2 {
+		t.Fatal("no release began")
+	}
+	key := keyInPart(part)
+	refused := []store.Entry{entry(key, "w", stamp(f)+1)}
+	f.node.Handle("a", Writes{Items: []WriteItem{{Table: "t", Entry: refused[0]}}})
+	if got := only[Written](t, f.wire); got.Items[0].Outcome != WriteRefused {
+		t.Fatalf("a sealed shard took a write: %+v", got)
+	}
+	f.now = f.now.Add(2 * time.Second)
+	f.node.Tick()
+	if f.store.Shard(part).Empty() {
+		t.Fatal("a timeout freed data")
+	}
+	f.wire.take()
+	f.node.Handle("a", Writes{Items: []WriteItem{{Table: "t", Entry: refused[0]}}})
+	if got := only[Written](t, f.wire); got.Items[0].Outcome != Applied {
+		t.Fatalf("the shard stayed sealed after the release gave up: %+v", got)
+	}
+}
+
+func TestDrainStartsAShardAReleaseSealedWithNoAcks(t *testing.T) {
+	f, part := strayFixture(t)
+	f.node.Tick()
+	sessions := offers(t, f.wire)
+	var peer NodeID
+	for p := range sessions {
+		peer = max(peer, p)
+	}
+	f.node.Handle(peer, Compared{Phase: phase.Serving, Items: []Comparison{{Session: sessions[peer], Verdict: Acked}}})
+	f.node.Drain(f.now.Add(time.Minute))
+	got := f.node.custody[ShardID{"t", part}]
+	if got == nil || len(got.Acks) != 0 {
+		t.Fatalf("a drain kept an ack from before it: %+v", got)
+	}
+}
