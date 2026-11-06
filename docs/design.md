@@ -244,7 +244,7 @@ no carrier in view  the gate stays closed and the node waits for ctx
 
 A draining node acknowledges nothing, so two drainers cannot satisfy each other. TLC finds that exact loss when a draining peer may acknowledge.
 
-A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for a second ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, and relaxes to one acknowledgement because of a single crash. A queued write holds the gate until each target applies it or the view drops that target. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
+A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for a second ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, then leaves on one acknowledgement, and that can be the dead target's. A queued write holds the gate until each target applies it or the view drops that target. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
 
 One acknowledgement is enough when nothing crashes. It is not enough during a rollout with crashes, even with two copies of every write. A node exits on an ack from a peer that already held the data, the copy count falls to one, and that peer crashes. Waiting for two acknowledgements closes this at R=2, and only for writes made with `WriteAcks: 2` (TLC, one crash). A default async write can still die with its one holder before any handoff starts.
 
@@ -354,7 +354,7 @@ Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes),
 | Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived). New owners pull from survivors | R>=2: only unflushed writes on that node. R=1: its shards are gone |
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
-| Network partition | Both sides declare the other dead, re-replicate, and accept writes. Each finds the other within 5s of healing, and shards merge within a second of that | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
+| Network partition | Both sides declare the other dead, re-replicate, and accept writes. Each finds the other within 5s of healing, and shards merge within a second of that (simulated) | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
 | Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, and refuse a new key only when eviction cannot make room for it |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
 | Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
@@ -420,14 +420,14 @@ Simulation also reaches schedules TLC cannot, because TLC's transfer is one atom
 Two were bugs in the first version of this code. Review found both, not a random seed, because the schedules could not yet reach them. Each then failed in simulation before its fix, and the schedules now reach the first.
 
 - A repeated request for the next chunk let the last chunk overtake one the receiver never merged, which acknowledged a transfer that had not finished and lost data.
-- One crashed target held a drain's queue until the drain relaxed to one acknowledgement, which spent the guarantee that two acknowledgements buy.
+- One crashed target held a drain's queue until the drain relaxed to one acknowledgement. That acknowledgement could be the dead target's, which lost a write made with `WriteAcks: 2`.
 
 Two are rules the code has had from the start, and removing either loses data in a way TLC cannot show.
 
 - A late acknowledgement must not count toward a later seal, because that is a stored receipt. It loses data with no crash.
 - The outbox must not fold a delete into a later write, or no node may hold the delete.
 
-A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Schedules reach this state about once in every 7 runs, and with the rule removed none lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
+A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about once per 7 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
 [`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
 

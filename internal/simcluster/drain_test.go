@@ -83,11 +83,11 @@ func drainOnce(t *testing.T, seed uint64, r int) drainResult {
 	return drainResult{held, victim.Node.Stats().Listings - listingsBefore, sent, took, c.Metrics.DataBytes - dataBefore}
 }
 
-// TestDrainMoves is the plan's perf metric. The design estimates 3s for a 30 MB pod, says
-// a drain at R=1 pushes everything it holds, and says one at R=3 moves mostly digests and
-// refs. So every R may move at most what need asks of it, and each figure past twice the
-// estimate fails here. The time and traffic are simulated, at the design's guessed
-// 50 MB/s, and listing cost is the measured figure times listings.
+// TestDrainMoves is the plan's perf metric. A drain at R=1 must push everything it holds,
+// and one at R=3 moves mostly digests and refs. So the estimate for each is the data it
+// must move at the design's guessed 50 MB/s, plus the three round trips a differing shard
+// takes, 16 shards at a time. A figure past twice the estimate fails here. Time and
+// traffic are simulated, and listing cost is the measured figure times listings.
 func TestDrainMoves(t *testing.T) {
 	tests := []struct {
 		r int
@@ -98,7 +98,7 @@ func TestDrainMoves(t *testing.T) {
 		{2, 1},
 		{3, 0},
 	}
-	estimate := 3 * time.Second * time.Duration(*drainMB) / 30
+	const perListingWave = 3 * 2 * 5 * time.Millisecond
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("R=%d", tt.r), func(t *testing.T) {
 			var took []time.Duration
@@ -114,6 +114,8 @@ func TestDrainMoves(t *testing.T) {
 			t.Logf("held %.1f MB, sent %.1f MB of data in %d entries, %.2f MB on the wire in %d messages, %d listings (%v of CPU, derived), drain took %v (range %v to %v, 3 seeds), the cluster then repaired %.1f MB",
 				float64(last.held)/1e6, float64(last.sent.Data)/1e6, last.sent.Entries, float64(last.sent.Bytes)/1e6, last.sent.Messages,
 				last.listings, time.Duration(last.listings)*listingCost, took[1].Round(time.Millisecond), took[0].Round(time.Millisecond), took[2].Round(time.Millisecond), float64(last.repaired)/1e6)
+			waves := time.Duration(last.listings/16 + 1)
+			estimate := waves*perListingWave + time.Duration(tt.dataShare*float64(last.held)/usableBandwidth*float64(time.Second))
 			if took[2] > 2*estimate {
 				t.Fatalf("a drain took %v against an estimate of %v", took[2], estimate)
 			}

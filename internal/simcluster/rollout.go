@@ -136,8 +136,8 @@ type Witnesses struct {
 	// BuriedDeletes counts deletes held under a live entry after the last original pod
 	// left, which is NoDeleteUnderEntryAfterRollout.
 	BuriedDeletes uint64
-	// FreedSinceCompare counts acks refused at a stale generation. The model has no such
-	// state, and this shows a run reached it.
+	// FreedSinceCompare counts exchanges that reached their last step at a stale
+	// generation. The model has no such state, and this shows a run reached it.
 	FreedSinceCompare uint64
 }
 

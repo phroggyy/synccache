@@ -31,7 +31,7 @@ Two tools check the same rules from different sides. TLC searches every interlea
 | `Exit(n)` | `Input.gate` returns `Exit`, then `Node.exit` | The deadline's `Abandon` is `SIGKILL` handled gracefully, and the spec's `Crash` covers what follows |
 | `Crash(n)` | `simcluster.Cluster.Crash` | No code runs in a crash |
 | `Next` | `Node.Tick`, `Node.Handle`, `Node.Flush`, `Node.SetView`, `Node.Drain` | One lock per call, so one call is one atomic step |
-| `DrainTransfer` and fairness | `Node.Handle` replans after every message while draining, `Node.Tick` retries a peer after `RestAfter`, and `Node.expireSessions` ends all of a silent peer's exchanges at once | Without that last rule a crashed peer starves the rest of the drain, which the spec's fairness assumes cannot happen |
+| `DrainTransfer` and fairness | `Node.Handle` replans after every message while draining, `Node.Tick` retries a peer after `RestAfter`, and `Node.expireSessions` ends all of a silent peer's exchanges at once | Without that last rule a crashed peer starves the rest of the drain, which the spec's fairness assumes cannot happen. `Broken.ExchangesExpireAlone` shows it |
 
 ## Properties and witnesses
 

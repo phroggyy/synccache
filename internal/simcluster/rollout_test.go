@@ -104,9 +104,10 @@ func TestRollout(t *testing.T) {
 	// comparing it is false and still loses nothing. Tiny chunks put the most steps
 	// between the compare and the ack, so this is where a loss would show.
 	t.Run("a false ack after a free", func(t *testing.T) {
-		run(t, func(s *Schedule) {
+		total := run(t, func(s *Schedule) {
 			s.R, s.Crashes, s.TinyExchange, s.Broken = 2, 1, true, protocol.Broken{AckAfterFree: true}
 		})
+		witness(t, total)
 	})
 }
 

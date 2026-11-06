@@ -512,31 +512,37 @@ func TestFailureBadClockUnderFiveSecondsWinsMoreConflicts(t *testing.T) {
 }
 
 // A dead peer answers nothing, so every exchange queued for it would wait its turn for
-// a listing slot and then its own timeout, and a drain of many shards would spend its
-// budget on them.
+// a listing slot and then its own timeout. A drain would then spend the first half of
+// its budget there and leave on one ack, which may be the ack of the dead peer.
 func TestFailureCrashOfADrainTargetCostsOneTimeoutAndNotOnePerShard(t *testing.T) {
-	opts := Defaults(16)
-	opts.Protocol.MaxListings = 4
-	opts.Tables[0].R = 2
-	opts.Durable = 2
-	opts.Latency = Span{10 * time.Millisecond, 10 * time.Millisecond}
-	opts.SlowChance = 0
-	c := New(opts)
-	pods := up(t, c, 4)
-	victim := pods[0]
-	writeMany(t, c, pods[1], "acked", 2000, 2)
-	c.Run(time.Second)
+	drain := func(broken protocol.Broken) (*protocol.Report, error) {
+		opts := Defaults(16)
+		opts.Protocol.MaxListings = 4
+		opts.Protocol.Broken = broken
+		opts.Tables[0].R = 2
+		opts.Durable = 2
+		opts.Latency = Span{10 * time.Millisecond, 10 * time.Millisecond}
+		opts.SlowChance = 0
+		c := New(opts)
+		pods := up(t, c, 4)
+		victim := pods[0]
+		writeMany(t, c, pods[1], "acked", 2000, 2)
+		c.Run(time.Second)
 
-	// Peers answer the digests and then go quiet, so the victim holds a long queue.
-	target := pods[2]
-	c.Drain(victim, 20*time.Second, 0)
-	c.Run(25 * time.Millisecond)
-	c.Crash(target)
-	if !c.RunUntil(10*time.Second, func() bool { return !victim.Live() }) {
-		t.Fatalf("a crashed target held the drain for 10s of its 20s budget: %+v", victim.Node.Report())
+		// The target answers the digests and then goes quiet, leaving a long queue.
+		c.Drain(victim, 20*time.Second, 0)
+		c.Run(25 * time.Millisecond)
+		c.Crash(pods[2])
+		c.RunUntil(20*time.Second, func() bool { return !victim.Live() })
+		return victim.Node.Report(), c.Broken()
 	}
-	if report := victim.Node.Report(); report.Err != nil || len(report.Relaxed) > 0 {
-		t.Fatalf("%+v", *report)
+	report, lost := drain(protocol.Broken{})
+	if lost != nil || report == nil || report.Err != nil || len(report.Relaxed) > 0 {
+		t.Fatalf("one crash cost the design its second ack: %+v, %v", report, lost)
 	}
-	noLoss(t, c)
+	if _, lost := drain(protocol.Broken{ExchangesExpireAlone: true}); lost == nil {
+		t.Fatal("no loss with the rule removed, so this proves nothing")
+	} else {
+		t.Log(lost)
+	}
 }

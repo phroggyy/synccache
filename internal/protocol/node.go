@@ -131,8 +131,8 @@ type Stats struct {
 	Listings uint64
 	// WritesAhead counts writes a peer refused for a stamp too far ahead.
 	WritesAhead uint64
-	// FreedSinceCompare counts acks refused because this node freed the shard after
-	// comparing it.
+	// FreedSinceCompare counts exchanges that reached their last step after this node
+	// freed the shard they compared. The design refuses each one.
 	FreedSinceCompare uint64
 }
 

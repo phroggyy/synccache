@@ -30,4 +30,7 @@ type Broken struct {
 	// RepeatAdvancesChunks lets a repeated More send the next chunk, so Last can overtake
 	// a chunk the receiver never merged.
 	RepeatAdvancesChunks bool
+	// ExchangesExpireAlone keeps a silent peer's other exchanges alive, so each waits for
+	// a listing slot and then its own timeout.
+	ExchangesExpireAlone bool
 }

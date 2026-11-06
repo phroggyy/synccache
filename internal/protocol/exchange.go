@@ -72,14 +72,18 @@ func (n *Node) dropSession(s *session) {
 // peer's exchanges. Alone, each would wait its turn for a listing slot and then its own
 // timeout, and a drain would spend its budget on a peer that is already gone.
 func (n *Node) expireSessions(now time.Time) {
+	expired := func(sid Session, s *session) bool {
+		return !now.Before(s.deadline) && !slices.Contains(n.waiting, sid)
+	}
 	silent := make(map[NodeID]bool)
 	for sid, s := range n.sessions {
-		if !now.Before(s.deadline) && !slices.Contains(n.waiting, sid) {
+		if expired(sid, s) {
 			silent[s.peer] = true
 		}
 	}
 	for _, sid := range slices.Sorted(maps.Keys(n.sessions)) {
-		if s := n.sessions[sid]; s != nil && silent[s.peer] {
+		s := n.sessions[sid]
+		if s != nil && silent[s.peer] && (expired(sid, s) || !n.broken.ExchangesExpireAlone) {
 			n.settle(s, Refused)
 		}
 	}
@@ -322,11 +326,11 @@ func (n *Node) finish(from NodeID, session Session, id ShardID, held store.Gener
 		n.cfg.Cluster.Send(from, Outcome{Session: session, Phase: n.phase, Verdict: Refused})
 		return
 	}
-	if n.broken.AckAfterFree {
-		held = store.AnyGeneration
-	}
 	defer n.throughSeal(id, n.bypassForHandoff(id))()
 	err := n.receive(t, id.Part, n.admitHandoff, held, entries)
+	if errors.Is(err, store.ErrFreed) && n.broken.AckAfterFree {
+		err = n.receive(t, id.Part, n.admitHandoff, store.AnyGeneration, entries)
+	}
 	v := More
 	switch {
 	case err != nil:
