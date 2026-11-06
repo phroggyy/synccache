@@ -237,3 +237,25 @@ func BenchmarkSweep(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkReceive is one chunk of a handoff, which holds the shard lock for all of it.
+func BenchmarkReceive(b *testing.B) {
+	for _, n := range []int{128, 1024} {
+		b.Run(fmt.Sprintf("%d-entries", n), func(b *testing.B) {
+			s, _ := newStore(b, Config{TTL: time.Hour})
+			var part placement.Partition
+			var chunk []Entry
+			for i := 0; len(chunk) < n; i++ {
+				key := fmt.Sprintf("key-%d", i)
+				if placement.PartitionOf(placement.KeyHash(key)) == part {
+					chunk = append(chunk, set(key, "value", at(0, 1)))
+				}
+			}
+			for b.Loop() {
+				if _, err := s.Receive(part, always, AnyGeneration, chunk); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

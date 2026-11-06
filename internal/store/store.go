@@ -4,6 +4,7 @@
 package store
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"hash/fnv"
@@ -21,6 +22,7 @@ var (
 	ErrMergeLRU = errors.New("store: a merge table cannot use LRU eviction")
 
 	ErrSealed         = errors.New("store: shard is sealed")
+	ErrFreed          = errors.New("store: shard was freed after it was compared")
 	ErrFull           = errors.New("store: table is at MaxBytes")
 	ErrAhead          = errors.New("store: stamp is too far ahead of this node's clock")
 	ErrMergeTombstone = errors.New("store: a merge table has no tombstones")
@@ -112,11 +114,16 @@ func New(cfg Config, clock *version.Clock) (*Store, error) {
 	}
 	for i := range s.shards {
 		s.shards[i].store = s
+		s.shards[i].generation = AnyGeneration + 1
 	}
 	return s, nil
 }
 
 func (s *Store) Shard(p placement.Partition) *Shard { return &s.shards[p] }
+
+// Merges reports whether two writes to a key combine. If so, neither replaces the
+// other, and a queue of writes must not fold them together.
+func (s *Store) Merges() bool { return s.cfg.Merge != nil }
 
 func (s *Store) shardOf(keyHash uint64) *Shard {
 	return s.Shard(placement.PartitionOf(keyHash))
@@ -161,18 +168,88 @@ func (s *Store) Apply(e Entry) (evicted []Entry, err error) {
 		if !errors.Is(err, ErrFull) {
 			return evicted, err
 		}
-		if s.reclaim() {
-			continue
-		}
-		if !s.evictionCanFit(r) {
+		if !s.makeRoom(r, &evicted) {
 			return evicted, ErrFull
 		}
-		eviction, ok := s.evict()
-		if !ok {
-			return evicted, ErrFull
-		}
-		evicted = append(evicted, eviction)
 	}
+}
+
+// inbound is one entry of a batch: a record, or an eviction, which is not a record.
+type inbound struct {
+	record   *record
+	eviction Entry
+}
+
+// Receive merges entries from a peer into partition p. A nil error proves that, at one
+// instant under the shard lock, the shard was unsealed, admit returned true, the shard
+// was still at generation held, and it held every entry, or something newer, or an
+// eviction covered the entry. That instant is what an acknowledgement rests on, so a
+// node checks its phase in admit. Keep a batch short, because the lock is held for all
+// of it.
+//
+// An entry this node cannot take, such as a stamp too far ahead, is skipped so that
+// the rest still land, and the error says the batch did not all land. The returned
+// entries are evictions, and they come back with any error, as they do from Apply.
+func (s *Store) Receive(p placement.Partition, admit func() bool, held Generation, entries []Entry) (evicted []Entry, err error) {
+	var skipped error
+	batch := make([]inbound, 0, len(entries))
+	for _, e := range entries {
+		switch {
+		case e.Kind != Write && s.cfg.Merge != nil:
+			skipped = ErrMergeTombstone
+		case !s.clock.Observe(e.Version.Stamp):
+			skipped = ErrAhead
+		case e.Kind == Evict:
+			batch = append(batch, inbound{eviction: e})
+		default:
+			batch = append(batch, inbound{record: newRecord(e)})
+		}
+	}
+	sh := s.Shard(p)
+	for {
+		blocked, err := sh.receive(admit, held, batch)
+		if !errors.Is(err, ErrFull) {
+			return evicted, cmp.Or(err, skipped)
+		}
+		if !s.makeRoom(blocked, &evicted) {
+			return evicted, ErrFull
+		}
+	}
+}
+
+// Held reports the versions of the newest entry and the newest delete this node holds
+// for key, with zero versions for none. It leaves LRU order alone, so a check that
+// watches a table cannot change which key it evicts next.
+func (s *Store) Held(key string) (newest, deleted version.Version) {
+	sh := s.shardOf(placement.KeyHash(key))
+	sh.mu.RLock()
+	defer sh.mu.RUnlock()
+	if r := sh.entries.records[key]; r != nil {
+		newest = r.version
+		if r.tombstone {
+			deleted = r.version
+		}
+	}
+	if d := sh.shadowed.records[key]; d != nil {
+		deleted = d.version
+	}
+	return newest, deleted
+}
+
+// makeRoom reports whether a retry of r can succeed, and appends any eviction it made.
+func (s *Store) makeRoom(r *record, evicted *[]Entry) bool {
+	if s.reclaim() {
+		return true
+	}
+	if !s.evictionCanFit(r) {
+		return false
+	}
+	eviction, ok := s.evict()
+	if !ok {
+		return false
+	}
+	*evicted = append(*evicted, eviction)
+	return true
 }
 
 // reclaimsPerTTL bounds the scans that writes pay for. A scan takes about 25ns per

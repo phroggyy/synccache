@@ -403,6 +403,21 @@ func rolloutView(n int) View {
 	return v
 }
 
+func TestInWriteSetAgreesWithRoles(t *testing.T) {
+	members := []Member{serving("a"), joining("b"), draining("c"), serving("d"), joining("e"), serving("f")}
+	p := Place(members)
+	for part := range Partition(Partitions) {
+		for r := 1; r <= len(members)+1; r++ {
+			writes := p.Roles(part, r).WriteSet()
+			for _, m := range members {
+				if p.InWriteSet(part, r, m.ID) != slices.Contains(writes, m.ID) {
+					t.Fatalf("partition %d R=%d: %s against write set %v", part, r, m.ID, writes)
+				}
+			}
+		}
+	}
+}
+
 var (
 	placementSink *Placement
 	rolesSink     Roles

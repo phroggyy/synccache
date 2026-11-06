@@ -63,6 +63,24 @@ type Shard struct {
 	// handoff.
 	shadowed index
 	digests  [Buckets]Digest
+	// generation counts frees, and only Free changes it. See Generation.
+	generation Generation
+}
+
+// Generation names one stretch of a shard's life between frees. The exchange compares
+// a shard in one step and acknowledges in a later one, and a receiver that freed the
+// shard between those steps no longer holds what it compared. So a receiver hands out
+// its generation when it compares, and refuses to acknowledge at any other.
+type Generation uint64
+
+// AnyGeneration is for a write, which is not the end of a comparison.
+const AnyGeneration Generation = 0
+
+// Comparison is what a receiver knows about its shard at one moment under the lock.
+type Comparison struct {
+	Same    bool
+	Buckets [Buckets]Digest
+	Held    Generation
 }
 
 func bucketOf(keyHash uint64) int {
@@ -106,6 +124,45 @@ func (sh *Shard) pin(sign int64) {
 		}
 	}
 	l.pin(sign * bytes)
+}
+
+// Free drops everything a sealed shard holds and unseals it. Holding the lock for the
+// whole shard costs about what a rebuild of its map costs.
+func (sh *Shard) Free() {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if !sh.sealed.Load() {
+		return
+	}
+	s := sh.store
+	sh.pin(-1)
+	sh.held(func(r *record) {
+		s.used.Add(-r.cost())
+		s.lru.remove(r)
+	})
+	sh.entries, sh.shadowed = index{}, index{}
+	sh.digests = [Buckets]Digest{}
+	sh.generation++
+	sh.sealed.Store(false)
+}
+
+// Empty counts entries and not digests, because a digest of zero proves nothing.
+func (sh *Shard) Empty() bool {
+	sh.mu.RLock()
+	defer sh.mu.RUnlock()
+	return len(sh.entries.records) == 0 && len(sh.shadowed.records) == 0
+}
+
+// Compare checks admit and the seal, and compares offered, under one hold of the lock.
+// A match is an acknowledgement, so it must be as true as a merge. ErrSealed means
+// this shard must not acknowledge.
+func (sh *Shard) Compare(admit func() bool, offered Digest) (Comparison, error) {
+	sh.mu.RLock()
+	defer sh.mu.RUnlock()
+	if sh.sealed.Load() || !admit() {
+		return Comparison{}, ErrSealed
+	}
+	return Comparison{Same: sh.digest() == offered, Buckets: sh.digests, Held: sh.generation}, nil
 }
 
 func (sh *Shard) Digest() Digest {
@@ -182,12 +239,40 @@ func (sh *Shard) Read(keyHashes []uint64) []Entry {
 }
 
 func (sh *Shard) apply(r *record) error {
-	s := sh.store
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if sh.sealed.Load() {
 		return ErrSealed
 	}
+	return sh.merge(r)
+}
+
+// receive merges a batch under one hold of the lock, so that a nil result proves the
+// shard was unsealed, admit held, and every entry landed, all at one instant. A retry
+// after ErrFull repeats what already landed, which changes nothing.
+func (sh *Shard) receive(admit func() bool, held Generation, batch []inbound) (*record, error) {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.sealed.Load() || !admit() {
+		return nil, ErrSealed
+	}
+	if held != AnyGeneration && held != sh.generation {
+		return nil, ErrFreed
+	}
+	for _, in := range batch {
+		if in.record == nil {
+			sh.mergeEviction(in.eviction)
+			continue
+		}
+		if err := sh.merge(in.record); err != nil {
+			return in.record, err
+		}
+	}
+	return nil, nil
+}
+
+func (sh *Shard) merge(r *record) error {
+	s := sh.store
 	if s.expired(r.version, s.nowMilli()) || (!r.tombstone && s.evictions.covers(r.key, r.version)) {
 		return nil
 	}
@@ -250,24 +335,28 @@ func (sh *Shard) replace(old, next *record) {
 // may still be on its way here. A table that does not evict has nowhere to hold
 // one, so it keeps its record until that expires, and no record goes unguarded.
 func (sh *Shard) applyEviction(e Entry) error {
-	s := sh.store
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if sh.sealed.Load() {
 		return ErrSealed
 	}
+	sh.mergeEviction(e)
+	return nil
+}
+
+func (sh *Shard) mergeEviction(e Entry) {
+	s := sh.store
 	if s.evictions == nil {
-		return nil
+		return
 	}
 	old := sh.entries.records[e.Key]
 	if old != nil && old.version.After(e.Version) {
-		return nil
+		return
 	}
 	if old != nil && !old.tombstone {
 		sh.retire(old)
 	}
 	s.evictions.add(e.Key, e.Version)
-	return nil
 }
 
 // evict removes victim, but only if victim is still the record the key holds. A

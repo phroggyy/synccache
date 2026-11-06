@@ -91,25 +91,54 @@ func (r Roles) ReadOrder() []NodeID { return slices.Concat(r.Owners, r.Outgoing,
 
 func (p *Placement) Roles(part Partition, r int) Roles {
 	var roles Roles
+	p.eachRole(part, r, func(tier phase.ReadTier, id NodeID) bool {
+		switch tier {
+		case phase.ReadFirst:
+			roles.Owners = append(roles.Owners, id)
+		case phase.ReadAfterOwners:
+			roles.Outgoing = append(roles.Outgoing, id)
+		case phase.ReadLast:
+			roles.Incoming = append(roles.Incoming, id)
+		}
+		return true
+	})
+	return roles
+}
+
+// InWriteSet asks what Roles(part, r).WriteSet() would answer, for a caller that scans
+// every partition on a view change and has no use for the slices.
+func (p *Placement) InWriteSet(part Partition, r int, id NodeID) bool {
+	found := false
+	p.eachRole(part, r, func(tier phase.ReadTier, member NodeID) bool {
+		found = member == id && tier != phase.ReadAfterOwners
+		return !found
+	})
+	return found
+}
+
+// eachRole visits the members that hold a role, in rank order, until visit says stop.
+func (p *Placement) eachRole(part Partition, r int, visit func(phase.ReadTier, NodeID) bool) {
+	var owners, incoming, outgoing int
 	for _, i := range p.row(part) {
-		if len(roles.Owners) >= r {
-			break
+		if owners >= r {
+			return
 		}
 		m := p.members[i]
-		switch m.Phase.Rule().Read {
-		case phase.ReadFirst:
-			roles.Owners = append(roles.Owners, m.ID)
-		case phase.ReadAfterOwners:
-			if len(roles.Owners)+len(roles.Outgoing) < r {
-				roles.Outgoing = append(roles.Outgoing, m.ID)
-			}
-		case phase.ReadLast:
-			if len(roles.Owners)+len(roles.Incoming) < r {
-				roles.Incoming = append(roles.Incoming, m.ID)
-			}
+		tier := m.Phase.Rule().Read
+		switch {
+		case tier == phase.ReadFirst:
+			owners++
+		case tier == phase.ReadAfterOwners && owners+outgoing < r:
+			outgoing++
+		case tier == phase.ReadLast && owners+incoming < r:
+			incoming++
+		default:
+			continue
+		}
+		if !visit(tier, m.ID) {
+			return
 		}
 	}
-	return roles
 }
 
 // KeyHash is wire format, because every node must route a key the same way. The

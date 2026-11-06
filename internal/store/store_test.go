@@ -1800,3 +1800,128 @@ func TestIndexRebuildsAtMostOncePerHalving(t *testing.T) {
 		t.Fatalf("%d records left", len(x.records))
 	}
 }
+
+func always() bool { return true }
+
+func TestFreeEmptiesAShardAndReturnsItsBudget(t *testing.T) {
+	s, _ := lruTable(t, 4)
+	mustApply(t, s, fat("a", "1", at(0, 1)), del("a", at(time.Millisecond, 1)), fat("a", "2", at(2*time.Millisecond, 1)))
+	sh := shardOf(s, "a")
+	before := s.used.Load()
+	if before == 0 || sh.Empty() {
+		t.Fatal("shard holds nothing to free")
+	}
+	sh.Seal()
+	sh.Free()
+	if !sh.Empty() || sh.Digest() != 0 || s.used.Load() != 0 {
+		t.Fatalf("freed shard: empty %v, digest %x, used %d", sh.Empty(), sh.Digest(), s.used.Load())
+	}
+	mustApply(t, s, fat("a", "3", at(3*time.Millisecond, 1)))
+	if s.lru.evictable() != s.used.Load() {
+		t.Fatalf("LRU counts %d evictable of %d used after a free", s.lru.evictable(), s.used.Load())
+	}
+}
+
+func TestFreeLeavesAnUnsealedShardAlone(t *testing.T) {
+	s, _ := newStore(t, Config{TTL: time.Minute})
+	mustApply(t, s, set("a", "1", at(0, 1)))
+	shardOf(s, "a").Free()
+	wantValue(t, s, "a", "1")
+}
+
+func TestCompareRefusesASealAndAFailedAdmit(t *testing.T) {
+	s, _ := newStore(t, Config{TTL: time.Minute})
+	mustApply(t, s, set("a", "1", at(0, 1)))
+	sh := shardOf(s, "a")
+	digest := sh.Digest()
+	if _, err := sh.Compare(func() bool { return false }, digest); !errors.Is(err, ErrSealed) {
+		t.Fatalf("compare with a failed admit: %v", err)
+	}
+	c, err := sh.Compare(always, digest)
+	if err != nil || !c.Same {
+		t.Fatalf("compare of equal digests: %+v, %v", c, err)
+	}
+	sh.Seal()
+	if _, err := sh.Compare(always, digest); !errors.Is(err, ErrSealed) {
+		t.Fatalf("compare on a sealed shard: %v", err)
+	}
+}
+
+func TestReceiveRefusesAtAGenerationAFreeEnded(t *testing.T) {
+	s, _ := newStore(t, Config{TTL: time.Minute})
+	mustApply(t, s, set("a", "1", at(0, 1)))
+	sh := shardOf(s, "a")
+	c, err := sh.Compare(always, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh.Seal()
+	sh.Free()
+	part := placement.PartitionOf(placement.KeyHash("a"))
+	if _, err := s.Receive(part, always, c.Held, nil); !errors.Is(err, ErrFreed) {
+		t.Fatalf("an empty confirmation after a free: %v", err)
+	}
+	if _, err := s.Receive(part, always, AnyGeneration, []Entry{set("a", "2", at(time.Millisecond, 1))}); err != nil {
+		t.Fatalf("a write after a free: %v", err)
+	}
+}
+
+func TestReceiveChecksAdmitAndTheSealBeforeItMerges(t *testing.T) {
+	s, _ := newStore(t, Config{TTL: time.Minute})
+	part := placement.PartitionOf(placement.KeyHash("a"))
+	entry := []Entry{set("a", "1", at(0, 1))}
+	if _, err := s.Receive(part, func() bool { return false }, AnyGeneration, entry); !errors.Is(err, ErrSealed) {
+		t.Fatalf("a failed admit: %v", err)
+	}
+	wantMiss(t, s, "a")
+	shardOf(s, "a").Seal()
+	if _, err := s.Receive(part, always, AnyGeneration, entry); !errors.Is(err, ErrSealed) {
+		t.Fatalf("a sealed shard: %v", err)
+	}
+	shardOf(s, "a").Unseal()
+	wantMiss(t, s, "a")
+}
+
+func TestReceiveLandsTheRestOfABatchPastAStampItRefuses(t *testing.T) {
+	s, _ := newStore(t, Config{TTL: time.Minute})
+	part := placement.PartitionOf(placement.KeyHash("a"))
+	batch := []Entry{set("a", "ahead", at(10*version.MaxAhead, 1)), del("a", at(0, 1))}
+	if _, err := s.Receive(part, always, AnyGeneration, batch); !errors.Is(err, ErrAhead) {
+		t.Fatalf("a stamp too far ahead: %v", err)
+	}
+	if _, deleted := s.Held("a"); deleted != at(0, 1) {
+		t.Fatalf("the rest of the batch did not land: %+v", deleted)
+	}
+}
+
+func TestReceiveEvictsToFitAndReturnsTheEviction(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)), fat("b", "1", at(1, 1)))
+	part := placement.PartitionOf(placement.KeyHash("c"))
+	evicted, err := s.Receive(part, always, AnyGeneration, []Entry{fat("c", "1", at(2, 1))})
+	if err != nil || len(evicted) != 1 || evicted[0].Key != "a" {
+		t.Fatalf("evicted %+v, err %v", evicted, err)
+	}
+	wantValue(t, s, "c", pad("1"))
+}
+
+func TestReceiveAppliesAnEvictionOnTheWritePath(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	part := placement.PartitionOf(placement.KeyHash("a"))
+	if _, err := s.Receive(part, always, AnyGeneration, []Entry{evict("a", at(0, 1))}); err != nil {
+		t.Fatal(err)
+	}
+	wantMiss(t, s, "a")
+}
+
+func TestHeldReportsADeleteUnderALiveEntryAndLeavesLRUOrderAlone(t *testing.T) {
+	s, _ := lruTable(t, 2)
+	mustApply(t, s, del("a", at(0, 1)), fat("a", "1", at(1, 1)), fat("b", "1", at(2, 1)))
+	newest, deleted := s.Held("a")
+	if newest != at(1, 1) || deleted != at(0, 1) {
+		t.Fatalf("held %+v and delete %+v", newest, deleted)
+	}
+	mustApply(t, s, fat("c", "1", at(3, 1)))
+	wantMiss(t, s, "a")
+}
