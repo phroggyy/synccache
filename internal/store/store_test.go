@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -34,7 +35,7 @@ func newStoreAt(t testing.TB, cfg Config, ms int64) (*Store, *testClock) {
 	}
 	c := &testClock{}
 	c.ms.Store(ms)
-	s, err := New(cfg, version.NewClock(c.now), 99)
+	s, err := New(cfg, version.NewClock(c.now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,11 @@ func set(key, value string, v version.Version) Entry {
 }
 
 func del(key string, v version.Version) Entry {
-	return Entry{Key: key, Version: v, Tombstone: true}
+	return Entry{Key: key, Version: v, Kind: Delete}
+}
+
+func evict(key string, v version.Version) Entry {
+	return Entry{Key: key, Version: v, Kind: Evict}
 }
 
 func mustApply(t testing.TB, s *Store, entries ...Entry) {
@@ -124,7 +129,7 @@ func TestEntryHashAndBucketMatchAnIndependentImplementation(t *testing.T) {
 			hash:   0xb55debd2333b9bc7,
 		},
 		{
-			entry:  Entry{Key: "upstream-limits/acct-42", Version: version.Version{Stamp: 0x0190123456780004, Origin: 0xfeed}, Tombstone: true},
+			entry:  Entry{Key: "upstream-limits/acct-42", Version: version.Version{Stamp: 0x0190123456780004, Origin: 0xfeed}, Kind: Delete},
 			part:   716,
 			bucket: 52,
 			hash:   0x6ea987608467ac5a,
@@ -181,7 +186,7 @@ func TestEntryHashKeepsItsFieldsApart(t *testing.T) {
 	if hash(set("ab", "c", v)) == hash(set("a", "bc", v)) {
 		t.Error(`key "ab" with value "c" collides with key "a" with value "bc"`)
 	}
-	if hash(del("key", v)) != hash(Entry{Key: "key", Value: []byte("ignored"), Version: v, Tombstone: true}) {
+	if hash(del("key", v)) != hash(Entry{Key: "key", Value: []byte("ignored"), Version: v, Kind: Delete}) {
 		t.Error("a tombstone's hash depends on a value it does not keep")
 	}
 }
@@ -223,14 +228,16 @@ func maxPerSlot(a, b []byte) []byte {
 	return []byte(strings.Join(pairs, ","))
 }
 
-func randomEntries(rng *rand.Rand, merge bool) []Entry {
+func randomEntries(rng *rand.Rand, cfg Config) []Entry {
 	entries := make([]Entry, 2+rng.IntN(40))
 	for i := range entries {
 		key := fmt.Sprintf("key-%d", rng.IntN(6))
 		v := at(time.Duration(rng.IntN(5))*time.Millisecond, uint64(rng.IntN(2)))
 		switch {
-		case merge:
+		case cfg.Merge != nil:
 			entries[i] = set(key, fmt.Sprintf("slot%d=%d", rng.IntN(4), rng.IntN(10)), v)
+		case cfg.Eviction == LRU && rng.IntN(4) == 0:
+			entries[i] = evict(key, v)
 		case rng.IntN(4) == 0:
 			entries[i] = del(key, v)
 		default:
@@ -244,11 +251,12 @@ func TestApplyOrderDoesNotChangeTheResult(t *testing.T) {
 	for name, cfg := range map[string]Config{
 		"last writer wins": {},
 		"merge":            {Merge: maxPerSlot},
+		"eviction":         {Eviction: LRU},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(1, 2))
 			for range 100 {
-				entries := randomEntries(rng, cfg.Merge != nil)
+				entries := randomEntries(rng, cfg)
 				first, _ := newStore(t, cfg)
 				mustApply(t, first, entries...)
 				for range 3 {
@@ -272,11 +280,12 @@ func TestApplyIsIdempotent(t *testing.T) {
 	for name, cfg := range map[string]Config{
 		"last writer wins": {},
 		"merge":            {Merge: maxPerSlot},
+		"eviction":         {Eviction: LRU},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(3, 4))
 			for range 100 {
-				entries := randomEntries(rng, cfg.Merge != nil)
+				entries := randomEntries(rng, cfg)
 				once, _ := newStore(t, cfg)
 				mustApply(t, once, entries...)
 				replayed, _ := newStore(t, cfg)
@@ -289,6 +298,51 @@ func TestApplyIsIdempotent(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestApplyHoldsTheHighestEntryOfEachKey(t *testing.T) {
+	higher := func(a, b Entry) bool {
+		switch {
+		case a.Version != b.Version:
+			return a.Version.After(b.Version)
+		case (a.Kind == Evict) != (b.Kind == Evict):
+			return a.Kind == Evict
+		case a.Kind == Evict:
+			return false
+		}
+		return newRecord(a).hash > newRecord(b).hash
+	}
+	rng := rand.New(rand.NewPCG(7, 8))
+	cfg := Config{Eviction: LRU}
+	for range 300 {
+		entries := randomEntries(rng, cfg)
+		want := make(map[string]Entry)
+		for _, e := range entries {
+			if held, ok := want[e.Key]; !ok || higher(e, held) {
+				want[e.Key] = e
+			}
+		}
+		s, _ := newStore(t, cfg)
+		mustApply(t, s, entries...)
+		got := make(map[string]Entry)
+		for _, held := range contents(s) {
+			for _, e := range held {
+				got[e.Key] = e
+			}
+		}
+		for key, e := range want {
+			held, ok := got[key]
+			if e.Kind == Evict {
+				if ok {
+					t.Fatalf("%q holds %+v, want the eviction %+v to beat it", key, held, e)
+				}
+				continue
+			}
+			if !ok || held.Version != e.Version || held.Kind != e.Kind || !bytes.Equal(held.Value, e.Value) {
+				t.Fatalf("%q holds %+v, want %+v", key, held, e)
+			}
+		}
 	}
 }
 
@@ -321,8 +375,10 @@ func TestMergeKeepsBothSidesOfASharedVersion(t *testing.T) {
 func TestMergeTableRefusesATombstone(t *testing.T) {
 	s, _ := newStore(t, Config{Merge: maxPerSlot})
 	mustApply(t, s, set("k", "a=1", at(0, 1)))
-	if _, err := s.Apply(del("k", at(time.Second, 1))); !errors.Is(err, ErrMergeTombstone) {
-		t.Fatalf("err = %v, want ErrMergeTombstone", err)
+	for _, e := range []Entry{del("k", at(time.Second, 1)), evict("k", at(time.Second, 1))} {
+		if _, err := s.Apply(e); !errors.Is(err, ErrMergeTombstone) {
+			t.Fatalf("kind %d: err = %v, want ErrMergeTombstone", e.Kind, err)
+		}
 	}
 	wantValue(t, s, "k", "a=1")
 }
@@ -358,6 +414,8 @@ func TestDigestsFollowEveryChange(t *testing.T) {
 	check("overwrite")
 	mustApply(t, s, del("b", at(time.Millisecond, 1)))
 	check("delete")
+	mustApply(t, s, evict("a", at(time.Millisecond, 1)))
+	check("eviction")
 	c.advance(2 * ttl)
 	s.Sweep()
 	check("sweep")
@@ -385,7 +443,7 @@ func TestReadReturnsTheEntriesARefNames(t *testing.T) {
 		sh := shardOf(s, e.Key)
 		b := heldBucket(t, sh)
 		got := sh.Read(b, []uint64{h})
-		if len(got) != 1 || got[0].Key != e.Key || got[0].Version != e.Version || got[0].Tombstone != e.Tombstone || !bytes.Equal(got[0].Value, e.Value) {
+		if len(got) != 1 || got[0].Key != e.Key || got[0].Version != e.Version || got[0].Kind != e.Kind || !bytes.Equal(got[0].Value, e.Value) {
 			t.Fatalf("Read(%q) = %+v", e.Key, got)
 		}
 		if got := sh.Read(b, []uint64{h + 1}); len(got) != 0 {
@@ -441,11 +499,12 @@ func TestSealedShardRefusesAllInboundData(t *testing.T) {
 		"older":     set("k", "older", at(-time.Second, 1)),
 		"duplicate": set("k", "held", at(0, 1)),
 		"tombstone": del("k", at(time.Second, 1)),
+		"eviction":  evict("k", at(0, 1)),
 		"expired":   set("k", "dead", at(-2*ttl, 1)),
 	}
 	for name, e := range inbound {
 		t.Run(name, func(t *testing.T) {
-			s, _ := newStore(t, Config{})
+			s, _ := newStore(t, Config{Eviction: LRU})
 			mustApply(t, s, set("k", "held", at(0, 1)))
 			sh := shardOf(s, e.Key)
 			sealed := sh.Seal()
@@ -606,6 +665,10 @@ func TestStampTooFarAheadIsRefused(t *testing.T) {
 	wantMiss(t, s, "k")
 	mustApply(t, s, set("k", "v", at(version.MaxAhead-time.Second, 1)))
 	wantValue(t, s, "k", "v")
+	if _, err := s.Apply(evict("k", at(version.MaxAhead+time.Second, 1))); !errors.Is(err, ErrAhead) {
+		t.Fatalf("eviction: err = %v, want ErrAhead", err)
+	}
+	wantValue(t, s, "k", "v")
 }
 
 func TestConfigValidation(t *testing.T) {
@@ -618,6 +681,7 @@ func TestConfigValidation(t *testing.T) {
 		{"defaults with a TTL", Config{TTL: ttl}, nil},
 		{"merge with TTL-only", Config{TTL: ttl, Merge: merge}, nil},
 		{"LRU", Config{TTL: ttl, Eviction: LRU, MaxBytes: 1}, nil},
+		{"LRU with no real limit", Config{TTL: ttl, Eviction: LRU, MaxBytes: math.MaxInt64}, nil},
 		{"no TTL", Config{}, ErrNoTTL},
 		{"negative TTL", Config{TTL: -time.Second}, ErrNoTTL},
 		{"TTL under a millisecond", Config{TTL: time.Microsecond}, ErrNoTTL},
@@ -628,7 +692,7 @@ func TestConfigValidation(t *testing.T) {
 			if err := tt.cfg.Validate(); !errors.Is(err, tt.want) {
 				t.Fatalf("Validate() = %v, want %v", err, tt.want)
 			}
-			s, err := New(tt.cfg, version.NewClock(time.Now), 1)
+			s, err := New(tt.cfg, version.NewClock(time.Now))
 			if !errors.Is(err, tt.want) || (err != nil) != (s == nil) {
 				t.Fatalf("New() = %v, %v, want %v", s, err, tt.want)
 			}
@@ -728,8 +792,8 @@ func TestBudgetIsReturnedByEveryRemoval(t *testing.T) {
 	}
 }
 
-// A tombstone keeps its key and overhead, so these tests use values large enough
-// that one eviction makes room, and a table with room for a few tombstones.
+// These tests use values large enough that a table's slack for a few delete
+// tombstones never fits one more entry.
 func pad(value string) string { return value + strings.Repeat(".", 1024) }
 
 func fat(key, value string, v version.Version) Entry { return set(key, pad(value), v) }
@@ -748,8 +812,8 @@ func TestLRUEvictsTheLeastRecentlyUsedKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(evicted) != 1 || evicted[0].Key != "c" || !evicted[0].Tombstone {
-		t.Fatalf("evicted %+v, want a tombstone for c", evicted)
+	if len(evicted) != 1 || evicted[0].Key != "c" || evicted[0].Kind != Evict {
+		t.Fatalf("evicted %+v, want an eviction of c", evicted)
 	}
 	wantMiss(t, s, "c")
 	wantValue(t, s, "a", pad("1"))
@@ -757,69 +821,259 @@ func TestLRUEvictsTheLeastRecentlyUsedKey(t *testing.T) {
 	wantValue(t, s, "d", pad("5"))
 }
 
-func TestEvictionTombstoneIsANormalWrite(t *testing.T) {
+func TestEvictionCarriesItsVictimsVersionAndExpiresWithIt(t *testing.T) {
 	s, c := lruTable(t, 1)
-	mustApply(t, s, fat("a", "1", at(0, 1)))
+	victim := fat("a", "1", at(0, 1))
+	mustApply(t, s, victim)
 	c.advance(time.Second)
 	evicted, err := s.Apply(fat("b", "2", at(time.Second, 1)))
 	if err != nil || len(evicted) != 1 {
 		t.Fatalf("evicted %+v, err %v", evicted, err)
 	}
-	tombstone := evicted[0]
-	if tombstone.Version.Origin != 99 {
-		t.Fatalf("tombstone origin %d, want this node's", tombstone.Version.Origin)
+	if e := evicted[0]; e.Key != "a" || e.Kind != Evict || e.Version != victim.Version {
+		t.Fatalf("eviction %+v, want a at the victim's version", e)
 	}
 
-	replica, _ := newStoreAt(t, Config{}, start+time.Second.Milliseconds())
-	mustApply(t, replica, fat("a", "1", at(0, 1)), tombstone)
+	replica, _ := newStoreAt(t, Config{Eviction: LRU}, start+time.Second.Milliseconds())
+	mustApply(t, replica, victim, evicted[0])
 	wantMiss(t, replica, "a")
-	if replica.Shard(placement.PartitionOf(placement.KeyHash("a"))).Digest() != shardOf(s, "a").Digest() {
+	if shardOf(replica, "a").Digest() != shardOf(s, "a").Digest() {
 		t.Fatal("the replica and the evicting node disagree")
 	}
 
-	c.advance(ttl - time.Millisecond)
-	s.Sweep()
-	if shardOf(s, "a").Digest() == 0 {
-		t.Fatal("the tombstone went before now plus TTL")
-	}
+	c.advance(ttl - time.Second - time.Millisecond)
+	mustApply(t, s, victim)
+	wantMiss(t, s, "a")
 	c.advance(time.Millisecond)
-	s.Sweep()
-	if shardOf(s, "a").Digest() != 0 {
-		t.Fatal("the tombstone outlived now plus TTL")
-	}
+	mustApply(t, s, victim)
+	wantMiss(t, s, "a")
+	mustApply(t, s, fat("a", "new", at(ttl, 1)))
+	wantValue(t, s, "a", pad("new"))
 }
 
-func TestEvictionTombstoneBeatsAVictimAheadOfTheLocalClock(t *testing.T) {
+func TestEvictionBeatsAVictimAheadOfTheLocalClock(t *testing.T) {
 	s, _ := lruTable(t, 1)
 	victim := fat("a", "1", at(4*time.Second, 1))
 	mustApply(t, s, victim)
-	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
-	if err != nil || len(evicted) != 1 {
+	if evicted, err := s.Apply(fat("b", "2", at(0, 1))); err != nil || len(evicted) != 1 {
 		t.Fatalf("evicted %+v, err %v", evicted, err)
-	}
-	if !evicted[0].Version.After(victim.Version) {
-		t.Fatalf("tombstone %+v does not beat victim %+v", evicted[0].Version, victim.Version)
 	}
 	mustApply(t, s, victim)
 	wantMiss(t, s, "a")
 }
 
-func TestNewerSetBeatsAnEvictionTombstoneInEitherOrder(t *testing.T) {
-	s, c := lruTable(t, 1)
-	mustApply(t, s, fat("a", "1", at(0, 1)))
-	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
-	if err != nil || len(evicted) != 1 {
-		t.Fatalf("evicted %+v, err %v", evicted, err)
-	}
-	c.advance(time.Millisecond)
-	newer := fat("a", "new", version.Version{Stamp: evicted[0].Version.Stamp + 1, Origin: 1})
-
-	for _, order := range [][]Entry{{evicted[0], newer}, {newer, evicted[0]}} {
-		replica, _ := newStoreAt(t, Config{}, c.ms.Load())
-		mustApply(t, replica, fat("a", "1", at(0, 1)))
+func TestNewerSetBeatsAnEvictionInEitherOrder(t *testing.T) {
+	gone, newer := evict("a", at(0, 1)), set("a", "new", at(0, 2))
+	for _, order := range [][]Entry{{gone, newer}, {newer, gone}} {
+		replica, _ := newStore(t, Config{Eviction: LRU})
+		mustApply(t, replica, set("a", "1", at(0, 1)))
 		mustApply(t, replica, order...)
-		wantValue(t, replica, "a", pad("new"))
+		wantValue(t, replica, "a", "new")
 	}
+}
+
+func TestEvictionBeatsAnEqualVersionInEitherOrder(t *testing.T) {
+	v := at(0, 1)
+	for _, order := range [][]Entry{{set("a", "1", v), evict("a", v)}, {evict("a", v), set("a", "1", v)}} {
+		s, _ := newStore(t, Config{Eviction: LRU})
+		mustApply(t, s, order...)
+		wantMiss(t, s, "a")
+		if shardOf(s, "a").Digest() != 0 {
+			t.Fatal("the store kept its victim")
+		}
+	}
+}
+
+func TestDeleteNewerThanAnEvictionHoldsInEitherOrder(t *testing.T) {
+	gone, deleted := evict("a", at(0, 1)), del("a", at(2*time.Millisecond, 1))
+	for _, order := range [][]Entry{{gone, deleted}, {deleted, gone}} {
+		s, c := newStore(t, Config{Eviction: LRU})
+		mustApply(t, s, order...)
+		c.advance(ttl)
+		mustApply(t, s, set("a", "stale", at(time.Millisecond, 1)))
+		wantMiss(t, s, "a")
+		if shardOf(s, "a").Digest() == 0 {
+			t.Fatal("the delete tombstone went before its own TTL ended")
+		}
+	}
+}
+
+func TestEvictionReplacesADeleteOnlyWhereItsVictimWould(t *testing.T) {
+	deleted, write := del("a", at(0, 1)), set("a", "later", at(time.Millisecond, 1))
+	gone := evict("a", write.Version)
+	for _, order := range [][]Entry{{deleted, write, gone}, {write, gone, deleted}, {gone, deleted, write}} {
+		s, _ := newStore(t, Config{Eviction: LRU})
+		mustApply(t, s, order...)
+		wantMiss(t, s, "a")
+		if shardOf(s, "a").Digest() != 0 {
+			t.Fatal("orders disagree on what the eviction replaced")
+		}
+	}
+}
+
+func TestEvictionFromAPeerFreesRoomAndCostsNoBytes(t *testing.T) {
+	s, _ := lruTable(t, 1)
+	mustApply(t, s, fat("a", "1", at(0, 1)))
+	mustApply(t, s, evict("a", at(0, 1)))
+	if got := s.used.Load(); got != 0 {
+		t.Fatalf("%d bytes used after the only entry was evicted", got)
+	}
+	if evicted, err := s.Apply(fat("b", "2", at(0, 1))); err != nil || len(evicted) != 0 {
+		t.Fatalf("evicted %+v, err %v, want room", evicted, err)
+	}
+}
+
+func TestTTLOnlyTableAppliesAnEvictionAndHoldsNoTombstone(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	mustApply(t, s, set("a", "1", at(0, 1)), evict("a", at(0, 1)))
+	wantMiss(t, s, "a")
+	mustApply(t, s, set("a", "2", at(0, 1)))
+	wantValue(t, s, "a", "2")
+}
+
+func TestFullEvictionBudgetDropsTheOldestTombstone(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU})
+	s.evictions = newEvictions(2)
+	stale := func(key string) Entry { return set(key, "stale", at(0, 1)) }
+	mustApply(t, s, evict("a", at(0, 1)), evict("b", at(0, 1)), evict("a", at(0, 2)), evict("c", at(0, 1)), evict("d", at(0, 1)))
+	mustApply(t, s, stale("a"), stale("b"), stale("c"), stale("d"))
+	wantValue(t, s, "a", "stale")
+	wantValue(t, s, "b", "stale")
+	wantMiss(t, s, "c")
+	wantMiss(t, s, "d")
+}
+
+func TestEvictionBudgetIsASixteenthOfMaxBytes(t *testing.T) {
+	const maxBytes = 1 << 24
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: maxBytes})
+	key := func(i int) string { return fmt.Sprintf("acct-%d", i) }
+	for i := range maxBytes / 16 / evictionBytes {
+		mustApply(t, s, evict(key(i), at(0, 1)))
+	}
+	mustApply(t, s, set(key(0), "stale", at(0, 1)))
+	wantMiss(t, s, key(0))
+
+	mustApply(t, s, evict("one-too-many", at(0, 1)))
+	mustApply(t, s, set(key(0), "stale", at(0, 1)), set(key(1), "stale", at(0, 1)))
+	wantValue(t, s, key(0), "stale")
+	wantMiss(t, s, key(1))
+}
+
+func TestDeleteTombstoneOutlivesAFullEvictionBudget(t *testing.T) {
+	s, c := newStore(t, Config{Eviction: LRU})
+	s.evictions = newEvictions(1)
+	mustApply(t, s, del("a", at(0, 1)))
+	for i := range 100 {
+		mustApply(t, s, evict(fmt.Sprintf("other-%d", i), at(0, 1)))
+	}
+	c.advance(ttl - time.Millisecond)
+	mustApply(t, s, set("a", "stale", at(0, 0)))
+	wantMiss(t, s, "a")
+	if shardOf(s, "a").Digest() == 0 {
+		t.Fatal("eviction pressure dropped a delete tombstone")
+	}
+}
+
+func TestEvictionTombstonesStayOutOfDigestsAndRefs(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU})
+	s.evictions = newEvictions(1)
+	mustApply(t, s, set("kept", "1", at(0, 1)))
+	want := digests(s)
+	for _, key := range []string{"a", "b", "c"} {
+		mustApply(t, s, evict(key, at(0, 1)))
+		if digests(s) != want {
+			t.Fatalf("holding or dropping an eviction of %q changed a digest", key)
+		}
+	}
+	if got := contents(s); len(got) != 1 {
+		t.Fatalf("the exchange can see an eviction tombstone: %+v", got)
+	}
+}
+
+func TestDroppedEvictionTombstoneLetsAReplicaRefillTheKey(t *testing.T) {
+	a, _ := newStore(t, Config{Eviction: LRU})
+	b, _ := newStore(t, Config{Eviction: LRU})
+	a.evictions = newEvictions(1)
+	mustApply(t, a, set("k", "1", at(0, 1)), set("kept", "1", at(0, 1)))
+	mustApply(t, b, set("k", "1", at(0, 1)), set("kept", "1", at(0, 1)))
+
+	mustApply(t, a, evict("k", at(0, 1)))
+	exchange(t, a, b)
+	wantMiss(t, a, "k")
+	if digests(a) == digests(b) {
+		t.Fatal("a replica that missed the eviction should still differ")
+	}
+
+	mustApply(t, a, evict("other", at(0, 1)))
+	exchange(t, a, b)
+	wantValue(t, a, "k", "1")
+	if digests(a) != digests(b) {
+		t.Fatal("the replicas still differ after the tombstone was dropped")
+	}
+}
+
+func heldRecord(s *Store, key string) *record {
+	h := placement.KeyHash(key)
+	return s.shardOf(h).bucketOf(h).records[key]
+}
+
+// Any entry can miss any replica, and a budget of a few slots drops tombstones
+// freely. The exchange then has to leave only differences that an eviction
+// tombstone explains, and those must end by the time the victim expires.
+func TestDigestsConvergeWhenEvictionTombstonesExpireOrDrop(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	cfg := Config{Eviction: LRU}
+	mismatches := 0
+	for range 500 {
+		a, ca := newStore(t, cfg)
+		b, cb := newStore(t, cfg)
+		a.evictions, b.evictions = newEvictions(1+rng.Int64N(4)), newEvictions(1+rng.Int64N(4))
+		var entries []Entry
+		for _, e := range randomEntries(rng, cfg) {
+			entries = append(entries, e)
+			if rng.IntN(3) > 0 {
+				mustApply(t, a, e)
+			}
+			if rng.IntN(3) > 0 {
+				mustApply(t, b, e)
+			}
+		}
+		exchange(t, a, b)
+
+		for key := range 6 {
+			k := fmt.Sprintf("key-%d", key)
+			x, y := heldRecord(a, k), heldRecord(b, k)
+			if x == y || (x != nil && y != nil && x.hash == y.hash) {
+				continue
+			}
+			h := placement.KeyHash(k)
+			if !(x != nil && b.evictions.covers(h, x.version)) && !(y != nil && a.evictions.covers(h, y.version)) {
+				t.Fatalf("%q differs with no tombstone to explain it: %+v, %+v after %+v", k, x, y, entries)
+			}
+		}
+		if digests(a) != digests(b) {
+			mismatches++
+		}
+
+		ca.advance(ttl + 5*time.Millisecond)
+		cb.advance(ttl + 5*time.Millisecond)
+		fresh := set("fresh", "v", at(ttl+5*time.Millisecond, 1))
+		mustApply(t, a, fresh)
+		mustApply(t, b, fresh)
+		a.Sweep()
+		b.Sweep()
+		exchange(t, a, b)
+		if digests(a) != digests(b) {
+			t.Fatalf("the replicas still differ after every victim expired, for %+v", entries)
+		}
+		if digests(a) == ([placement.Partitions]Digest{}) {
+			t.Fatal("the replicas hold nothing, so equal digests prove nothing")
+		}
+	}
+	if mismatches == 0 {
+		t.Fatal("no schedule left a mismatch, so the test never saw a tombstone expire one")
+	}
+	t.Logf("%d of 500 schedules differed until their victims expired", mismatches)
 }
 
 func TestEvictionLeavesAWriteThatLandedAfterTheVictimWasPicked(t *testing.T) {
@@ -939,37 +1193,12 @@ func TestLRUReturnsErrFullWhenOnlyTombstonesRemain(t *testing.T) {
 	mustApply(t, s, fat("c", "3", at(ttl, 1)))
 }
 
-func TestLRUChurnWithinOneTTLEndsWithOnlyTombstones(t *testing.T) {
-	const room = 1000
-	value := strings.Repeat("v", 64)
-	key := func(i int) string { return fmt.Sprintf("worker-tier/k-%07d", i) }
-	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: room * entryCost(key(0), value)})
-	taken := 0
-	for {
-		if _, err := s.Apply(set(key(taken), value, at(0, 1))); errors.Is(err, ErrFull) {
-			break
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		taken++
-	}
-	t.Logf("room for %d entries took %d new keys", room, taken)
-	if taken < room*5/4 || taken > room*3/2 {
-		t.Errorf("took %d new keys, want about %d", taken, room*27/20)
-	}
-	for i := range taken {
-		if _, ok := s.Get(key(i)); ok {
-			t.Fatalf("key %d is still live", i)
-		}
-	}
-}
-
 func TestLRUReturnsWhatItEvictedAlongWithErrFull(t *testing.T) {
-	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: entryCost("a", pad("1")) + recordOverhead/2})
-	mustApply(t, s, fat("a", "1", at(0, 1)))
+	s, _ := newStore(t, Config{Eviction: LRU, MaxBytes: entryCost("b", pad("2"))})
+	mustApply(t, s, del("gone", at(0, 1)), set("a", "1", at(0, 1)))
 	evicted, err := s.Apply(fat("b", "2", at(0, 1)))
 	if !errors.Is(err, ErrFull) || len(evicted) != 1 {
-		t.Fatalf("evicted %+v, err %v, want one tombstone and ErrFull", evicted, err)
+		t.Fatalf("evicted %+v, err %v, want one eviction and ErrFull", evicted, err)
 	}
 }
 

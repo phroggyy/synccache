@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phroggyy/synccache/internal/placement"
 	"github.com/phroggyy/synccache/internal/version"
 )
 
@@ -50,7 +51,7 @@ func liveEntry(key string, v version.Version) Entry {
 }
 
 func deadEntry(key string, v version.Version) Entry {
-	return Entry{Key: key, Version: v, Tombstone: true}
+	return Entry{Key: key, Version: v, Kind: Delete}
 }
 
 func TestBytesPerEntryStayUnderThePlanLimit(t *testing.T) {
@@ -78,6 +79,29 @@ func TestChargeTracksHeap(t *testing.T) {
 		t.Logf("%s: heap %.0f bytes, charged %.0f", name, got, charged)
 		if charged < got*0.75 || charged > got*1.25 {
 			t.Errorf("%s: charged %.0f bytes for %.0f on the heap", name, charged, got)
+		}
+	}
+}
+
+func TestEvictionBudgetHoldsOnTheHeap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("allocates a large table")
+	}
+	for _, slots := range []int{minEvictions, 1800, 3000, 20_000, 100_000, 233_000, 1 << 20} {
+		before := heapInUse()
+		ev := newEvictions(int64(slots))
+		for i := range 2 * slots {
+			ev.add(placement.Mix(uint64(i)), at(0, 1))
+		}
+		after := heapInUse()
+		runtime.KeepAlive(ev)
+		got := float64(after-before) / float64(slots)
+		t.Logf("%d slots: %.0f bytes each, %d held", slots, got, len(ev.latest))
+		if got > evictionBytes {
+			t.Errorf("%d slots: %.0f bytes each, budget %d", slots, got, evictionBytes)
+		}
+		if len(ev.latest) != slots {
+			t.Errorf("%d slots hold %d tombstones", slots, len(ev.latest))
 		}
 	}
 }
@@ -151,16 +175,13 @@ func BenchmarkApply(b *testing.B) {
 }
 
 // BenchmarkEvict is a new key on a full LRU table, including the evictions it
-// causes. Values are large enough that tombstones do not fill the table first.
+// causes.
 func BenchmarkEvict(b *testing.B) {
 	s, c := newStore(b, Config{Eviction: LRU, MaxBytes: 1 << 24})
 	value := make([]byte, 1024)
 	writer := version.NewClock(c.now)
 	evictions, i := 0, 0
 	for b.Loop() {
-		if i%2048 == 0 {
-			c.advance(ttl / 8)
-		}
 		evicted, err := s.Apply(Entry{Key: benchKey(i), Value: value, Version: version.Version{Stamp: writer.Next(), Origin: 1}})
 		if err != nil {
 			b.Fatal(err)

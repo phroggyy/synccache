@@ -21,6 +21,7 @@ synccache does not promise these things:
 - It does not outlast SIGKILL. `terminationGracePeriodSeconds` caps every drain, and a drain that runs out of time behaves like a crash.
 - It does not protect a write from a crash in the moment after you write it. A default `Set` returns once the write is queued, possibly before any owner holds it. `WriteAcks: 1` waits for one holder, and `WriteAcks: 2` also survives one crash during a rollout at R=2.
 - It does not count exactly under the default conflict rule. See [versions and conflicts](#versions-and-conflicts).
+- It does not keep a key that an LRU table evicts. Eviction removes that version from every replica that applies it. See [memory limits](#memory-limits).
 
 ## Existing libraries do not cover rapid rotation
 
@@ -126,6 +127,7 @@ The phrase "at this moment" is the part that is easy to get wrong. An earlier dr
 | `placement` | immutable rank table, behind an atomic pointer | `place`, a pure function |
 | `entry` | key, value bytes, `Version`, tombstone flag, hash | the shard lock |
 | `shard` | one (table, partition): entries in 64 digest buckets, `Digest`, `sealed` flag | the shard lock |
+| `evictions` | one table's eviction tombstones, each a key hash and a `Version` | the shard lock of the key, then its own lock |
 | `outbox` | per-peer async writes, coalesced by key | the write path adds, the flusher removes |
 
 A shard is the unit of placement, sync, and handoff. Handing off whole shards means a drain compares a digest per shard and never scans keys one by one.
@@ -336,7 +338,7 @@ The grace period must cover the drain. A pod holding 30 MB drains in about 3s (d
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
 | Network partition | Both sides declare the other dead, re-replicate, and accept writes. Rejoin merges within 5s of healing | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
-| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, then refuse once only tombstones remain |
+| Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, and refuse new keys only when nothing evictable remains |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
 | Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
@@ -372,7 +374,7 @@ To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/che
 
 Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, and for the design's rollouts that a release really happens during the rollout. All 34 checks in `scenarios.tsv` give the expected verdict.
 
-The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, tombstones, or the wait in `Open`. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
+The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, tombstones, or the wait in `Open`. Eviction is outside the model too. `NoLoss` treats every acknowledged write as permanent, and an LRU table removes acknowledged writes on purpose, so no result in this table says anything about an evicted key. Tests in `internal/store` cover eviction, and TLC does not. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
 
 ## How this design was chosen
 
@@ -404,14 +406,26 @@ The exploration also rejected three other ideas. Raft over membership fails beca
 
 Every table has a TTL, and tombstones rely on it. A write expires at its stamp's time plus the TTL, and no entry stores another expiry. A later write therefore expires later on every clock, so a tombstone outlives everything it beat, and a stale replica cannot bring back a key after its tombstone has gone. An entry that has already expired when it arrives needs no holder, so `apply` accepts it and keeps nothing.
 
-`MaxBytes` caps a node's memory, and each table chooses what happens at that cap. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add.
+`MaxBytes` caps a node's memory, and each table chooses what happens at that cap. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any delete tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add.
 
 - A TTL-only table is the default. `Set` returns `ErrFull` for new keys until entries expire. Writes pay for at most 64 scans per TTL, so a refusal can outlast an expiry by up to TTL/64.
-- A table with `Eviction: synccache.LRU` evicts its least recently used keys on that node.
+- A table with `Eviction: synccache.LRU` evicts its least recently used keys on that node, and each eviction frees the whole entry.
 
-Eviction is a replicated delete. The evicting node writes a tombstone with a new `Version`, and that tombstone follows the normal write path. Replicas converge, so anti-entropy cannot restore the key, and no new protocol state exists. A concurrent newer `Set` wins by version, which is the right outcome. The cost is that one node's memory pressure removes a key from every replica.
+Eviction is a replicated delete of one version. The evicting node removes the entry and sends an eviction tombstone that carries the victim's own `Version`, and that tombstone follows the normal write path. It beats the victim and anything older, and it wins a tie against an entry at an equal version. A concurrent `Set` with a higher `Version` survives on every replica, even if the evicting node never saw it. The cost is that one node's memory pressure removes that version from every replica.
 
-Eviction frees less than it looks. A tombstone keeps its key and its overhead for a full TTL after the eviction, so evicting a 64-byte value frees 64 of about 245 bytes, and a sealed shard is never evicted from. An LRU table also returns `ErrFull` once nothing evictable remains. With room for 1000 entries of 64 bytes, a table took 1353 new keys inside one TTL and then held only tombstones (measured). Size `MaxBytes` for the new keys you expect in one TTL, not for the keys you want to keep.
+A node does not store an eviction tombstone as an entry. It holds a key hash and a `Version` in a table of its own, outside `MaxBytes`, digests, refs, and `Read`. The tombstone expires when its victim would have. A user `Delete` works differently. Its tombstone is an entry stamped at the delete, so it holds for a full TTL, counts against `MaxBytes`, and is never dropped. A newer write still replaces it, and an eviction of that newer write takes its place.
+
+Eviction tombstones have their own budget of `MaxBytes`/16, with a floor of 96 KiB. Each is charged 96 bytes, against 49 to 85 bytes on the heap (measured), so a 30 MB table holds about 20,000 of them. That covers one 30s anti-entropy pass at about 680 evictions a second (derived). When the budget fills, the node drops its oldest tombstone. An LRU table therefore uses at most `MaxBytes`, plus the larger of `MaxBytes`/16 and 96 KiB, plus its fixed 1.1 MB, plus whatever key changes and delete tombstones add past the cap as described above.
+
+An evicted key can return. A replica that still holds the key can hand it back through anti-entropy once a node has dropped its tombstone, and the key may come back at an older version than the one evicted. It then lives until that entry's own TTL ends. For a cache this costs one stale read and some memory, and nothing else.
+
+Eviction tombstones travel only on the write path. They hold no key, so the exchange cannot list or send them, and a shard handoff leaves them behind. A replica that misses one keeps its copy until that copy expires, and a new owner can refill the key.
+
+Digests count only entries, so holding, dropping, or expiring an eviction tombstone changes no digest. Two replicas differ only where one holds an entry and the other holds a tombstone that covers it. Each anti-entropy pass then moves that entry again, and the receiver accepts it and keeps nothing. The difference ends when the tombstone goes, because the receiver then takes the entry, or when the entry expires. An entry at or below a tombstone's version expires no later than the tombstone, so the difference lasts at most one TTL past the victim's stamp.
+
+A tombstone keeps only a key hash, so two keys with the same 64-bit hash share one. It can then refuse the other key's write, but only a write at or below the evicted version.
+
+An LRU table returns `ErrFull` only when nothing evictable remains, which means delete tombstones and sealed shards hold its bytes. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
 
 `Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination.
 

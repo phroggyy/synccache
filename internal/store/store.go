@@ -53,6 +53,18 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// Kind is what an Entry does to its key.
+type Kind uint8
+
+const (
+	Write Kind = iota
+	Delete
+	// Evict beats every entry at or below its Version, and nothing above it. An
+	// eviction carries its victim's Version, so it cannot delete a write the evicting
+	// node never saw.
+	Evict
+)
+
 // Entry is one write as it crosses the store's boundary. It has no expiry field,
 // because a write's expiry is its stamp plus the table's TTL. A later write then
 // always expires later on every clock, so a tombstone outlives whatever it beat,
@@ -60,10 +72,10 @@ func (c Config) Validate() error {
 //
 // The store keeps Value without copying it, so nobody may change it afterwards.
 type Entry struct {
-	Key       string
-	Value     []byte
-	Version   version.Version
-	Tombstone bool
+	Key     string
+	Value   []byte
+	Version version.Version
+	Kind    Kind
 }
 
 type Ref struct {
@@ -75,11 +87,11 @@ type Digest uint64
 
 // Store is one table on one node. MaxBytes and LRU order span all of its shards.
 type Store struct {
-	cfg    Config
-	clock  *version.Clock
-	origin uint64
-	shards [placement.Partitions]Shard
-	lru    *lru // nil unless the table evicts
+	cfg       Config
+	clock     *version.Clock
+	shards    [placement.Partitions]Shard
+	lru       *lru       // nil unless the table evicts
+	evictions *evictions // nil unless the table evicts
 
 	used        atomic.Int64
 	earliest    atomic.Int64 // no record expires before this, in unix milliseconds
@@ -87,14 +99,15 @@ type Store struct {
 	sweeping    sync.Mutex
 }
 
-func New(cfg Config, clock *version.Clock, origin uint64) (*Store, error) {
+func New(cfg Config, clock *version.Clock) (*Store, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	s := &Store{cfg: cfg, clock: clock, origin: origin}
+	s := &Store{cfg: cfg, clock: clock}
 	s.earliest.Store(math.MaxInt64)
 	if cfg.Eviction == LRU {
 		s.lru = &lru{}
+		s.evictions = newEvictions(max(minEvictions, cfg.MaxBytes/evictionShare/evictionBytes))
 	}
 	for i := range s.shards {
 		s.shards[i].store = s
@@ -115,7 +128,7 @@ func (s *Store) Get(key string) ([]byte, bool) {
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
 	r := sh.bucketOf(h).records[key]
-	if r == nil || r.tombstone || s.expired(r, s.nowMilli()) {
+	if r == nil || r.tombstone || s.expired(r.version, s.nowMilli()) {
 		return nil, false
 	}
 	s.lru.touch(r)
@@ -123,20 +136,22 @@ func (s *Store) Get(key string) ([]byte, bool) {
 }
 
 // Apply merges one entry into its shard. A nil error means this store holds the
-// entry or something newer, or that the entry had already expired and needs no
-// holder. Any other outcome is a refusal, and the store did not take the entry.
+// entry or something newer, or that the entry needs no holder because it has
+// expired or an eviction covers it. Any other outcome is a refusal, and the store
+// did not take the entry.
 //
-// The returned entries are tombstones this call wrote to make room. They are
+// The returned entries are evictions this call made to free room. They are
 // ordinary writes that the caller must replicate, and they come back even with
 // ErrFull.
 func (s *Store) Apply(e Entry) (evicted []Entry, err error) {
-	if e.Tombstone && s.cfg.Merge != nil {
+	if e.Kind != Write && s.cfg.Merge != nil {
 		return nil, ErrMergeTombstone
 	}
-	// Observing every stored stamp is what lets an eviction stamp beat its victim
-	// when the victim came from a clock ahead of this one.
 	if !s.clock.Observe(e.Version.Stamp) {
 		return nil, ErrAhead
+	}
+	if e.Kind == Evict {
+		return nil, s.shardOf(placement.KeyHash(e.Key)).applyEviction(e)
 	}
 	r := newRecord(e)
 	sh := s.shardOf(r.keyHash)
@@ -151,11 +166,11 @@ func (s *Store) Apply(e Entry) (evicted []Entry, err error) {
 		if s.lru == nil || r.cost() > s.cfg.MaxBytes {
 			return evicted, ErrFull
 		}
-		tombstone, ok := s.evict()
+		eviction, ok := s.evict()
 		if !ok {
 			return evicted, ErrFull
 		}
-		evicted = append(evicted, tombstone)
+		evicted = append(evicted, eviction)
 	}
 }
 
@@ -196,8 +211,8 @@ func (s *Store) evict() (Entry, bool) {
 		if victim == nil {
 			return Entry{}, false
 		}
-		if tombstone, ok := s.shardOf(victim.keyHash).evict(victim); ok {
-			return tombstone, true
+		if eviction, ok := s.shardOf(victim.keyHash).evict(victim); ok {
+			return eviction, true
 		}
 	}
 }
@@ -238,16 +253,16 @@ func (s *Store) admit(old, next *record) bool {
 	return true
 }
 
-func (s *Store) expiresAt(r *record) int64 {
-	return r.version.Stamp.UnixMilli() + s.cfg.TTL.Milliseconds()
+func (s *Store) expiresAt(v version.Version) int64 {
+	return v.Stamp.UnixMilli() + s.cfg.TTL.Milliseconds()
 }
 
-func (s *Store) expired(r *record, now int64) bool { return now >= s.expiresAt(r) }
+func (s *Store) expired(v version.Version, now int64) bool { return now >= s.expiresAt(v) }
 
 func (s *Store) nowMilli() int64 { return s.clock.Now().UnixMilli() }
 
 func (s *Store) noteExpiry(r *record) {
-	at := s.expiresAt(r)
+	at := s.expiresAt(r.version)
 	for {
 		earliest := s.earliest.Load()
 		if at >= earliest || s.earliest.CompareAndSwap(earliest, at) {
@@ -274,7 +289,8 @@ type record struct {
 const recordOverhead = 160
 
 func newRecord(e Entry) *record {
-	if e.Tombstone {
+	tombstone := e.Kind == Delete
+	if tombstone {
 		e.Value = nil
 	}
 	keyHash := placement.KeyHash(e.Key)
@@ -283,13 +299,17 @@ func newRecord(e Entry) *record {
 		value:     e.Value,
 		version:   e.Version,
 		keyHash:   keyHash,
-		hash:      entryHash(keyHash, e.Version, e.Tombstone, e.Value),
-		tombstone: e.Tombstone,
+		hash:      entryHash(keyHash, e.Version, tombstone, e.Value),
+		tombstone: tombstone,
 	}
 }
 
 func (r *record) entry() Entry {
-	return Entry{Key: r.key, Value: r.value, Version: r.version, Tombstone: r.tombstone}
+	e := Entry{Key: r.key, Value: r.value, Version: r.version}
+	if r.tombstone {
+		e.Kind = Delete
+	}
+	return e
 }
 
 func (r *record) cost() int64 {

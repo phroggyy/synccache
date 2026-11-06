@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/phroggyy/synccache/internal/placement"
-	"github.com/phroggyy/synccache/internal/version"
 )
 
 const (
@@ -113,7 +112,7 @@ func (sh *Shard) apply(r *record) error {
 	if sh.sealed.Load() {
 		return ErrSealed
 	}
-	if s.expired(r, s.nowMilli()) {
+	if s.expired(r.version, s.nowMilli()) || s.evictions.covers(r.keyHash, r.version) {
 		return nil
 	}
 	b := sh.bucketOf(r.keyHash)
@@ -142,9 +141,31 @@ func (sh *Shard) replace(b *bucket, old, next *record) {
 	sh.store.noteExpiry(next)
 }
 
-// evict turns victim into a tombstone, but only if victim is still the record the
-// key holds. A write that landed after the LRU walk replaced the record, and a
-// tombstone stamped now would otherwise beat it.
+// applyEviction removes what the eviction beats, and keeps the tombstone even when
+// nothing is held, because the victim may still be on its way here. A delete at or
+// below the version goes too: the victim was a later write, and it replaces that
+// delete on every replica it reaches.
+func (sh *Shard) applyEviction(e Entry) error {
+	keyHash := placement.KeyHash(e.Key)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.sealed.Load() {
+		return ErrSealed
+	}
+	b := sh.bucketOf(keyHash)
+	old := b.records[e.Key]
+	if old != nil && old.version.After(e.Version) {
+		return nil
+	}
+	if old != nil {
+		sh.remove(b, old)
+	}
+	sh.store.evictions.add(keyHash, e.Version)
+	return nil
+}
+
+// evict removes victim, but only if victim is still the record the key holds. A
+// write that landed after the LRU walk replaced the record, and that write stays.
 func (sh *Shard) evict(victim *record) (Entry, bool) {
 	s := sh.store
 	sh.mu.Lock()
@@ -153,14 +174,16 @@ func (sh *Shard) evict(victim *record) (Entry, bool) {
 	if sh.sealed.Load() || b.records[victim.key] != victim {
 		return Entry{}, false
 	}
-	tombstone := newRecord(Entry{
-		Key:       victim.key,
-		Version:   version.Version{Stamp: s.clock.Next(), Origin: s.origin},
-		Tombstone: true,
-	})
-	s.used.Add(tombstone.cost() - victim.cost())
-	sh.replace(b, victim, tombstone)
-	return tombstone.entry(), true
+	sh.remove(b, victim)
+	s.evictions.add(victim.keyHash, victim.version)
+	return Entry{Key: victim.key, Version: victim.version, Kind: Evict}, true
+}
+
+func (sh *Shard) remove(b *bucket, r *record) {
+	delete(b.records, r.key)
+	b.digest ^= Digest(r.hash)
+	sh.store.used.Add(-r.cost())
+	sh.store.lru.remove(r)
 }
 
 func (sh *Shard) sweep(now int64) (removed bool) {
@@ -170,15 +193,12 @@ func (sh *Shard) sweep(now int64) (removed bool) {
 	sealed := sh.sealed.Load()
 	for i := range sh.buckets {
 		b := &sh.buckets[i]
-		for key, r := range b.records {
-			if sealed || !s.expired(r, now) {
+		for _, r := range b.records {
+			if sealed || !s.expired(r.version, now) {
 				s.noteExpiry(r)
 				continue
 			}
-			delete(b.records, key)
-			b.digest ^= Digest(r.hash)
-			s.used.Add(-r.cost())
-			s.lru.remove(r)
+			sh.remove(b, r)
 			removed = true
 		}
 	}
