@@ -216,6 +216,7 @@ Three adaptations apply, because this is a Go library built from Claude Code. Ea
 
 - [ ] `Define`, `Open(ctx, ...)`, `DNSSeeds`, `Table.Get`, `Table.Set`, `Table.Delete`, `Cache.Ready`, `Cache.Shutdown(ctx, quiesce)`, and `Cache.Stats`.
 - [ ] `Open` blocks for a view with the three outcomes in the design.
+- [ ] Decide what a default `Set` does when every target is at `MaxBytes` and no node holds it, and bound the outbox by bytes. P3 found this, and the design's pod size leaves the outbox out until then.
 - [ ] No memberlist or wire type appears on the public API.
 
 **You see.**

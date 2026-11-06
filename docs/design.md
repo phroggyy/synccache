@@ -163,10 +163,12 @@ Join sync, anti-entropy, rebalancing, and drain are the same pairwise exchange, 
 
 1. The sender offers `(shard, digest)` pairs. A matching digest moves no data.
 2. On a mismatch, the sender and receiver compare the 64 bucket digests.
-3. The sender lists `(keyHash, entryHash)` refs for the differing buckets.
+3. The sender lists a ref for each entry in the differing buckets. A ref is an entry without its value: its key, version, kind, and hashes.
 4. The receiver asks for what it lacks and merges it. It then acknowledges the offer, which means "I hold every entry you offered, or something newer, or an eviction covers it".
 
 The acknowledgement names the offer, and it does not claim the two digests are equal. A receiver keeps taking writes, so its own digest usually differs from a frozen offer. A matching digest is a shortcut that skips the transfer, and the ref comparison is what proves the receiver holds the entries.
+
+A receiver lacks an entry only if merging it would change the shard, and `Shard.Lacks` answers that from the ref alone. A sealed shard stands still while its receivers take writes, so a receiver soon holds something newer for most keys. Asking for those would send the whole shard on every attempt, and the receiver would discard it. A ref names the key and not just the key hash for two reasons. A key hash can be forged, and a newer entry under a forged hash must not pass for the one offered. An eviction tombstone is also found by key, so the receiver needs the key to see that a tombstone covers an entry. A merge table asks for whatever it does not hold exactly, because a merge rule needs the value.
 
 The steps are separate messages, and a shard can change between them, so each message that can earn an acknowledgement checks again:
 
@@ -194,6 +196,8 @@ A bucket exists only as a digest, and a shard keeps its entries in one map. List
 Any node can call `Set` as soon as `Open` returns, whether or not it owns the key. There is no separate client role. `Set` stamps a `Version`, applies locally if this node is in the write set, queues the write for the other targets, and returns. The outbox coalesces writes of one kind to one key, and flushes every 5ms. A delete keeps its own place beside a later `Set`, and a merge table coalesces nothing, because neither is replaced by what follows it. `WriteAcks: n` waits for n acknowledgements instead.
 
 A write stays in the outbox until a target applies it. A refusal carries the responder's phase, so the sender corrects its view and sends the write to the new write set. That is why a lagging writer needs no special case during a drain.
+
+Three answers end a target's place in the outbox sooner. A stamp too far ahead fails the write. A target that can never take the write drops out and is counted, which happens only when a rollout changes a table's configuration, so that two nodes disagree about the table. A target at `MaxBytes` drops out once some node has applied the write, because the exchange can bring the write there when it has room. A write that nothing else holds stays, because the outbox is its only copy. [Size a pod](#size-a-pod-from-maxbytes) says what that costs.
 
 `Get` reads locally if this node is an owner of the shard. A `Joining` node never answers from its own partly filled shard first. Otherwise `Get` asks the first node in the read order and hedges to the rest after 5ms. There is no quorum, so the first hit wins.
 
@@ -244,7 +248,7 @@ no carrier in view  the gate stays closed and the node waits for ctx
 
 A draining node acknowledges nothing, so two drainers cannot satisfy each other. TLC finds that exact loss when a draining peer may acknowledge.
 
-A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for a second ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, then leaves on one acknowledgement, and that can be the dead target's. A queued write holds the gate until each target applies it or the view drops that target. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
+A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for a second ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, then leaves on one acknowledgement, and that can be the dead target's. A queued write holds the gate until each target applies it, the view drops that target, or one of the answers in [Writes and reads](#writes-and-reads) ends its place. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
 
 One acknowledgement is enough when nothing crashes. It is not enough during a rollout with crashes, even with two copies of every write. A node exits on an ack from a peer that already held the data, the copy count falls to one, and that peer crashes. Waiting for two acknowledgements closes this at R=2, and only for writes made with `WriteAcks: 2` (TLC, one crash). A default async write can still die with its one holder before any handoff starts.
 
@@ -343,7 +347,7 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 `maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
 
-The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.8s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 50ms of CPU at most on top (derived). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 50ms of CPU at most on top (derived). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
 Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
 
@@ -361,6 +365,7 @@ Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes),
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
 | Seeds list peers and none answer | `Open` returns an error when `ctx` ends, and no `Cache` exists | Nothing to lose. The pod restarts or runs without the cache, as you choose |
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
+| A target at `MaxBytes` | A write some node holds drops out of the outbox, and the exchange brings it there when it has room. A write nothing else holds waits in the outbox | No loss where a node holds the write. Otherwise the `Set` lasts until a target has room or its TTL ends, and a drain that ends first counts it in `WritesAbandoned` |
 | Bad clock | Past 5s fast, its writes are refused and counted. A drain that holds such a write takes its budget and ends with `ErrDrainIncomplete`. Under 5s, it wins more conflicts | That pod's writes |
 
 Derived placement gives up some things a coordinator would provide. No node can answer "is every partition at R copies?", so you sum per-node metrics. Nothing damps a flapping pod centrally. Copies move about 1.6x to 1.9x the minimum per rollout (measured in an exploratory placement simulation that is not kept in this repo), which is about 8 MB/s across the cluster on a guessed workload of 1M keys at N=20. I accept all three to keep a rollout from deleting anything the cluster depends on.
@@ -422,6 +427,8 @@ Two were bugs in the first version of this code. Review found both, not a random
 - A repeated request for the next chunk let the last chunk overtake one the receiver never merged, which acknowledged a transfer that had not finished and lost data.
 - One crashed target held a drain's queue until the drain relaxed to one acknowledgement. That acknowledgement could be the dead target's, which lost a write made with `WriteAcks: 2`.
 
+Fresh seeds found a third, which lost no data and cost a drain its second acknowledgement. A receiver asked for every entry it did not hold byte for byte, so a sealed shard that had gone stale moved whole on every attempt, and one lost message restarted all of it. In one failing drain, 33 attempts of up to 28 messages earned one acknowledgement, where a rate of about 16% an attempt predicts five. Of the 675 keys those attempts asked for, none was older at the receiver. The two owners held something newer or an eviction covered the key, and the other three nodes kept freeing the shard. Removing eviction pressure made this worse, 47 stuck schedules in 3,000 against 11, and removing the hot write load ended it. With `Shard.Lacks` the same 3,000 give none. The change is a `Transfer` whose `Max` changes nothing, so the spec did not change. `Broken.ExactRefs` restores the old rule, and `TestADrainOfAStaleShardEarnsItsSecondAck` then fails on the three seeds that found it.
+
 Two are rules the code has had from the start, and removing either loses data in a way TLC cannot show.
 
 - A late acknowledgement must not count toward a later seal, because that is a stored receipt. It loses data with no crash.
@@ -461,7 +468,7 @@ The exploration also rejected three other ideas. Raft over membership fails beca
 
 Every table has a TTL, and tombstones rely on it. A write expires at its stamp's time plus the TTL, and no entry stores another expiry. A later write therefore expires later on every clock, so a tombstone outlives everything it beat, and a stale replica cannot bring back a key after its tombstone has gone. An entry that has already expired when it arrives needs no holder, so `apply` accepts it and keeps nothing.
 
-`MaxBytes` caps what one table charges for its entries on one node, and each table chooses what happens at that cap. Each entry is charged its key, its value, and 160 bytes. The charge tracks the heap and is not the heap, so [size a pod](#size-a-pod-from-maxbytes) from the measured bound. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any delete tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add.
+`MaxBytes` caps what one table charges for its entries on one node, and each table chooses what happens at that cap. Each entry is charged its key, its value, and 160 bytes. The charge tracks the heap and is not the heap, so [size a pod](#size-a-pod-from-maxbytes) from the measured bound. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any delete tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add. The exception is an entry larger than `MaxBytes`, because a replica without that key could never take it. `Set` fails such an entry with `ErrFull` at the call, even for a key the node holds.
 
 - A TTL-only table is the default. `Set` returns `ErrFull` for new keys until entries expire. Writes pay for at most 64 scans per TTL, so a refusal can outlast an expiry by up to TTL/64.
 - A table with `Eviction: synccache.LRU` evicts its least recently used keys on that node, and each eviction frees the whole entry.
@@ -484,13 +491,13 @@ An evicted key can return. A replica that still holds the key can hand it back t
 
 Eviction tombstones travel only on the write path. They hold no key, so the exchange cannot list or send them, and a shard handoff leaves them behind. A replica that misses one keeps its copy until that copy expires, and a new owner can refill the key. A table that does not evict ignores an eviction from a peer, which can only happen while a configuration change rolls out. It has nowhere to hold a tombstone, so it keeps its record until that expires.
 
-Digests count only entries, so holding, dropping, or expiring an eviction tombstone changes no digest. Two replicas differ only where one holds a live entry and the other holds a tombstone that covers it. Each anti-entropy pass then moves that entry again, and the receiver accepts it and keeps nothing. The difference ends when the tombstone goes, because the receiver then takes the entry, or when the entry expires. An entry at or below a tombstone's version expires no later than the tombstone, so the difference lasts at most one TTL past the victim's stamp.
+Digests count only entries, so holding, dropping, or expiring an eviction tombstone changes no digest. Two replicas differ only where one holds a live entry and the other holds a tombstone that covers it. Each anti-entropy pass then lists that entry again, and the receiver asks for nothing. The difference ends when the tombstone goes, because the receiver then takes the entry, or when the entry expires. An entry at or below a tombstone's version expires no later than the tombstone, so the difference lasts at most one TTL past the victim's stamp.
 
 A tombstone is keyed on a 64-bit fingerprint under a seed each node draws for itself, and not on the key hash. The key hash is unseeded wire format, and two keys that share it can be found in minutes on a laptop (measured), so a tombstone for one crafted key would otherwise refuse writes to another. Nobody outside the node knows the seed, and the fingerprint never leaves the node.
 
 An LRU table returns `ErrFull` only when evicting everything it may would still leave no room. Delete tombstones and sealed shards hold bytes that no eviction frees, and an entry larger than `MaxBytes` can never fit. The table checks this first, so a refused write evicts nothing. Otherwise a write evicts its least recently used keys until it fits. Each eviction frees at least 160 bytes, so a table past the cap catches up on its next new key, and that key can evict more than its own size. A race can still return evictions with an error, because a seal or a delete can land between an eviction and the retry. Those evictions stand, and the caller replicates them. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
 
-`Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination.
+`Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination. A merge table has no deletes for the same reason, so `Delete` on one fails with `ErrMergeTombstone` at the call.
 
 ### Size a pod from `MaxBytes`
 
@@ -528,6 +535,8 @@ pod memory limit >= 2.25 x (sum of table bounds + your application's live heap) 
 ```
 
 A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB, so the limit is about 147 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 125 MB (derived). Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
+
+The outbox is outside this formula. It usually holds a few milliseconds of writes. A default `Set` from a non-owner whose targets are all at `MaxBytes` has no other copy, so the outbox keeps it until a target has room or its TTL ends, and a target then accepts it and keeps nothing. That queue can reach your rate of new keys times the TTL, and nothing bounds it by bytes. At 1,000 new keys a second with 1 KB values and a 2 minute TTL, it reaches 120 MB (derived). Keep `MaxBytes` above what your owners hold, or set `WriteAcks: 1`, which does not shrink this queue but tells the caller that nobody took the write.
 
 ## Roadmap
 
