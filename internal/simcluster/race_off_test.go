@@ -2,4 +2,7 @@
 
 package simcluster
 
-const defaultSchedules = 1000
+const (
+	defaultSchedules = 1000
+	underRace        = false
+)

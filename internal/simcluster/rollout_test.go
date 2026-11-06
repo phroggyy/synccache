@@ -111,9 +111,17 @@ func TestRollout(t *testing.T) {
 	})
 }
 
+// heavy skips a test that only repeats single-goroutine schedules. See race_on_test.go.
+func heavy(t *testing.T) {
+	t.Helper()
+	if underRace {
+		t.Skip("the simulate job runs this without the race detector")
+	}
+}
+
 func witness(t *testing.T, total sweep) {
 	t.Helper()
-	if *onlySeed != 0 {
+	if *onlySeed != 0 || underRace {
 		return
 	}
 	if total.GateExits == 0 || total.Releases == 0 || total.Evictions == 0 || total.Entries == 0 ||

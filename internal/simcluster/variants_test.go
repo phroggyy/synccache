@@ -57,6 +57,7 @@ func repeating(s *Schedule) { s.TinyExchange, s.Duplicate, s.R, s.Pods = true, 0
 // in model/scenarios.tsv that removes it there, and must see the loss TLC saw. The seed
 // it logs replays that loss.
 func TestEveryBrokenVariantLosesData(t *testing.T) {
+	heavy(t)
 	tests := []struct {
 		row    string
 		broken protocol.Broken
@@ -341,6 +342,7 @@ func keysIn(part placement.Partition, n int) []string {
 // A shard past one chunk is the only case where Last has chunks to overtake. Duplicates
 // here repeat the receiver's request for more, and a sender that takes both runs ahead.
 func TestAShardLargerThanOneChunkArrivesWholeBeforeItsAck(t *testing.T) {
+	heavy(t)
 	const seeds = 3
 	broke := 0
 	for seed := uint64(1); seed <= seeds; seed++ {

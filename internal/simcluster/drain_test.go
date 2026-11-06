@@ -89,6 +89,7 @@ func drainOnce(t *testing.T, seed uint64, r int) drainResult {
 // takes, 16 shards at a time. A figure past twice the estimate fails here. Time and
 // traffic are simulated, and listing cost is the measured figure times listings.
 func TestDrainMoves(t *testing.T) {
+	heavy(t)
 	tests := []struct {
 		r int
 		// dataShare is the design's estimate of data moved, as a share of what is held.
