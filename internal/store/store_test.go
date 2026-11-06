@@ -1327,3 +1327,100 @@ func TestEvictionKeepsANewerWriteTheEvictingNodeNeverSaw(t *testing.T) {
 	wantValue(t, b, "k", pad("v2"))
 	wantValue(t, a, "k", pad("v2"))
 }
+
+func TestDeleteTombstoneSurvivesAnEvictionAndAFullBudget(t *testing.T) {
+	s, c := newStore(t, Config{Eviction: LRU})
+	s.evictions = newEvictions(1)
+	older := set("k", "stale", at(0, 1))
+	mustApply(t, s, del("k", at(time.Millisecond, 1)), evict("k", at(2*time.Millisecond, 1)))
+	mustApply(t, s, evict("fills-the-budget", at(0, 1)))
+
+	mustApply(t, s, older)
+	wantMiss(t, s, "k")
+	c.advance(ttl - time.Millisecond)
+	mustApply(t, s, older)
+	wantMiss(t, s, "k")
+	if shardOf(s, "k").Digest() == 0 {
+		t.Fatal("an eviction removed a delete tombstone before its TTL ended")
+	}
+	c.advance(2 * time.Millisecond)
+	s.Sweep()
+	if shardOf(s, "k").Digest() != 0 {
+		t.Fatal("the delete tombstone outlived its TTL")
+	}
+}
+
+func TestEvictingALaterWriteLeavesTheDeleteItReplaced(t *testing.T) {
+	older := set("k", "before the delete", at(0, 1))
+	deleted := del("k", at(time.Millisecond, 1))
+	later := set("k", "after the delete", at(2*time.Millisecond, 1))
+	gone := evict("k", later.Version)
+
+	only, _ := newStore(t, Config{Eviction: LRU})
+	mustApply(t, only, deleted)
+	want := shardOf(only, "k").Digest()
+
+	for _, order := range [][]Entry{
+		{deleted, later, gone},
+		{later, deleted, gone},
+		{later, gone, deleted},
+		{gone, deleted, later},
+		{deleted, gone, later},
+		{gone, later, deleted},
+	} {
+		s, _ := newStore(t, Config{Eviction: LRU})
+		s.evictions = newEvictions(1)
+		mustApply(t, s, order...)
+		mustApply(t, s, evict("fills-the-budget", at(0, 1)))
+		mustApply(t, s, older)
+		wantMiss(t, s, "k")
+		if got := shardOf(s, "k").Digest(); got != want {
+			t.Fatalf("order %+v: digest %#x, want the delete's %#x", order, got, want)
+		}
+	}
+}
+
+func TestLocalEvictionLeavesTheDeleteItsVictimReplaced(t *testing.T) {
+	s, _ := lruTable(t, 1)
+	s.evictions = newEvictions(1)
+	older := fat("k", "before the delete", at(0, 1))
+	mustApply(t, s, del("k", at(time.Millisecond, 1)), fat("k", "after", at(2*time.Millisecond, 1)))
+	if evicted, err := s.Apply(fat("other", "x", at(2*time.Millisecond, 1))); err != nil || len(evicted) != 1 {
+		t.Fatalf("evicted %+v, err %v", evicted, err)
+	}
+	mustApply(t, s, evict("fills-the-budget", at(0, 1)))
+	mustApply(t, s, older)
+	wantMiss(t, s, "k")
+}
+
+func TestRaisingAnEvictionTombstoneMakesItTheNewest(t *testing.T) {
+	s, _ := newStore(t, Config{Eviction: LRU})
+	s.evictions = newEvictions(2)
+	mustApply(t, s, evict("a", at(0, 1)), evict("b", at(0, 1)), evict("a", at(time.Millisecond, 1)), evict("c", at(0, 1)))
+	mustApply(t, s, set("a", "stale", at(0, 1)), set("b", "stale", at(0, 1)))
+	wantMiss(t, s, "a")
+	wantValue(t, s, "b", "stale")
+}
+
+func TestTableThatDoesNotEvictKeepsTheRecordAnEvictionNames(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	mustApply(t, s, set("a", "1", at(0, 1)), del("b", at(0, 1)))
+	want := digests(s)
+	mustApply(t, s, evict("a", at(0, 1)), evict("b", at(0, 1)))
+	wantValue(t, s, "a", "1")
+	if digests(s) != want {
+		t.Fatal("an eviction removed a record on a table with no tombstone to guard it")
+	}
+}
+
+func TestEvictionTombstoneDoesNotCoverAKeyWithTheSameHash(t *testing.T) {
+	const crafted, victim = "f62a1ed3b754c0a8", "49734ba25fb6d564"
+	if placement.KeyHash(crafted) != placement.KeyHash(victim) {
+		t.Fatal("these keys no longer collide, so this test proves nothing")
+	}
+	s, _ := newStore(t, Config{Eviction: LRU})
+	mustApply(t, s, evict(crafted, at(time.Second, 1)))
+	mustApply(t, s, set(crafted, "stale", at(0, 1)), set(victim, "live", at(0, 1)))
+	wantMiss(t, s, crafted)
+	wantValue(t, s, victim, "live")
+}
