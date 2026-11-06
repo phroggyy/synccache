@@ -358,7 +358,7 @@ Derived placement gives up some things a coordinator would provide. No node can 
 
 [`model/Drain.tla`](../model/Drain.tla) specifies write, join, drain, transfer, release, exit, and crash. [`model/scenarios.tsv`](../model/scenarios.tsv) lists each configuration and the verdict it must produce, and `check.sh` fails if any verdict differs.
 
-To run the check, set `TLA2TOOLS` to `tla2tools.jar` v1.8.0, then run `model/check.sh`, which takes about 3 minutes (measured). Set `SLOW=1` to add the two largest rollouts, which took about 50 minutes in total, and a three-write delete row, which took about 3 minutes (measured).
+To run the check, set `TLA2TOOLS` to `model/tla2tools.jar`, then run `model/check.sh`, which takes about 3 minutes (measured). Set `SLOW=1` to add the two largest rollouts, which took about 50 minutes in total, and a three-write delete row, which took about 3 minutes (measured). The repo keeps its own copy of `tla2tools.jar` v1.8.0, because upstream rebuilds that release on every commit, so a download cannot stay pinned to one hash.
 
 | Property | Bounds | Result |
 | --- | --- | --- |

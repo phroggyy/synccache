@@ -50,10 +50,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Download tla2tools.jar
+      # Upstream rebuilds v1.8.0 on every commit, so a download cannot stay pinned.
+      - name: Check tla2tools.jar
         run: |
-          jar="$RUNNER_TEMP/tla2tools.jar"
-          curl -fsSL -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          jar="$PWD/model/tla2tools.jar"
           echo "e20447644bfabd29d6bd0fc2c0eb1473fb301c1a0e4dfe1961938ce5a191edbf  $jar" | sha256sum -c -
           echo "TLA2TOOLS=$jar" >> "$GITHUB_ENV"
       - run: model/check.sh

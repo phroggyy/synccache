@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the scenarios in scenarios.tsv with TLC and fails on any verdict that
 # differs from the expected one. Rows named slow-* run only with SLOW=1.
-# Set TLA2TOOLS to tla2tools.jar v1.8.0
+# Set TLA2TOOLS to model/tla2tools.jar, which is tla2tools.jar v1.8.0
 # (sha256 e20447644bfabd29d6bd0fc2c0eb1473fb301c1a0e4dfe1961938ce5a191edbf).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
