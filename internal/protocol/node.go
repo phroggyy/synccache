@@ -55,7 +55,7 @@ type Config struct {
 	Place func(placement.View) *placement.Placement
 
 	// StepTimeout ends an exchange whose peer has gone quiet. It must sit far above
-	// what a healthy peer takes: a listing is about 130µs at 1M keys and a shard
+	// what a healthy peer takes: a listing is about 290µs at 1M keys and a shard
 	// rebuild holds the lock for up to 7.4ms at 262k entries.
 	StepTimeout time.Duration
 	// RestAfter keeps a peer that failed a shard from being offered it again at once.

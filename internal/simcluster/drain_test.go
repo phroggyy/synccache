@@ -23,7 +23,7 @@ const (
 	// usableBandwidth is the design's guess.
 	usableBandwidth = 50e6
 	// listingCost is BenchmarkRefs at 1024 entries a shard, on the differing shards.
-	listingCost = 130 * time.Microsecond
+	listingCost = 290 * time.Microsecond
 )
 
 type drainResult struct {

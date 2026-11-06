@@ -181,7 +181,7 @@ An acknowledgement that rests on an eviction proves less than the other two case
 
 `Digest` is an XOR of entry hashes. It ignores order, and one write updates it in O(1). `apply` is idempotent, so a crash or retry repeats nothing that took effect.
 
-A bucket exists only as a digest, and a shard keeps its entries in one map. Listing refs therefore scans the whole shard, so the sender names every differing bucket in one call. At 1024 entries a shard, which is 1M keys on a node, listing one bucket takes about 30µs and listing all 64 about 130µs (measured, `BenchmarkRefs`). A key has two refs when a delete sits under its live entry, and `Read` returns both entries.
+A bucket exists only as a digest, and a shard keeps its entries in one map. Listing refs therefore scans the whole shard, so the sender names every differing bucket in one call. At 1024 entries a shard, which is 1M keys on a node, listing one bucket takes about 47µs and listing all 64 about 290µs (measured on a busy machine, median of 5, `BenchmarkRefs`). A ref that names its key costs that much. The same run gave 41µs and 161µs for a ref of two hashes. A key has two refs when a delete sits under its live entry, and `Read` returns both entries.
 
 | Situation | Who runs it | Direction | Pace |
 | --- | --- | --- | --- |
@@ -347,7 +347,7 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 `maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
 
-The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 50ms of CPU at most on top (derived). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
 Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
 
@@ -411,12 +411,12 @@ TLC searches every order of a small model. [`internal/simcluster`](../internal/s
 
 | Run | Schedules | Steps | Result |
 | --- | --- | --- | --- |
-| Graceful | 30,000 | 79M | no loss, and every drain left through the gate |
-| One crash at R=2 with `WriteAcks: 2` | 30,000 | 136M | no loss |
-| Each wave starts before the last is ready | 30,000 | 57M | no loss |
-| One crash, with the false acknowledgement below allowed | 30,000 | 142M | no loss |
+| Graceful | 50,000 | 127M | no loss, and every drain left through the gate on `need` acks from the first half of its budget |
+| One crash at R=2 with `WriteAcks: 2` | 50,000 | 223M | no loss |
+| Each wave starts before the last is ready | 50,000 | 91M | no loss, and the same for every drain |
+| One crash, with the false acknowledgement below allowed | 50,000 | 229M | no loss |
 
-These are measured, and a run prints the model's witnesses so a pass cannot be empty. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=30000 -timeout=4h`, which took about 20 minutes on 10 cores. To replay one, add `-seed=N -v`.
+These are measured, on seeds after 13,000,000, and a run prints the model's witnesses so a pass cannot be empty. A relaxed exit stays possible by design, and a schedule with no crash fails if one happens, so a fresh seed that relaxes is news. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=50000 -timeout=4h`, which took about 40 minutes on 10 busy cores. Seeds start at 1, so that repeats the same schedules. To run seeds nobody has run, use `go test ./internal/simcluster -run TestRollout -seedbase=13000000 -schedules=50000 -timeout=4h`, which starts after seed 13,000,000. To replay one seed, add `-seed=N -v`.
 
 A pass only means something if the suite can fail. `TestEveryBrokenVariantLosesData` removes one rule at a time and must see the loss TLC saw, and `TestStoredReceiptTraces` replays four of TLC's own traces against the real code.
 
@@ -427,14 +427,14 @@ Two were bugs in the first version of this code. Review found both, not a random
 - A repeated request for the next chunk let the last chunk overtake one the receiver never merged, which acknowledged a transfer that had not finished and lost data.
 - One crashed target held a drain's queue until the drain relaxed to one acknowledgement. That acknowledgement could be the dead target's, which lost a write made with `WriteAcks: 2`.
 
-Fresh seeds found a third, which lost no data and cost a drain its second acknowledgement. A receiver asked for every entry it did not hold byte for byte, so a sealed shard that had gone stale moved whole on every attempt, and one lost message restarted all of it. In one failing drain, 33 attempts of up to 28 messages earned one acknowledgement, where a rate of about 16% an attempt predicts five. Of the 675 keys those attempts asked for, none was older at the receiver. The two owners held something newer or an eviction covered the key, and the other three nodes kept freeing the shard. Removing eviction pressure made this worse, 47 stuck schedules in 3,000 against 11, and removing the hot write load ended it. With `Shard.Lacks` the same 3,000 give none. The change is a `Transfer` whose `Max` changes nothing, so the spec did not change. `Broken.ExactRefs` restores the old rule, and `TestADrainOfAStaleShardEarnsItsSecondAck` then fails on the three seeds that found it.
+Fresh seeds found a third, which lost no data and cost a drain its second acknowledgement. A receiver asked for every entry it did not hold byte for byte, so a sealed shard that had gone stale moved whole on every attempt, and one lost message restarted all of it. In one failing drain, 33 attempts of up to 28 messages earned one acknowledgement, where a rate of about 16% an attempt predicts five. Of the 675 keys those attempts asked for, none was older at the receiver. The two owners held something newer or an eviction covered the key, and the other three nodes kept freeing the shard. Removing eviction pressure made this worse, 47 stuck schedules in 3,000 against 11, and removing the hot write load ended it. With `Shard.Lacks` the same 3,000 give none, and so do 20,000 fresh ones. The change is a `Transfer` whose `Max` changes nothing, so the spec did not change. `Broken.ExactRefs` restores the old rule, and `TestADrainOfAStaleShardEarnsItsSecondAck` then fails on the three seeds that found it.
 
 Two are rules the code has had from the start, and removing either loses data in a way TLC cannot show.
 
 - A late acknowledgement must not count toward a later seal, because that is a stored receipt. It loses data with no crash.
 - The outbox must not fold a delete into a later write, or no node may hold the delete.
 
-A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about once per 7 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
+A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about 2 times in 5 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
 [`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
 
@@ -536,7 +536,7 @@ pod memory limit >= 2.25 x (sum of table bounds + your application's live heap) 
 
 A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB, so the limit is about 147 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 125 MB (derived). Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
 
-The outbox is outside this formula. It usually holds a few milliseconds of writes. A default `Set` from a non-owner whose targets are all at `MaxBytes` has no other copy, so the outbox keeps it until a target has room or its TTL ends, and a target then accepts it and keeps nothing. That queue can reach your rate of new keys times the TTL, and nothing bounds it by bytes. At 1,000 new keys a second with 1 KB values and a 2 minute TTL, it reaches 120 MB (derived). Keep `MaxBytes` above what your owners hold, or set `WriteAcks: 1`, which does not shrink this queue but tells the caller that nobody took the write.
+The outbox is outside this formula. It usually holds a few milliseconds of writes. A default `Set` from a non-owner whose targets are all at `MaxBytes` has no other copy, so the outbox keeps it until a target has room or its TTL ends, and a target then accepts it and keeps nothing. That queue can reach your rate of new keys times the TTL, and nothing bounds it by bytes. At 1,000 new keys a second with 1 KB values and a 2 minute TTL, it reaches 120 MB (derived). Until that changes, size `MaxBytes` so that owners do not fill. `WriteAcks: 1` does not shrink this queue, but it tells the caller that nobody took the write.
 
 ## Roadmap
 

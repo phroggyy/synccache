@@ -71,7 +71,7 @@ type Comparison struct {
 }
 
 // Refs lists the sender's entries in the buckets that differ. Naming every bucket in
-// one message keeps a shard to one listing, which costs about 130µs at 1M keys.
+// one message keeps a shard to one listing, which costs about 290µs at 1M keys.
 type Refs struct {
 	Session Session
 	Shard   ShardID
