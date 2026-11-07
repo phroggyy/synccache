@@ -10,6 +10,10 @@ const (
 	Gone
 )
 
+func (p Phase) String() string {
+	return [...]string{Unset: "Unset", Joining: "Joining", Serving: "Serving", Draining: "Draining", Gone: "Gone"}[p]
+}
+
 type Event uint8
 
 const (

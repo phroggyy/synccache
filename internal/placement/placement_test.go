@@ -434,6 +434,26 @@ func BenchmarkPlace(b *testing.B) {
 	}
 }
 
+func TestAppendWriteSetAgreesWithRolesAndDoesNotAllocate(t *testing.T) {
+	view := View{
+		{"a", phase.Serving}, {"b", phase.Draining}, {"c", phase.Joining}, {"d", phase.Serving},
+		{"e", phase.Joining}, {"f", phase.Serving}, {"g", phase.Draining},
+	}
+	p := Place(view)
+	var buf [8]NodeID
+	for part := range Partition(Partitions) {
+		for r := 1; r <= 4; r++ {
+			want := p.Roles(part, r).WriteSet()
+			if got := p.AppendWriteSet(buf[:0], part, r); !slices.Equal(got, want) {
+				t.Fatalf("part %d r %d: got %v, want %v", part, r, got, want)
+			}
+		}
+	}
+	if allocs := testing.AllocsPerRun(100, func() { p.AppendWriteSet(buf[:0], 7, 3) }); allocs != 0 {
+		t.Fatalf("%v allocations a call", allocs)
+	}
+}
+
 func BenchmarkRoles(b *testing.B) {
 	for _, n := range []int{20, 100} {
 		p := Place(rolloutView(n))

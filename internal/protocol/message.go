@@ -37,8 +37,9 @@ const (
 	Refused
 )
 
-// Message is what crosses the seam. Every reply carries the responder's phase, so a
-// sender corrects its view from a refusal.
+// Message is what crosses the seam. Every reply to a write or an exchange carries the
+// responder's phase, so a sender corrects its view from a refusal. A read risks no data,
+// so its reply has no need to.
 type Message interface{ isMessage() }
 
 // Pull asks a peer to offer these shards to the sender of this message.
@@ -142,6 +143,19 @@ const (
 	WriteNever
 )
 
+// Lookup asks a peer for its newest live value of a key. Read names the Get it answers.
+type Lookup struct {
+	Read  uint64
+	Table string
+	Key   string
+}
+
+type Found struct {
+	Read  uint64
+	Hit   bool
+	Value []byte
+}
+
 func (Pull) isMessage()     {}
 func (Offer) isMessage()    {}
 func (Compared) isMessage() {}
@@ -151,3 +165,5 @@ func (Entries) isMessage()  {}
 func (Outcome) isMessage()  {}
 func (Writes) isMessage()   {}
 func (Written) isMessage()  {}
+func (Lookup) isMessage()   {}
+func (Found) isMessage()    {}

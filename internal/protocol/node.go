@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/phroggyy/synccache/internal/phase"
@@ -21,14 +22,15 @@ import (
 var (
 	// ErrDrainIncomplete means the deadline ended the drain with a shard below need or
 	// a write still queued.
-	ErrDrainIncomplete = errors.New("protocol: drain ended with data not handed off")
+	ErrDrainIncomplete = errors.New("synccache: drain ended with data not handed off")
 	// ErrNoCarrier means nobody acknowledged a write.
-	ErrNoCarrier = errors.New("protocol: no node acknowledged the write")
+	ErrNoCarrier = errors.New("synccache: no node acknowledged the write")
 	// ErrTooFewAcks means some targets hold a write, but fewer than it asked for.
-	ErrTooFewAcks = errors.New("protocol: fewer nodes than asked acknowledged the write")
-	ErrNoTable    = errors.New("protocol: no such table")
+	ErrTooFewAcks = errors.New("synccache: fewer nodes than asked acknowledged the write")
+	ErrNoTable    = errors.New("synccache: no such table")
 	// ErrTooLarge means the key and value pass MaxEntryBytes.
-	ErrTooLarge = errors.New("protocol: entry is too large to cross the wire")
+	ErrTooLarge = errors.New("synccache: entry is too large to cross the wire")
+	ErrClosed   = errors.New("synccache: the cache has shut down")
 )
 
 // Cluster is the seam to a transport and a membership layer. Send may lose, delay,
@@ -66,6 +68,10 @@ type Config struct {
 	RestAfter time.Duration
 	// RetryEvery paces the resend of a queued write.
 	RetryEvery time.Duration
+	// FullRetryEvery paces the resend of a write a target has no room for. Only time
+	// makes room, and a full outbox resent every RetryEvery would flood the links.
+	FullRetryEvery time.Duration
+	MaxOutboxBytes int64
 	// SyncEvery is the anti-entropy period.
 	SyncEvery time.Duration
 	// WriteTimeout bounds a write that waits for acknowledgements.
@@ -92,6 +98,8 @@ func (c Config) withDefaults() Config {
 	c.StepTimeout = cmp.Or(c.StepTimeout, 2*time.Second)
 	c.RestAfter = cmp.Or(c.RestAfter, 200*time.Millisecond)
 	c.RetryEvery = cmp.Or(c.RetryEvery, 100*time.Millisecond)
+	c.FullRetryEvery = cmp.Or(c.FullRetryEvery, time.Second)
+	c.MaxOutboxBytes = cmp.Or(c.MaxOutboxBytes, DefaultMaxOutboxBytes)
 	c.SyncEvery = cmp.Or(c.SyncEvery, 30*time.Second)
 	c.WriteTimeout = cmp.Or(c.WriteTimeout, time.Second)
 	c.MaxListings = cmp.Or(c.MaxListings, 16)
@@ -141,6 +149,14 @@ type Stats struct {
 	// FreedSinceCompare counts exchanges that reached their last step after this node
 	// freed the shard they compared. The design refuses each one.
 	FreedSinceCompare uint64
+	// FullTargets counts places a target at MaxBytes gave up after some node held the
+	// write. That write has fewer copies than R until the exchange brings it there.
+	FullTargets     uint64
+	OutboxRefused   uint64
+	OutboxBypassed  uint64
+	EvictionsUnsent uint64
+	Queued          int
+	OutboxBytes     int64
 }
 
 type table struct {
@@ -150,7 +166,18 @@ type table struct {
 	// touched has the partitions that may hold entries, so a tick looks at those
 	// and not at every shard.
 	touched [placement.Partitions]bool
+	// settled has the partitions this node owns and has reconciled, where a Get's local hit
+	// stands. It is atomic because a Get takes no node lock.
+	settled [placement.Partitions]atomic.Bool
 }
+
+// sweepShards is how much of a table one tick sweeps. A sweep costs about 25ns a record
+// and runs under the node's lock, so a tick holds it for under 1ms at 1M records, and a
+// whole pass takes 32 ticks, which is 3.2s at the pace peer drives.
+const sweepShards = placement.Partitions / 32
+
+// DefaultMaxOutboxBytes is what a zero MaxOutboxBytes means.
+const DefaultMaxOutboxBytes = 16 << 20
 
 // exitAcks is the most acks a drain asks for. Two survive one crash at R=2 (TLC). More
 // would cost a third copy of everything and prove nothing the model has checked.
@@ -168,6 +195,10 @@ type Node struct {
 	place  *placement.Placement
 	tables map[string]*table
 	order  []*table
+
+	// reading is what a Get sees. It takes no node lock, so that a tick, a flush, or a
+	// new view never stands in front of a read.
+	reading reading
 
 	sessions    map[Session]*session
 	nextSession Session
@@ -209,6 +240,7 @@ func New(cfg Config, view placement.View) *Node {
 		unsynced: make(map[ShardID]*Unsynced),
 		pulling:  make(map[ShardID]time.Time),
 		out:      newOutbox(),
+		reading:  reading{open: make(map[uint64]*Read)},
 		drain:    Drain{ExitAcks: exitAcks},
 	}
 	if cfg.Broken.OneExitAck {
@@ -223,6 +255,7 @@ func New(cfg Config, view placement.View) *Node {
 	for _, m := range view {
 		n.known[m.ID] = m.Phase
 	}
+	n.reading.phase.Store(uint32(n.phase))
 	n.adopt()
 	cfg.Cluster.Publish(phase.Joining)
 	return n
@@ -230,16 +263,14 @@ func New(cfg Config, view placement.View) *Node {
 
 func (n *Node) now() time.Time { return n.cfg.Clock.Now() }
 
-func (n *Node) Phase() phase.Phase {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.phase
-}
+func (n *Node) Phase() phase.Phase { return phase.Phase(n.reading.phase.Load()) }
 
 func (n *Node) Stats() Stats {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.stats
+	s := n.stats
+	s.Queued, s.OutboxBytes = n.out.size(), n.out.bytes
+	return s
 }
 
 // Report returns the outcome of a drain, or nil before it ends.
@@ -285,6 +316,7 @@ func (n *Node) adopt() {
 		view = append(view, placement.Member{ID: id, Phase: n.known[id]})
 	}
 	n.place = n.cfg.Place(view)
+	n.reading.place.Store(n.place)
 	for _, t := range n.order {
 		n.retarget(t)
 	}
@@ -305,11 +337,21 @@ func (n *Node) retarget(t *table) {
 			delete(n.pulling, id)
 		}
 		t.writable[part] = in
+		t.settled[part].Store(n.settles(t, id))
 	}
+}
+
+func (n *Node) settles(t *table, id ShardID) bool {
+	if !n.place.Owns(id.Part, t.R, n.cfg.ID) {
+		return false
+	}
+	_, behind := n.unsynced[id]
+	return !behind
 }
 
 func (n *Node) setPhase(p phase.Phase) {
 	n.phase = p
+	n.reading.phase.Store(uint32(p))
 	n.cfg.Cluster.Publish(p)
 	n.adopt()
 }
@@ -325,6 +367,9 @@ func (n *Node) Tick() {
 	n.expireSessions(now)
 	n.expireWrites(now)
 	n.spendReceipts()
+	for _, t := range n.order {
+		t.Store.SweepNext(sweepShards)
+	}
 	n.reconcile(now)
 	n.lastTick = now
 	n.rejoined = nil
@@ -423,6 +468,9 @@ func (n *Node) execute(actions []Action, now time.Time) {
 func (n *Node) reconciled(id ShardID) {
 	delete(n.unsynced, id)
 	delete(n.pulling, id)
+	if t := n.tables[id.Table]; t != nil {
+		t.settled[id.Part].Store(n.settles(t, id))
+	}
 }
 
 func (n *Node) sealed() []*Custody {
@@ -505,6 +553,18 @@ func (n *Node) Drain(deadline time.Time) {
 	n.reconcile(now)
 }
 
+// Abandon ends a drain now, as its deadline would. A caller's ctx can end before the
+// deadline it carries, and a ctx with none would otherwise leave nothing to end the drain.
+func (n *Node) Abandon() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.phase == phase.Draining {
+		now := n.now()
+		n.drain.Deadline = now
+		n.reconcile(now)
+	}
+}
+
 // Quiesced tells the gate that the application's stop function returned.
 func (n *Node) Quiesced() {
 	n.mu.Lock()
@@ -526,6 +586,7 @@ func (n *Node) exit(e phase.Event, err error) {
 		}
 	}
 	n.report = report
+	n.giveUpOnWrites()
 	n.setPhase(n.phase.Next(e))
 	n.observe(Event{Kind: Exited, Report: report})
 }
@@ -538,6 +599,14 @@ func (n *Node) observe(e Event) {
 
 // Handle takes one message from a peer.
 func (n *Node) Handle(from NodeID, m Message) {
+	switch m := m.(type) {
+	case Lookup:
+		n.onLookup(from, m)
+		return
+	case Found:
+		n.onFound(m)
+		return
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.phase == phase.Gone {

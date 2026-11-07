@@ -67,6 +67,11 @@ type fixture struct {
 
 func newFixture(t *testing.T, cfg store.Config, r int, broken Broken, view ...placement.Member) *fixture {
 	t.Helper()
+	return newCappedFixture(t, cfg, r, 0, broken, view...)
+}
+
+func newCappedFixture(t *testing.T, cfg store.Config, r int, outboxCap int64, broken Broken, view ...placement.Member) *fixture {
+	t.Helper()
 	f := &fixture{wire: &wire{}, now: begin}
 	clock := version.NewClock(func() time.Time { return f.now })
 	if cfg.TTL == 0 {
@@ -77,7 +82,7 @@ func newFixture(t *testing.T, cfg store.Config, r int, broken Broken, view ...pl
 		t.Fatal(err)
 	}
 	f.store = s
-	f.node = New(Config{ID: "self", Origin: 1, Clock: clock, Tables: []Table{{Name: "t", R: r, Store: s}}, Cluster: f.wire, StepTimeout: time.Second, Broken: broken}, view)
+	f.node = New(Config{ID: "self", Origin: 1, Clock: clock, Tables: []Table{{Name: "t", R: r, Store: s}}, Cluster: f.wire, StepTimeout: time.Second, MaxOutboxBytes: outboxCap, Broken: broken}, view)
 	return f
 }
 
@@ -908,6 +913,17 @@ func TestEntryPointsAreSafeTogether(t *testing.T) {
 	f := newFixture(t, store.Config{MaxBytes: 1 << 16, Eviction: store.LRU}, 2, Broken{}, member("a", phase.Serving), member("b", phase.Serving))
 	f.serve()
 	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 2000 {
+			key := strconv.Itoa(i % 64)
+			if _, _, remote, err := f.node.Get("t", key); err == nil && remote != nil {
+				f.node.Ask(remote, remote.Peers[0])
+				f.node.EndRead(remote)
+			}
+			f.node.Handle("a", Lookup{Read: uint64(i), Table: "t", Key: key})
+			f.node.Handle("a", Found{Read: uint64(i), Hit: true})
+		}
+	})
 	do := func(n int, step func(i int)) {
 		wg.Add(1)
 		go func() {

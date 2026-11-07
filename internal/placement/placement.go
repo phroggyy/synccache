@@ -116,6 +116,28 @@ func (p *Placement) InWriteSet(part Partition, r int, id NodeID) bool {
 	return found
 }
 
+// AppendWriteSet appends Roles(part, r).WriteSet() to dst, for a write that must not allocate.
+func (p *Placement) AppendWriteSet(dst []NodeID, part Partition, r int) []NodeID {
+	for _, wanted := range [...]phase.ReadTier{phase.ReadFirst, phase.ReadLast} {
+		p.eachRole(part, r, func(tier phase.ReadTier, id NodeID) bool {
+			if tier == wanted {
+				dst = append(dst, id)
+			}
+			return true
+		})
+	}
+	return dst
+}
+
+func (p *Placement) Owns(part Partition, r int, id NodeID) bool {
+	found := false
+	p.eachRole(part, r, func(tier phase.ReadTier, member NodeID) bool {
+		found = member == id && tier == phase.ReadFirst
+		return !found
+	})
+	return found
+}
+
 // eachRole visits the members that hold a role, in rank order, until visit says stop.
 func (p *Placement) eachRole(part Partition, r int, visit func(phase.ReadTier, NodeID) bool) {
 	var owners, incoming, outgoing int
