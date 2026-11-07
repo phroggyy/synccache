@@ -347,10 +347,11 @@ func (w *wire) dial(to protocol.NodeID) (*stream, error) {
 	return s, nil
 }
 
+// dialFailed stores the reason first, so a reader that sees the count rise also sees why.
 func (w *wire) dialFailed(count *atomic.Uint64, err error) error {
-	count.Add(1)
 	reason := err.Error()
 	w.stats.lastDialError.Store(&reason)
+	count.Add(1)
 	return err
 }
 
