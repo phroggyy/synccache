@@ -1,0 +1,22 @@
+rollout: round=1 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4953 failed=3 lost=0 behind=0 lagged=0 converged=553ms dirty=0 took=14.043s
+rollout: round=2 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4196 failed=4 lost=0 behind=0 lagged=4 converged=24.708s dirty=0 took=36.294s
+rollout: round=2 lagged: w2-252 acked=752 pod-11=752/true pod-12=752/true pod-13=752/true pod-14=752/true pod-15=252/true
+rollout: round=2 lagged: w1-250 acked=750 pod-11=750/true pod-12=750/true pod-13=750/true pod-14=750/true pod-15=250/true
+rollout: round=2 lagged: w3-247 acked=747 pod-11=747/true pod-12=747/true pod-13=747/true pod-14=747/true pod-15=247/true
+rollout: round=2 lagged: w2-211 acked=711 pod-11=211/true pod-12=711/true pod-13=711/true pod-14=211/true pod-15=211/true
+rollout: round=3 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4117 failed=3 lost=0 behind=0 lagged=4 converged=25.772s dirty=0 took=37.217s
+rollout: round=3 lagged: w1-222 acked=722 pod-11=722/true pod-12=722/true pod-13=722/true pod-14=722/true pod-15=222/true
+rollout: round=3 lagged: w3-237 acked=737 pod-11=737/true pod-12=737/true pod-13=737/true pod-14=737/true pod-15=237/true
+rollout: round=3 lagged: w2-91 acked=591 pod-11=591/true pod-12=591/true pod-13=591/true pod-14=591/true pod-15=0/false
+rollout: round=3 lagged: w1-56 acked=556 pod-11=556/true pod-12=556/true pod-13=556/true pod-14=556/true pod-15=0/false
+FAIL: could not set up network transport: failed to obtain an address: failed to start TCP listener on "127.0.0.1" port 33186: listen tcp 127.0.0.1:33186: bind: address already in use
+rollout: round=4 FAILED: pod-12 never became ready
+rollout: round=5 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=1998 acked=3350 failed=6 lost=0 behind=0 lagged=2 converged=18.15s dirty=0 took=27.644s
+rollout: round=5 lagged: w1-231 acked=731 pod-11=731/true pod-12=731/true pod-13=731/true pod-14=731/true pod-15=231/true
+rollout: round=5 lagged: w1-204 acked=704 pod-11=704/true pod-12=704/true pod-13=204/true pod-14=204/true pod-15=204/true
+FAIL: listen tcp 127.0.0.1:33266: bind: address already in use
+rollout: round=6 FAILED: pod-4 never became ready
+rollout: round=7 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=5691 failed=9 lost=0 behind=0 lagged=1 converged=26.227s dirty=0 took=41.56s
+rollout: round=7 lagged: w0-477 acked=977 pod-11=977/true pod-12=977/true pod-13=977/true pod-14=977/true pod-15=0/false
+rollout: round=8 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=1995 acked=3335 failed=5 lost=0 behind=0 lagged=0 converged=565ms dirty=0 took=10.01s
+FAIL: 2 of 8 rounds failed

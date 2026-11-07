@@ -96,7 +96,7 @@ Three adaptations apply, because this is a Go library built from Claude Code. Ea
 
 **You see.**
 
-- [ ] The worked R=2 example in the explainer's table reproduces in a test.
+- [ ] A worked R=2 example of owners, incoming, and outgoing reproduces in a test.
 
 **Verify, unit.** Tests alone are not sufficient verification. A PR is verified only when its unit, live, and perf boxes are all checked.
 
@@ -216,7 +216,7 @@ Three adaptations apply, because this is a Go library built from Claude Code. Ea
 
 - [ ] `Define`, `Open(ctx, ...)`, `DNSSeeds`, `Table.Get`, `Table.Set`, `Table.Delete`, `Cache.Ready`, `Cache.Shutdown(ctx, quiesce)`, and `Cache.Stats`.
 - [ ] `Open` blocks for a view with the three outcomes in the design.
-- [ ] Decide what a default `Set` does when every target is at `MaxBytes` and no node holds it, and bound the outbox by bytes. P3 found this, and the design's pod size leaves the outbox out until then.
+- [ ] Decide what a default `Set` does when every target is at `MaxBytes` and no node holds it, and bound the outbox by bytes. P3 found this. The design's pod size counts the outbox from this PR on.
 - [ ] Sweep expired entries on a timer, under the node's lock. Nothing does this yet, so a table with no `MaxBytes` never frees an expired entry. P4 found this. `Shard.Lacks` relies on every store mutation going through `Node.mu`, so a sweep outside it must first fuse `Lacks` with the empty receive or bump the generation.
 - [ ] Keep `Config.Observe` from blocking. It runs under the node's lock, as `Cluster.Send` does.
 - [ ] No memberlist or wire type appears on the public API.

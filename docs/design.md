@@ -13,13 +13,14 @@ synccache is built for a worker tier on Kubernetes that ships a new image every 
 - A graceful rollout loses no acknowledged write, provided a live non-draining node exists and each drain finishes inside its grace period.
 - A node that holds the last copy of data does not exit until another node has acknowledged it, or until its shutdown deadline ends.
 - Reads and writes never wait for a coordinator, because no coordinator exists.
-- Replicas converge. Consistency is eventual, and a read can be a few milliseconds stale.
+- Replicas converge. Consistency is eventual. A read is usually a few milliseconds stale, and during a rollout a replica that missed a write can serve the older value until the next anti-entropy pass, up to 30s later.
 
 synccache does not promise these things:
 
 - It does not survive every pod dying at once. A `Recreate` rollout, a scale to zero, or a zone holding every replica loses all data. No design without disk avoids this.
 - It does not outlast SIGKILL. `terminationGracePeriodSeconds` caps every drain, and a drain that runs out of time behaves like a crash.
 - It does not protect a write from a crash in the moment after you write it. A default `Set` returns once the write is queued, possibly before any owner holds it. `WriteAcks: 1` waits for one holder, and `WriteAcks: 2` also survives one crash during a rollout at R=2.
+- It does not hold a default `Set` forever if nobody has room for it. Such a write waits in the outbox and ends with its TTL. See [what a full cluster does](#what-a-full-cluster-does-to-a-write).
 - It does not count exactly under the default conflict rule. See [versions and conflicts](#versions-and-conflicts).
 - It does not keep a key that an LRU table evicts. Eviction removes that version from every replica that applies it. See [memory limits](#memory-limits).
 
@@ -107,7 +108,11 @@ func (w *Worker) call(ctx context.Context, key string, req *http.Request) (*http
 
 `Shutdown` takes your application's stop function so the order cannot be wired wrongly. The node starts draining, runs `srv.Shutdown` alongside the handoff, and leaves only after both finish.
 
-The public API is `Define`, `Open`, `DNSSeeds`, `Table.Get`, `Table.Set`, `Table.Delete`, `Cache.Ready`, `Cache.Shutdown`, and `Cache.Stats`. It hides membership, placement, digests, clocks, and repair. You choose R, the TTL, the merge rule, and `WriteAcks`, because those are product decisions.
+The public API is `Define`, `Open`, `DNSSeeds`, `Table.Get`, `Table.Set`, `Table.Delete`, `Cache.ID`, `Cache.Ready`, `Cache.Shutdown`, and `Cache.Stats`. It hides membership, placement, digests, clocks, and repair. You choose R, the TTL, the merge rule, and `WriteAcks`, because those are product decisions. `TestThePublicAPINamesNoPrivateType` fails if an exported signature or field names an internal or memberlist type.
+
+A table belongs to one running `Cache`, because `Get` and `Set` take no `Cache` of their own. `Define` panics on a config that can never work, because it runs once, in code, where a developer sees the panic. That covers a missing name, TTL, or `Replication`, `Merge` with `LRU`, and `WriteAcks` above R.
+
+A value crosses the network as JSON, and `Set` encodes it before it returns, so nothing of the caller's stays behind. The store, the outbox, and a link's queue all keep the bytes they are given without copying them, and these bytes belong to nobody else. JSON also suits `Merge`. Replicas compare hashes of the merged bytes, and `encoding/json` sorts map keys, so two replicas that merge to one value hold the same bytes. Gob orders a map at random, and those replicas would never agree.
 
 ## One rule keeps the data safe
 
@@ -197,9 +202,24 @@ Any node can call `Set` as soon as `Open` returns, whether or not it owns the ke
 
 A write stays in the outbox until a target applies it. A refusal carries the responder's phase, so the sender corrects its view and sends the write to the new write set. That is why a lagging writer needs no special case during a drain.
 
-Three answers end a target's place in the outbox sooner. A stamp too far ahead fails the write. A target that can never take the write drops out and is counted, which happens only when a rollout changes a table's configuration, so that two nodes disagree about the table. A target at `MaxBytes` drops out once some node has applied the write, because the exchange can bring the write there when it has room. A write that nothing else holds stays, because the outbox is its only copy. [Size a pod](#size-a-pod-from-maxbytes) says what that costs.
+Three answers end a target's place in the outbox sooner. A stamp too far ahead fails the write. A target that can never take the write drops out and is counted, which happens only when a rollout changes a table's configuration, so that two nodes disagree about the table. A target at `MaxBytes` drops out once some node has applied the write, because the exchange can bring the write there when it has room. `Stats.FullTargets` counts each one, because that write has fewer than R copies until then, and a `WriteAcks: 2` caller gets `ErrTooFewAcks`. A write that nothing else holds stays, because the outbox is its only copy. The node asks that target again every second and not every 100ms, because only time makes room.
 
-`Get` reads locally if this node is an owner of the shard. A `Joining` node never answers from its own partly filled shard first. Otherwise `Get` asks the first node in the read order and hedges to the rest after 5ms. There is no quorum, so the first hit wins.
+`MaxOutboxBytes`, 16 MiB by default, caps what new writes may add to the outbox. Each place in the outbox charges the write's key, its value, and 640 bytes, so a write to two targets charges twice. The cap only ever refuses what is new. An accepted write is never dropped to make room, so moving a write to a new target can pass the cap, as a delete can pass `MaxBytes`. An empty outbox takes anything, so a value larger than the cap can still leave.
+
+| At the cap | What happens |
+| --- | --- |
+| A write this node holds, with `WriteAcks` of 0 or 1 | `Set` returns nil. The write skips the outbox, and the next anti-entropy pass brings it to the other owners. `Stats.OutboxBypassed` counts it |
+| A write this node holds, with `WriteAcks` of 2 or more | `Set` fails with `ErrTooFewAcks` at once, and this node keeps the write |
+| A write nobody holds | `Set` fails with `ErrFull`. Nothing is applied or queued. `Stats.OutboxRefused` counts it |
+| An eviction | It stays home, and `Stats.EvictionsUnsent` counts it. Replicas keep their copy until it expires |
+
+`Get` answers locally if this node owns the shard, has reconciled it, and holds the key. Everything else asks the read order, and that includes a miss on an owner. A node that enters a write set pulls once, and a writer whose view lags can still send past it, so an owner can lack a key the other owners hold. Before this rule, the last pod to join a rollout answered a miss for an acknowledged key for up to 26s, until anti-entropy reached it ([`lag-before.log`](runs/p5/lag-before.log)). A true miss costs a round trip, which a caller about to refill from upstream will not notice. A `Joining` node never answers from its own partly filled shard first.
+
+`Get` asks the first node in the read order and moves to the next at a miss, or after 5ms. There is no quorum, so the first hit wins. Once everyone has been asked and one node has missed, a node still silent one hedge later counts as a miss, because it may be dead and not yet declared so, and that must not cost every miss a timeout. A replica slower than that loses to the miss. `Get` fails with `ErrNoAnswer` only when nobody answers within 1s.
+
+A local hit does not ask anyone, so the same race can return an older value. Anti-entropy repairs that replica within one pass.
+
+A read risks no data, so it takes none of the node's locks. It reads an atomic copy of the placement, and `Shard.Lacks` is safe beside it because `Store.Get` changes only LRU order. That keeps a read off the node lock, which a tick, a flush, or a new view holds for milliseconds at a time.
 
 ## Join and sync
 
@@ -208,7 +228,7 @@ Three answers end a target's place in the outbox sooner. A stamp too far ahead f
 3. The node pulls each `incoming` shard from `owners`, then `outgoing`.
 4. When every `incoming` shard has reconciled, the node publishes `Serving`, and `Ready` returns nil.
 
-`Open` returns only once this node knows the cluster, so your code can never hold a `Cache` without a view. A node with no view would see only itself, treat itself as the owner of every key, and write to the wrong place. Three outcomes end the wait:
+`Open` returns only once this node knows the cluster, so your code can never hold a `Cache` without a view. A node with no view would see only itself, treat itself as the owner of every key, and write to the wrong place. A nil `Seeds` means this node is the first and has nobody to wait for. Otherwise three outcomes end the wait:
 
 | What the seeds do | What `Open` does |
 | --- | --- |
@@ -218,7 +238,7 @@ Three answers end a target's place in the outbox sooner. A stamp too far ahead f
 
 Waiting for a view is not waiting for sync. `Open` returns while the node is still `Joining`, so `Set` works during sync and goes to the real write set. Only `Ready` waits for sync. If `Open` returns an error, you choose whether to fail startup, which lets Kubernetes restart the pod, or to run without the cache.
 
-`ReadyTimeout`, 60s by default, makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to zero to let a stalled sync stop the rollout. A table at `MaxBytes` can refuse what a pull offers, which is one way a sync stalls.
+`ReadyTimeout`, 60s by default, makes `Ready` return nil anyway after a stuck sync, so a wedged cache does not block a deploy forever. Set it to `NoReadyTimeout` to let a stalled sync stop the rollout. A zero `Config` has to mean the default, so zero cannot mean "wait forever". A table at `MaxBytes` can refuse what a pull offers, which is one way a sync stalls.
 
 ## Drain and handoff
 
@@ -255,6 +275,10 @@ One acknowledgement is enough when nothing crashes. It is not enough during a ro
 The second half of the budget drops to one acknowledgement on purpose. Without that, one stalled peer holds the gate shut until SIGKILL, and if the stalled drain is the only carrier the data dies with it. A relaxed exit leaves one custodian, which beats none, but TLC confirms it loses the data if that custodian then crashes. The report names every relaxed shard.
 
 Concurrent drains are the normal case, not an edge case. Kubernetes moves on when a new pod is ready, so several pods can drain at once. The gate handles any number, as long as a non-draining member exists.
+
+A cluster of two at R=2 always takes the second half of the budget. Only one carrier exists, and `need` is two until half the budget has gone, so the drain waits, drops to one acknowledgement, and exits with its shards in `ShardsRelaxed`. A release checks that enough targets exist before it seals. A drain does not, and that matches the model: a drain has no choice but to leave, so it waits for a joiner that may yet arrive. Keep a surge pod up, as `maxSurge: 1` does, and this does not happen.
+
+`ctx` ends the drain, and it can do that early. A `ctx` with no deadline gets the 25s budget, because a drain needs a deadline to know its halves, and cancelling such a `ctx` still ends the drain at once. After the gate opens, `Shutdown` takes up to 3s more to leave the cluster: memberlist's leave takes about 600ms at N=5 and 1.6s at N=2 (derived from 8 sends to up to three peers a round at the 200ms gossip interval, and the drains in [the rollout runs](runs/p5) match it). So give `Shutdown` a `ctx` at least 5s shorter than `terminationGracePeriodSeconds`. `quiesce` gets the same `ctx`, and an error from it comes back joined with any `ErrDrainIncomplete`, so `errors.Is` still tells the two apart.
 
 ## Release a shard without trusting old news
 
@@ -335,11 +359,11 @@ The view merges each member's phase forward, so a stale update cannot revive a d
 
 ### How fast a phase spreads
 
-A phase change reached every peer's `Node` in a median of 380ms at N=20, with a p90 of 487ms and a worst of 721ms in 60 trials, against 0.6s derived from three 200ms rounds. That is CI run 42328716833 on 2 cores, as 5 alternating runs of 12 trials per interval, and the five medians at 200ms ran from 358ms to 400ms. The clock starts before `Node.Drain` and stops when each peer's `SetView` returns, so it includes the seal, `Place`, and the view goroutine. To rerun it, use `go run ./internal/peer/livecheck -scenario=spread -nodes=20 -trials=12 -gossip=200ms`.
+A phase change reached every peer's `Node` in a median of 380ms at N=20, with a p90 of 487ms and a worst of 721ms in 60 trials, against 0.6s derived from three 200ms rounds. That is CI run 42328716833 on 2 cores, as 5 alternating runs of 12 trials per interval, and the five medians at 200ms ran from 358ms to 400ms. In the table, p50 and p90 are medians of the five per-run values, and the worst is the slowest single trial of all 60. The clock starts before `Node.Drain` and stops when each peer's `SetView` returns, so it includes the seal, `Place`, and the view goroutine. To rerun it, use `go run ./internal/peer/livecheck -scenario=spread -nodes=20 -trials=12 -gossip=200ms`.
 
 Gossip rounds limit this, and the machine does not. The time follows the interval, and it fits about 50ms plus 1.6 rounds, while the 20 processes used 0.32 of 2 cores. The derivation runs a third high because it charges a full round per hop, and a node passes news on at its next tick, which is on average half a round away. These runs were on loopback, so treat them as a floor for a real network.
 
-| Gossip interval | Every peer, p50 | Every peer, p90 | Worst of 60 trials | p50 in rounds |
+| Gossip interval | Every peer, median of 5 run p50s | Every peer, median of 5 run p90s | Slowest of 60 trials | p50 in rounds |
 | --- | --- | --- | --- | --- |
 | 100ms | 208ms | 256ms | 429ms | 2.1 |
 | 200ms | 380ms | 487ms | 721ms | 1.9 |
@@ -358,7 +382,7 @@ The correction is there because those two rows ran with a 10s push/pull, so a mi
 
 These rows come from CI run 42327321928 on 2 cores, with `livecheck -scenario=spread -nodes=20 -trials=T -retransmit=M`, and `-pushpull=10s` for the first two. The 16.4s miss was in run 42326410765. The median stayed at 380ms to 391ms between 4 and 8, and each process used about 1.4% of a core in both. A miss costs a stale view and not data, and a refusal corrects a writer on its next try.
 
-Crash detection took 5.6s at N=3 and 7.2s to 7.5s at N=20, one kill at each size, against about 7s derived (measured, CI run 42328716833, `livecheck -scenario=converge -nodes=N`).
+Crash detection took 5.55s to 6.58s at N=3 over five kills, and 6.25s to 7.50s at N=20 over six, against about 7s derived (measured, CI runs 42330592692, 42333265252, and 42333265453, `livecheck -scenario=converge -nodes=N`). The range spans the first to the last observer of every kill.
 
 ## The data stream
 
@@ -372,9 +396,9 @@ A frame is a 4-byte length and a payload. The encoding is hand written, because 
 
 `Send` runs under the node's lock. It puts the message on the peer's queue and returns, and the link's own goroutine does the encoding and the socket write. A message aliases nothing the node changes, so it can wait in the queue as it is.
 
-A queue holds 16 MiB by the size of what it would encode to. A full queue drops the message, which `Cluster` allows, because the exchange and the outbox cope with any lost message. A slow peer therefore costs its own exchanges a timeout and costs nobody else anything. `MaxListings` exchanges can each have a 1 MiB chunk in flight to one peer, so a lower limit would drop messages from a healthy drain.
+A queue holds 32 MiB by the size of what it would encode to. A full queue drops the message, which `Cluster` allows, because the exchange and the outbox cope with any lost message. A slow peer therefore costs its own exchanges a timeout and costs nobody else anything. `MaxListings` exchanges can each have a chunk in flight to one peer. A chunk of 1024 entries weighs about 1.1 MB, so 16 of them pass 16 MiB and the last would be dropped, and 32 MiB leaves about half the queue spare (derived, and `TestAQueueHoldsAChunkFromEveryListingSlotWithRoomToSpare` holds it). Most of what a queue holds aliases the store, so a stalled peer costs less heap than its queue limit.
 
-No store mutation leaves the node's lock in this design. Every frame reaches the store through `Node.Handle`, and `Shard.Lacks` relies on that: it proves "holds" under a read lock separate from the ack's write lock. A path that changed a shard outside the node's lock, such as a timer that sweeps expired entries, would have to fuse `Lacks` with the empty receive or bump the generation.
+No store mutation leaves the node's lock in this design. Every frame that changes a store reaches it through `Node.Handle`, and `Shard.Lacks` relies on that: it proves "holds" under a read lock separate from the ack's write lock. The timer that frees expired entries obeys the same rule, because it runs inside `Node.Tick`. A scan of 1M records takes about 25ms, which is too long to hold the node's lock, so a tick sweeps 32 of a table's 1024 shards and carries on from there at the next tick. A whole pass takes 3.2s, each tick holds the lock for under 1ms at 1M records (derived), and a table with nothing expired pays one comparison. A sealed shard stays as it is.
 
 ### A peer cannot make a node allocate without bound
 
@@ -409,6 +433,7 @@ The decoder is the one place bytes from the network become typed values. A frame
 | A ref | Its key hashes to its key hash, in this shard | The receiver compares the wrong entry |
 | An entry in a transfer | In this shard, and not an eviction | The receiver keeps a record no `Get` can find, or evicts what the eviction never saw |
 | A count | Fits the bytes left | One short frame allocates gigabytes |
+| An answer to a read | A miss carries no value | A peer passes a value off as a miss |
 
 ### Timeouts on a real network
 
@@ -416,10 +441,12 @@ The simulation's timeouts suit a clock it controls. These are the defaults for r
 
 | Setting | Default | Why |
 | --- | --- | --- |
-| `StepTimeout` | 2s | One step can cross a full queue, 320ms at a guessed 50 MB/s. It can lose a segment, 200ms, or dial through a lost SYN, 1s (Linux defaults, not measured here). A throttled pod can stall for a 100ms CFS period, and the shard rebuild lock takes 7.4ms at 262k entries. That sums to 1.6s (derived), and 2s is 270 times the lock. A healthy step on loopback took 43µs for a small message and 1.7ms for a sealed 1 MiB chunk, with a worst of 4.6ms (measured, `BenchmarkRoundTrip`, CI run 42328716833). A false timeout costs one shard a retry after `RestAfter`. A crashed target costs a drain one `StepTimeout`, out of a first half of 12.5s at the design's 25s |
+| `StepTimeout` | 2s | One step can cross a full queue, 670ms at a guessed 50 MB/s. It can lose a segment, 200ms, or dial through a lost SYN, 1s (Linux defaults, not measured here). A throttled pod can stall for a 100ms CFS period, and the shard rebuild lock takes 7.4ms at 262k entries. If all of those hit one step they sum to 1.98s (derived), which leaves no margin under 2s, and I kept 2s anyway: a queue that full is rare on top of a lost SYN, and 2s is 270 times the lock. A healthy step on loopback took 43µs for a small message and 1.7ms for a sealed 1 MiB chunk, with a worst of 4.6ms (measured, `BenchmarkRoundTrip`, CI run 42328716833). A false timeout costs one shard a retry after `RestAfter`. A crashed target costs a drain one `StepTimeout`, out of a first half of 12.5s at the design's 25s |
 | `RestAfter` | 200ms | Long enough that a sealed peer has moved on, and short next to a drain's budget |
 | `RetryEvery` | 100ms | TCP loses nothing inside a stream, so a retry only follows a refusal or a broken stream. A refusal usually ends within a few milliseconds, and a repeat is idempotent |
 | `WriteTimeout` | 1s | This is what a `WriteAcks` caller waits at most. It fails with an honest error, the write stays queued, and a caller can pick its own bound |
+| `FullRetryEvery` | 1s | Only time makes room at a full target. At `RetryEvery`, a full outbox would resend all of its cap ten times a second |
+| A read | 5ms to the next node, 1s in all | The hedge sits above a healthy round trip, so it fires for a slow node and not for a normal one. A node that says nothing past 1s has given a caller an honest `ErrNoAnswer` |
 | Dial | 2s | Outlasts one lost SYN |
 | Handshake | 2s | The same, for a peer that has accepted and gone quiet |
 | One frame | 5s | A full frame takes 1.3s at a guessed 50 MB/s, so a peer must fall to a quarter of that to lose its stream |
@@ -431,7 +458,7 @@ Security is optional, so a private network can run without it. Every node in a c
 
 `Config.SecretKey` is 16, 24, or 32 random bytes. It encrypts gossip through memberlist. On the data stream each end proves it holds the key with an HMAC over the hello and a nonce from each side, so an old proof is no use. Every frame after that is sealed with AES-GCM under a key of its own, derived with HKDF from the key and both nonces. The frame counter is the GCM nonce, and the length is associated data, so a changed, repeated, dropped, or reordered frame fails to open and ends the stream.
 
-`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`, median of 3, CI run 42328716833), which is still 13 times a guessed 50 MB/s of usable bandwidth, so I kept one rule over saving that.
+`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. Set `ServerName` and `RootCAs` pinned to that certificate, because peers are dialed by IP and nothing else can prove the listener. `Open` refuses a config without both. It also refuses `InsecureSkipVerify`, which proves nothing about the listener. With a `SecretKey` that setting adds nothing to frames that are already sealed, and without one anybody on the path can read the traffic, so no config earns it. `Open` also verifies the certificate against `RootCAs` under `ServerName`, because all nodes share it, and a mismatch would otherwise fail every dial. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. `Stats.DialFailures`, `Stats.HandshakeFailures`, and `Stats.LastDialError` show a dial that fails for any other reason. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`, median of 3, CI run 42328716833), which is still 13 times a guessed 50 MB/s of usable bandwidth, so I kept one rule over saving that.
 
 ### Who the cluster trusts
 
@@ -471,11 +498,40 @@ The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidt
 
 Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
 
+## What a read and a write cost
+
+These are latencies inside one member of a five-process cluster on one host, with 64-byte values. Writes use R=2. Reads use R=1, so each key has one home, and a job can time local and remote reads apart. Each number is the median of 5 alternating rounds of 3s, and [`bench.log`](runs/p5/bench.log) has the ranges. The last column is what all five processes used, out of 2 CPUs.
+
+The numbers are not from CI. They come from a 2-CPU container on a shared machine, and [the run notes](runs/p5/README.md) say why and how to rerun them. The five nodes and the load share those 2 CPUs. It is loopback, so add your network's round trip to every row that crosses a node.
+
+| Operation | 1 client p50 | 1 client p99 | 16 clients p50 | 16 clients p99 | Per second, 16 clients | CPUs used, 16 clients |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Get`, this node owns the key | 0.5µs | 1.1µs | 0.5µs | 2.3µs | 2,410,158 | 1.91 |
+| `Get`, another node owns it | 16.1µs | 132.8µs | 91.2µs | 687.6µs | 123,656 | 1.70 |
+| `Get` of an absent key | 13.5µs | 105.3µs | 62.0µs | 566.5µs | 169,104 | 1.68 |
+| `Set`, no `WriteAcks` | 1.2µs | 5.6µs | 1.0µs | 5.8µs | 600,113 | 1.17 |
+| `Set`, `WriteAcks: 1` | 2.90ms | 7.78ms | 3.01ms | 7.96ms | 5,402 | 0.14 |
+| `Set`, `WriteAcks: 2` | 5.37ms | 8.21ms | 5.35ms | 8.41ms | 3,184 | 0.13 |
+
+Each row has its own limit.
+
+- **A local `Get`** is mostly JSON. A profile puts 75% of `BenchmarkGetLocal` in `json.Unmarshal` and 20% in `Node.Get` ([`experiments.log`](runs/p5/experiments.log)). At 16 clients it used 1.91 of 2 CPUs, so the CPUs stop it.
+- **A remote `Get`** is one round trip through two link goroutines. Every op in the job crossed the network, as `Stats.RemoteGets` confirms. With one client each hop waits for the last, so one CPU is enough. At 16 clients the five processes used 1.70 of 2 CPUs, so the machine is near its limit there too, and latency is queueing.
+- **An absent key** costs the same trip, because a miss on an owner asks the other nodes. In this job 81% of the reads crossed the network, and the rest had nobody else to ask at R=1.
+- **A default `Set`** returns before anything leaves the node, so this row times admission and not replication. The node's lock limits it. A profile puts 68% of `BenchmarkSetLocal` in `Node.write`, which holds that lock, and 23% in `json.Marshal`. At 16 clients the node used 98% of one CPU and stopped there, with the second CPU mostly idle.
+- **A `Set` with `WriteAcks`** waits for the 5ms flush ticker and not for the network. Sixteen clients over a 5.03ms cycle gives 3,181 a second, and `WriteAcks: 2` measured 3,184 at 0.13 CPUs. One client gives 199, the same arithmetic. A client that sets again as soon as the last returns locks onto the ticker, so it waits a whole period and not half of one. `WriteAcks: 1` is lower because this node is a target for 40% of keys at R=2 and N=5, and those return at once.
+
+A throwaway change to a 1ms flush shows the ticker is the cause. `WriteAcks: 2` at 16 clients went from 5.46ms to 2.86ms and from 2,881 to 5,938 a second ([`experiments.log`](runs/p5/experiments.log)). It did not reach 1ms, and its p99 stayed near 5ms, so something else limits it below that, and I did not trace what. Flushing a `WriteAcks` write at once could cut this further, at the cost of smaller batches. That change is not in this PR.
+
+A node with a target that has stopped answering keeps its latency. With one peer frozen by SIGSTOP for 6s, a default `Set` of new keys held p50 at 1.6µs and p99 at 6.7µs, and the worst was 135ms. The outbox stood at 16.8 MB, its cap, and 1,537,507 writes nobody held failed with `ErrFull` while 195,860 a second succeeded. That is far past the design's reference load, and the same job with no frozen peer still refused 11,389 writes, because it outruns the links. At that rate `ErrFull` is the back-pressure working.
+
+`Roles` allocated on every write, so `Node.write` now uses `AppendWriteSet`. The write set went from 135ns and 4 allocations to 27ns and none (`BenchmarkWriteSet`). `BenchmarkSetLocal` went from 1,826ns to 1,719ns, the medians of 7 alternating runs whose ranges overlap, and from 12 allocations to 10. A remote `Get` still calls `Roles`, where 100ns is under 1% of its round trip.
+
 ## Failure behavior
 
 | Failure | What happens | Data outcome |
 | --- | --- | --- |
-| Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived), and 7.2s to 7.5s at N=20 ([measured](#how-fast-a-phase-spreads)). New owners pull from survivors | R>=2: only unflushed writes on that node, and a default `Set` held only there because its other targets were full. R=1: its shards are gone |
+| Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived), and 6.25s to 7.50s at N=20 over six kills ([measured](#how-fast-a-phase-spreads)). New owners pull from survivors | R>=2: only unflushed writes on that node, and a default `Set` held only there because its other targets were full or its outbox was at the cap. R=1: its shards are gone |
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
 | Network partition | Both sides declare the other dead, re-replicate, and accept writes. Each finds the other within 5s of healing, and shards merge within a second of that (simulated) | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
@@ -485,7 +541,7 @@ Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes),
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
 | Seeds list peers and none answer | `Open` returns an error when `ctx` ends, and no `Cache` exists | Nothing to lose. The pod restarts or runs without the cache, as you choose |
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
-| A target at `MaxBytes` | A write some node holds drops out of the outbox, and the exchange brings it there when it has room. A write nothing else holds waits in the outbox | No loss where a node holds the write. Otherwise the `Set` lasts until a target has room or its TTL ends, and a drain that ends first counts it in `WritesAbandoned` |
+| A target at `MaxBytes` | A write some node holds drops out of the outbox, and the exchange brings it there when it has room. A write nothing else holds waits in the outbox until `MaxOutboxBytes`, and past that `Set` fails with `ErrFull` | No loss where a node holds the write, which has fewer than R copies until then. Otherwise a queued `Set` lasts until a target has room or its TTL ends, and a drain that ends first counts it in `WritesAbandoned` |
 | Bad clock | Past 5s fast, its writes are refused and counted. A drain that holds such a write takes its budget and ends with `ErrDrainIncomplete`. Under 5s, it wins more conflicts | That pod's writes |
 
 Derived placement gives up some things a coordinator would provide. No node can answer "is every partition at R copies?", so you sum per-node metrics. Nothing damps a flapping pod centrally. Copies move about 1.6x to 1.9x the minimum per rollout (measured in an exploratory placement simulation that is not kept in this repo), which is about 8 MB/s across the cluster on a guessed workload of 1M keys at N=20. I accept all three to keep a rollout from deleting anything the cluster depends on.
@@ -521,13 +577,13 @@ To run the check, set `TLA2TOOLS` to `model/tla2tools.jar`, then run `model/chec
 
 Witness runs prove these passes are not vacuous. They show every original node can leave after handing data to a peer, for the design's rollouts that a release really happens during the rollout, and that a delete under a live entry outlives every original node. All 46 checks in `scenarios.tsv` give the expected verdict, 43 by default and 3 with `SLOW=1`.
 
-The model's scope is small. No single run combines the largest values. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, TTLs, or the wait in `Open`. Eviction is modeled as a discard of one version, so `NoLoss` means an acknowledged write survives unless an eviction discarded that version or a newer one. The model covers the marker, its spread on the write path, dropping it, and an acknowledgement that rests on it. It covers a delete under a live entry, a handoff that carries it, and an eviction that leaves it as the key's entry. With no TTL in the model, a delete lasts forever there, so `NoDeleteLoss` speaks for a delete's TTL and no longer. The model does not cover the fingerprint table or memory bounds, which Go tests cover. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
+The model's scope is small. No single run combines the largest values. It has no reads, because a read changes nothing the safety argument rests on. It has no outbox cap either, because the cap only refuses a write before anything holds it, and that write was never acknowledged. Each row in the table states its own bounds. It treats versions as totally ordered, which is last-writer-wins without a merge rule. "Active" in the model means `Joining` or `Serving`. A transfer is one atomic step, because versions only grow, so a delayed transfer acts like an earlier one. An acknowledged write in the model is one a node has stored, so a default `Set` still in the outbox is outside the safety claim. The exit gate's empty-outbox condition covers it in a graceful drain, and that condition is not modeled. The model does not cover network partitions, placement, clocks, TTLs, or the wait in `Open`. Eviction is modeled as a discard of one version, so `NoLoss` means an acknowledged write survives unless an eviction discarded that version or a newer one. The model covers the marker, its spread on the write path, dropping it, and an acknowledgement that rests on it. It covers a delete under a live entry, a handoff that carries it, and an eviction that leaves it as the key's entry. With no TTL in the model, a delete lasts forever there, so `NoDeleteLoss` speaks for a delete's TTL and no longer. The model does not cover the fingerprint table or memory bounds, which Go tests cover. The result that two acks survive one crash is proven for R=2 only, and extending it to larger R is an inference.
 
 ## What simulation adds
 
 TLC searches every order of a small model. [`internal/simcluster`](../internal/simcluster) runs the real code over seeded schedules, with far more nodes, keys, and faults, and it reaches what the model abstracts away: a transfer of several messages, late and repeated messages, the outbox, and a shard of many keys. Every delay, drop, and interleaving comes from one seed, so a failure replays exactly.
 
-`TestRollout` replaces every pod while clients write from every phase, and checks `NoLoss` and `NoDeleteLoss` after each step. Each seed draws 2 to 5 pods, R from 1 to 3, and a mix of drops, repeats, reordering, stalls, clock skew, false deaths, short partitions, slow gossip, tiny chunks, and a second table.
+`TestRollout` replaces every pod while clients write from every phase, and checks `NoLoss` and `NoDeleteLoss` after each step. Each seed draws 2 to 5 pods, R from 1 to 3, and a mix of drops, repeats, reordering, stalls, clock skew, false deaths, short partitions, slow gossip, tiny chunks, a second table, an 800ms TTL, and a 4 KiB outbox. The short TTL puts the timer sweep beside seals and handoffs, and a promise ends when its TTL does. The small outbox makes writes meet the cap in every phase. Every 64 steps the oracle also recomputes each outbox's bytes and fails on any difference from the tracked count.
 
 | Run | Schedules | Steps | Result |
 | --- | --- | --- | --- |
@@ -536,7 +592,7 @@ TLC searches every order of a small model. [`internal/simcluster`](../internal/s
 | Each wave starts before the last is ready | 50,000 | 91M | no loss, and the same for every drain |
 | One crash, with the false acknowledgement below allowed | 50,000 | 229M | no loss |
 
-These are measured, on seeds after 13,000,000, and a run prints the model's witnesses so a pass cannot be empty. A relaxed exit stays possible by design, and a schedule with no crash fails if one happens, so a fresh seed that relaxes is news. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=50000 -timeout=4h`, which took about 40 minutes on 10 busy cores. Seeds start at 1, so that repeats the same schedules. To run seeds nobody has run, use `go test ./internal/simcluster -run TestRollout -seedbase=13000000 -schedules=50000 -timeout=4h`, which starts after seed 13,000,000. To replay one seed, add `-seed=N -v`.
+These are measured, on seeds after 13,000,000, and a run prints the model's witnesses so a pass cannot be empty. They predate the short TTL and the small outbox, so those two draws have only 5,000 schedules of each run behind them ([`gates.log`](runs/p5/gates.log)). A relaxed exit stays possible by design, and a schedule with no crash fails if one happens, so a fresh seed that relaxes is news. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=50000 -timeout=4h`, which took about 40 minutes on 10 busy cores. Seeds start at 1, so that repeats the same schedules. To run seeds nobody has run, use `go test ./internal/simcluster -run TestRollout -seedbase=13000000 -schedules=50000 -timeout=4h`, which starts after seed 13,000,000. To replay one seed, add `-seed=N -v`.
 
 A pass only means something if the suite can fail. `TestEveryBrokenVariantLosesData` removes one rule at a time and must see the loss TLC saw, and `TestStoredReceiptTraces` replays four of TLC's own traces against the real code.
 
@@ -556,9 +612,26 @@ Two are rules the code has had from the start, and removing either loses data in
 
 A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about 2 times in 5 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
-`.github/mutate.py` does the same for the rules below the protocol. It removes one at a time, such as a check in the decoder or the queue limit, and a named test must fail. No CI job runs it, because it takes about 5 minutes.
+`.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes about 5 minutes.
 
 [`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
+
+## What real processes add
+
+`synccache-demo rollout` does on real processes what `TestRollout` does in simulation. It starts five processes and writes through them at 400 writes a second. It replaces every process twice, waits on `/readyz` before each step, and drains through SIGTERM and `Cache.Shutdown`. It then reads every acknowledged key through every process through the public `Get`. A key must come back at its acknowledged value or a newer one within 45s, and every drain must leave nothing behind.
+
+| Shape | Rounds | Processes replaced | Writes acknowledged | Keys lost | Keys that lagged | Slowest to catch up |
+| --- | --- | --- | --- | --- | --- | --- |
+| R=2 | 5 | 50 | 31,869 | 0 | 0 | |
+| R=2, `WriteAcks: 2`, `SecretKey` | 5 | 50 | 13,636 | 0 | 0 | |
+| R=3, `WriteAcks: 2`, surge 2 | 5 | 50 | 19,099 | 0 | 2 | 20.2s |
+| R=2, drains overlap | 5 | 50 | 29,645 | 0 | 1 | 1.2s |
+| R=3, surge 2, drains overlap | 5 | 50 | 24,092 | 0 | 5 | 17.2s |
+| R=2, drains overlap, race detector | 2 | 20 | 3,148 | 0 | 0 | |
+
+That is 121,489 acknowledged writes through 270 replacements, with no key lost, no drain relaxed or abandoned, and a median drain of 967ms, of which the leave is about 600ms ([`rollout.log`](runs/p5/rollout.log), 2 CPUs). A key that lagged had one or more replicas behind at the first read, and it caught up without help. Writes that failed were never acknowledged, so they promise nothing: the pod hung up during its drain, or a `WriteAcks: 2` write found too few holders.
+
+A lagged key is a replica that missed a write. A node that enters a partition's owners pulls once, and a writer whose view lags can send past it until gossip arrives. Only anti-entropy brings that replica up to date, so it can serve the older value for up to 30s. An earlier version of the check waited only 15s and failed on one such key, which is how this came to light. Offering shards to a joiner the moment it turned `Serving` did not help, because a node already `Serving` can enter the owners too ([`lag-before.log`](runs/p5/lag-before.log) has the keys, and each one reached every pod). I kept the design as it is, because the promise is eventual consistency, and made a miss on an owner ask the other nodes, so a lagging replica returns the key and not a miss.
 
 ## How this design was chosen
 
@@ -581,10 +654,11 @@ The exploration also rejected three other ideas. Raft over membership fails beca
 | --- | --- |
 | Build this, or use Olric? | Build it. The Olric comparison above stays as context. |
 | Conflict rule | Last-writer-wins by default, with `Merge` per table. Owner aggregation is out of v1. |
-| Stalled sync | `ReadyTimeout` defaults to 60s, then `Ready` returns nil so a deploy can continue. Zero blocks instead. |
+| Stalled sync | `ReadyTimeout` defaults to 60s, then `Ready` returns nil so a deploy can continue. `NoReadyTimeout` blocks instead. |
 | Memory limit | Set per table. See [memory limits](#memory-limits). |
 | Value encoding changes between images | A decode failure counts as a miss, and `Stats` counts it. You version your own value types. |
-| Security between nodes | An optional shared key encrypts gossip, authenticates both ends of the data stream, and seals its frames. Optional TLS with a shared certificate wraps the stream. Mutual TLS is on the roadmap. |
+| Security between nodes | An optional shared key encrypts gossip, authenticates both ends of the data stream, and seals its frames. Optional TLS with a shared certificate wraps the stream, and `Open` requires `ServerName` and `RootCAs` for it. Mutual TLS is on the roadmap. |
+| A default `Set` nobody can hold | The cap on the outbox decides. See [what a full cluster does](#what-a-full-cluster-does-to-a-write). |
 
 ## Memory limits
 
@@ -617,9 +691,21 @@ Digests count only entries, so holding, dropping, or expiring an eviction tombst
 
 A tombstone is keyed on a 64-bit fingerprint under a seed each node draws for itself, and not on the key hash. The key hash is unseeded wire format, and two keys that share it can be found in minutes on a laptop (measured), so a tombstone for one crafted key would otherwise refuse writes to another. Nobody outside the node knows the seed, and the fingerprint never leaves the node.
 
-An LRU table returns `ErrFull` only when evicting everything it may would still leave no room. Delete tombstones and sealed shards hold bytes that no eviction frees, and an entry larger than `MaxBytes` can never fit. The table checks this first, so a refused write evicts nothing. Otherwise a write evicts its least recently used keys until it fits. Each eviction frees at least 160 bytes, so a table past the cap catches up on its next new key, and that key can evict more than its own size. A race can still return evictions with an error, because a seal or a delete can land between an eviction and the retry. Those evictions stand, and the caller replicates them. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
+An LRU table returns `ErrFull` only when evicting everything it may would still leave no room, which means when delete tombstones, sealed live bytes, and the new entry pass `MaxBytes`. The table checks this first, so a refused write evicts nothing. An entry larger than `MaxBytes` can never fit. Deletes of keys nobody wrote therefore eat an LRU table's budget: with room for 1000 entries of 10-byte keys and 64-byte values, 1351 deletes of absent 13-byte keys let the next new key through and evict all 1000, and 1352 refuse it (`TestDeletesOfAbsentKeysFillAnLRUTableUntilANewKeyIsRefused`). Otherwise a write evicts its least recently used keys until it fits. Each eviction frees at least 160 bytes, so a table past the cap catches up on its next new key, and that key can evict more than its own size. A race can still return evictions with an error, because a seal or a delete can land between an eviction and the retry. Those evictions stand, and the caller replicates them. With room for 1000 entries of 64 bytes, a table took 1400 new keys inside one TTL and kept 1000 of them live (measured).
 
 `Merge` tables cannot use `LRU`, because a tombstone breaks a merge rule's associativity. `Define` rejects that combination. A merge table has no deletes for the same reason, so `Delete` on one fails with `ErrMergeTombstone` at the call.
+
+Nothing frees an expired entry until something looks. A timer sweep does that on every table, a slice at a time, so a table with no `MaxBytes` holds at most one pass, 3.2s, of entries past their TTL. See [a socket never blocks the node](#a-socket-never-blocks-the-node).
+
+### What a full cluster does to a write
+
+The rule is that an LRU table evicts and a TTL-only table returns an error. A write this node holds follows it at the call, because a local store answers at once. A default `Set` from a node outside the write set cannot get that answer at the call, because it has returned before any target has spoken. So when every target is at `MaxBytes` and no node holds the write, this is what happens:
+
+- On an LRU table the target evicts, and the write lands. Only a target past the cliff above refuses.
+- On a TTL-only table, or past that cliff, the target answers `WriteFull`. `Set` has already returned nil, and the write waits in the outbox, asked again every second, until a target has room or its TTL ends.
+- Once the outbox reaches `MaxOutboxBytes`, the next such `Set` fails with `ErrFull` at the call, which is the TTL-only rule reaching the caller. Nothing already accepted leaves to make room.
+
+A write that reaches its TTL in the outbox is applied as an expired entry, and the target keeps nothing. So `Set` can return nil for a write no node ever held, and that is the promise a default `Set` makes. Use `WriteAcks: 1` when you need to know: the call then returns `ErrNoCarrier` if nobody took the write, and the write stays queued.
 
 ### Size a pod from `MaxBytes`
 
@@ -650,15 +736,15 @@ A small table pays more per byte, because each of its 1024 shards keeps a Go map
 
 Delete tombstones and key changes add to the bound, because they can pass the cap. An LRU table that took a delete under every entry charged 35.6 MB against a 16 MiB `MaxBytes`, and held 32.4 MB (measured). The heap followed the charge, so count a table's deletes per TTL as extra bytes at the key plus 160 each.
 
-The garbage collector adds the rest. With the default `GOGC=100`, the heap grows to about twice its live size before each collection. Peak heap in use measured 1.96 to 2.25 times live heap, and process RSS measured about twice live heap plus 10 MB. So set:
+The garbage collector adds the rest. With the default `GOGC=100`, the heap grows to about twice its live size before each collection. Peak heap in use measured 1.36 to 2.22 times live heap for tables of 16 MiB and up, and process RSS measured about twice live heap plus 10 MB. Small tables reach a higher ratio, because Go does not collect a heap under 4 MB. Tables of 1 to 4 MiB whose values grow large reached 3.48 to 5.16 times live, on a live heap of 2.3 MB to 6.5 MB, which peaked at 23.9 MB ([`heap.log`](runs/p5/heap.log), `TestHeapStaysInsideTheDocumentedBound` on 1 CPU, where the collector lags most). That is up to 2.3 MB past 2.25 times the table's bound plus 10 MB, so the limit below holds for these tables only through its outbox term. If you pair a table that small with a small `MaxOutboxBytes`, add a few megabytes. So set:
 
 ```text
-pod memory limit >= 2.25 x (sum of table bounds + your application's live heap) + 10 MB
+pod memory limit >= 2.25 x (sum of table bounds + MaxOutboxBytes + your application's live heap) + 10 MB
 ```
 
-A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB, so the limit is about 147 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 125 MB (derived). Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
+A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB. With the default `MaxOutboxBytes`, which is 16.8 MB, the limit is about 185 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 163 MB (derived). A smaller `MaxOutboxBytes` buys back 2.25 times what it saves, at the cost of `ErrFull` sooner. Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
 
-The outbox is outside this formula. It usually holds a few milliseconds of writes. A default `Set` from a non-owner whose targets are all at `MaxBytes` has no other copy, so the outbox keeps it until a target has room or its TTL ends, and a target then accepts it and keeps nothing. That queue can reach your rate of new keys times the TTL, and nothing bounds it by bytes. At 1,000 new keys a second with 1 KB values and a 2 minute TTL, it reaches 120 MB (derived). Until that changes, size `MaxBytes` so that owners do not fill. `WriteAcks: 1` does not shrink this queue, but it tells the caller that nobody took the write.
+The outbox usually holds a few milliseconds of writes, and its cap is there for the worst case. A place charges its key, its value, and 640 bytes, and a place measured 590 bytes of heap past its key and value, so a full outbox stays under `MaxOutboxBytes` of heap (`TestOutboxHeapStaysUnderItsCharge`). Moving writes to new targets can pass the cap, but this node keeps no place for a write it holds, and the places of one write share its value, so the heap stays near it. At the design's reference load of 1,000 new keys a second with 1 KB values, one dead target takes at most about 12 MB of the default 16 MiB before gossip declares it dead at 7s (derived).
 
 ## Roadmap
 
