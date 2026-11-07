@@ -225,6 +225,111 @@ func TestReceiverAcksWhatItHoldsNewerWithoutAskingForIt(t *testing.T) {
 	}
 }
 
+// listing is what a peer holding entries would offer, as refs.
+func listing(t *testing.T, f *fixture, entries ...store.Entry) []store.Ref {
+	t.Helper()
+	sender, err := store.New(store.Config{TTL: time.Hour}, version.NewClock(func() time.Time { return f.now }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var every []int
+	for b := range store.Buckets {
+		every = append(every, b)
+	}
+	var refs []store.Ref
+	for _, e := range entries {
+		if _, err := sender.Apply(e); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, sender.Shard(partitionOf(e.Key)).Refs(every...)...)
+	}
+	return refs
+}
+
+// compared opens an exchange of a shard as a peer would, and returns the generation the
+// receiver handed out. Only a generation from here can earn an ack over the wire.
+func compared(t *testing.T, f *fixture, id ShardID) store.Generation {
+	t.Helper()
+	f.node.Handle("a", Offer{Items: []OfferItem{{Session: 1, Shard: id, Digest: 99}}})
+	c := only[Compared](t, f.wire).Items[0]
+	if c.Verdict != Differs || c.Held == store.AnyGeneration {
+		t.Fatalf("comparison %+v", c)
+	}
+	return c.Held
+}
+
+// An ack here would claim an entry the receiver never took, and a sealed sender would free
+// the only copy on it.
+func TestReceiverAsksForWhatItLacksAndDoesNotAck(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	part := placement.Partition(5)
+	id := ShardID{"t", part}
+	key := keyInPart(part)
+	held := compared(t, f, id)
+	refs := listing(t, f, entry(key, "v", stamp(f)))
+
+	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: held, Refs: refs})
+	sent := f.wire.take()
+	if len(sent) != 1 {
+		t.Fatalf("sent %+v", sent)
+	}
+	want, ok := sent[0].m.(Want)
+	if !ok {
+		t.Fatalf("a receiver that lacks an entry answered %+v", sent[0].m)
+	}
+	if !slices.Equal(want.KeyHashes, []uint64{placement.KeyHash(key)}) {
+		t.Fatalf("asked for %v", want.KeyHashes)
+	}
+}
+
+func TestReceiverAcksWhatItHoldsNewerAtTheGenerationItCompared(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	part := placement.Partition(5)
+	id := ShardID{"t", part}
+	key := keyInPart(part)
+	if _, err := f.store.Apply(entry(key, "new", stamp(f)+1)); err != nil {
+		t.Fatal(err)
+	}
+	held := compared(t, f, id)
+	refs := listing(t, f, entry(key, "old", stamp(f)))
+
+	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: held, Refs: refs})
+	if got := only[Outcome](t, f.wire); got.Verdict != Acked {
+		t.Fatalf("outcome %+v", got)
+	}
+}
+
+// Lacks says the receiver holds the entry, and it does, in a shard it refilled after a free.
+// That free dropped whatever else the comparison saw, so the generation has to refuse what
+// Lacks cannot see.
+func TestAFreeBetweenCompareAndRefsRefusesWhatLacksWouldAck(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	part := placement.Partition(5)
+	id := ShardID{"t", part}
+	key := keyInPart(part)
+	held := compared(t, f, id)
+	refs := listing(t, f, entry(key, "old", stamp(f)))
+	f.store.Shard(part).Seal()
+	f.store.Shard(part).Free()
+	if _, err := f.store.Apply(entry(key, "new", stamp(f)+1)); err != nil {
+		t.Fatal(err)
+	}
+	if lacked := f.store.Shard(part).Lacks(refs); len(lacked) != 0 {
+		t.Fatalf("this test needs a receiver that holds the entry: lacks %v", lacked)
+	}
+
+	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: held, Refs: refs})
+	if got := only[Outcome](t, f.wire); got.Verdict != Refused {
+		t.Fatalf("outcome %+v", got)
+	}
+	if got := f.node.Stats().FreedSinceCompare; got != 1 {
+		t.Fatalf("counted %d", got)
+	}
+}
+
 func TestSealingFreesOnlyOnAcksEarnedUnderThatSeal(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
 	f.serve()
@@ -332,6 +437,41 @@ func TestRefusalWithAPhaseMovesAWriteToTheNewWriteSet(t *testing.T) {
 	f.node.Handle(sent[0].to, Written{Phase: phase.Serving, Items: []WriteResult{{
 		Table: "t", Key: key, Version: writes.Items[0].Entry.Version, Outcome: Applied,
 	}}})
+	select {
+	case <-w.Done():
+		if w.Err() != nil {
+			t.Fatal(w.Err())
+		}
+	default:
+		t.Fatal("the write never finished")
+	}
+}
+
+// A sealed target refuses for a moment and takes the write on a later try. Dropping it as
+// WriteNever drops one would leave the target missing a write the gate thinks has landed.
+func TestARefusalFromATargetStillInTheWriteSetKeepsTheWriteQueued(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	key := notMine(t, f, 1)
+	w := f.node.Set("t", key, []byte("v"), 1)
+	f.node.Flush()
+	only[Writes](t, f.wire)
+
+	written(f, "a", key, w.Version, WriteRefused)
+	if got := f.node.Queued(); got != 1 {
+		t.Fatalf("%d queued after a refusal", got)
+	}
+	if got := f.node.Stats().WritesNever; got != 0 {
+		t.Fatalf("a refusal counted as a write no target can take: %d", got)
+	}
+	f.now = f.now.Add(200 * time.Millisecond)
+	f.node.Flush()
+	sent := f.wire.take()
+	if len(sent) != 1 || sent[0].to != "a" {
+		t.Fatalf("the retry went %+v", sent)
+	}
+
+	written(f, "a", key, w.Version, Applied)
 	select {
 	case <-w.Done():
 		if w.Err() != nil {
