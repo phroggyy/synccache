@@ -345,18 +345,20 @@ Gossip rounds limit this, and the machine does not. The time follows the interva
 | 200ms | 380ms | 487ms | 721ms | 1.9 |
 | 400ms | 681ms | 800ms | 1,409ms | 1.7 |
 
-memberlist stops sending an update after `RetransmitMult` times `ceil(log10(N+1))` sends per node, and a peer those sends miss hears it at the next push/pull. A node takes part in about two of those every 30s, so that wait averages 15s. With L sends per node, an epidemic misses about e^-L of its peers (derived, from `x = 1 - e^(-Lx)`). At memberlist's default of 4 that is 8 sends at N=20, so about one phase change in 150 misses a peer, and a rollout of 20 pods has several phase changes per pod. I set it to 8, and the model held at every level I could measure.
+memberlist stops sending an update after `RetransmitMult` times `ceil(log10(N+1))` sends per node, and a peer those sends miss hears it at the next push/pull. A node takes part in about two of those every 30s, so that wait averages 15s. With L sends per node, an epidemic misses about e^-L of its peers (derived, from `x = 1 - e^(-Lx)`). At memberlist's default of 4 that is 8 sends at N=20, so about one phase change in 150 misses a peer, and a rollout of 20 pods has several phase changes per pod. I set it to 8.
 
 | `RetransmitMult` | Sends per node at N=20 | Miss rate, derived | Measured |
 | --- | --- | --- | --- |
-| 1 | 2 | 20% | 47 of 380 observers past 2s, or 18.5% once corrected for the misses a 10s push/pull healed sooner |
-| 2 | 4 | 2% | 9 of 760 past 2s, or 1.8% with the same correction |
+| 1 | 2 | 20% | 47 of 380 observers past 2s, which is 12.4%, or 18.5% corrected |
+| 2 | 4 | 2% | 9 of 760 past 2s, which is 1.2%, or 1.8% corrected |
 | 4, memberlist's default | 8 | 0.034% | 0 of 1520 observers in 80 trials, and one replacement took 40.2s to be seen. An earlier run had a 16.4s miss in 10 trials |
 | 8, this library's | 16 | 1 in 10 million | 0 of 1520 observers in 80 trials, and the slowest replacement took 949ms |
 
-The `RetransmitMult` rows come from CI run 42327321928 on 2 cores, with `livecheck -scenario=spread -nodes=20 -trials=T -retransmit=M`, and `-pushpull=10s` for the first two. The median stayed at 380ms to 391ms between 4 and 8, and each process used about 1.4% of a core in both. A miss costs a stale view and not data, and a refusal corrects a writer on its next try.
+The correction is there because those two rows ran with a 10s push/pull, so a miss could heal before the 2s cutoff counted it. At two push/pulls per interval, e^(-2×2/10) = 67% of misses are still waiting at 2s (derived), so a measured rate divides by 0.67. The model matched at 1 and 2, where misses are common enough to count. At 4 they are too rare to rate from 80 trials, and the stalls above show they happen.
 
-Crash detection took 5.6s at N=3 and 7.2s to 7.5s at N=20 (measured on CI, `livecheck -scenario=converge`), against about 7s derived.
+These rows come from CI run 42327321928 on 2 cores, with `livecheck -scenario=spread -nodes=20 -trials=T -retransmit=M`, and `-pushpull=10s` for the first two. The 16.4s miss was in run 42326410765. The median stayed at 380ms to 391ms between 4 and 8, and each process used about 1.4% of a core in both. A miss costs a stale view and not data, and a refusal corrects a writer on its next try.
+
+Crash detection took 5.6s at N=3 and 7.2s to 7.5s at N=20, one kill at each size, against about 7s derived (measured, CI run 42328716833, `livecheck -scenario=converge -nodes=N`).
 
 ## The data stream
 
@@ -429,7 +431,7 @@ Security is optional, so a private network can run without it. Every node in a c
 
 `Config.SecretKey` is 16, 24, or 32 random bytes. It encrypts gossip through memberlist. On the data stream each end proves it holds the key with an HMAC over the hello and a nonce from each side, so an old proof is no use. Every frame after that is sealed with AES-GCM under a key of its own, derived with HKDF from the key and both nonces. The frame counter is the GCM nonce, and the length is associated data, so a changed, repeated, dropped, or reordered frame fails to open and ends the stream.
 
-`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`), which is still 13 times a guessed 50 MB/s of usable bandwidth, so I kept one rule over saving that.
+`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`, median of 3, CI run 42328716833), which is still 13 times a guessed 50 MB/s of usable bandwidth, so I kept one rule over saving that.
 
 ### Who the cluster trusts
 
@@ -465,7 +467,7 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 `maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
 
-The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Over real sockets, five processes holding 60,000 keys of 512 bytes at R=2 with a `SecretKey` drained one in 699ms, phase spread included (measured, one run on CI, loopback). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Over real sockets, five processes holding 60,000 keys of 512 bytes at R=2 with a `SecretKey` drained one in 699ms, phase spread included (measured, one run on loopback, CI run 42328716833, `livecheck -scenario=drain -nodes=5 -keys=60000 -value=512 -secret`). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
 Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
 
@@ -553,6 +555,8 @@ Two are rules the code has had from the start, and removing either loses data in
 - The outbox must not fold a delete into a later write, or no node may hold the delete.
 
 A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about 2 times in 5 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
+
+`.github/mutate.py` does the same for the rules below the protocol. It removes one at a time, such as a check in the decoder or the queue limit, and a named test must fail. No CI job runs it, because it takes about 5 minutes.
 
 [`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
 
