@@ -34,7 +34,8 @@ type TableConfig[T any] struct {
 	// eviction would break those laws. A value that does not decode loses to one that does.
 	Merge func(a, b T) T
 	// WriteAcks is how many nodes must hold a write before Set and Delete return. Zero means
-	// a write returns once it is queued. Two survives one crash during a rollout at R=2.
+	// a write returns once it is queued. Two survives one crash during a rollout at R=2. A node
+	// that holds the write counts itself, so only R promises that a Get on any node sees it.
 	WriteAcks int
 }
 
@@ -145,10 +146,12 @@ func (t *Table[T]) open(ctx context.Context) (*Cache, error) {
 	return c, nil
 }
 
-// Get returns a key's value from this node if it owns the key, and otherwise from the first
-// node that has it, asking the next node after 5ms. Replicas converge, so a read can be a few
-// milliseconds stale. A miss is ok == false with a nil error, and so is a value that does not
-// decode. An error means nobody could answer: ErrNoAnswer, ctx's error, or ErrClosed.
+// Get returns a key's value from this node if it owns the key and holds a value or a delete for
+// it. Otherwise it asks the nodes that hold the key in turn, moving on after 5ms, and returns the
+// newest answer it saw, so a delete beats an older value and a later Set beats the delete.
+// Replicas converge, so a read can be a few milliseconds stale, and the README says what a Get
+// sees right after a write. A miss is ok == false with a nil error, and so is a value that does
+// not decode. An error means nobody could answer: ErrNoAnswer, ctx's error, or ErrClosed.
 func (t *Table[T]) Get(ctx context.Context, key string) (value T, ok bool, err error) {
 	c, err := t.open(ctx)
 	if err != nil {
