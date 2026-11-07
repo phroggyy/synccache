@@ -83,6 +83,11 @@ type Schedule struct {
 	// exchanges. A hot shard here holds 24 keys, so without this no transfer would ever
 	// take a second chunk, and no listing would ever wait for a slot.
 	TinyExchange bool
+	// ShortTTL expires writes during the rollout, so the timer sweep frees entries in the
+	// shards that releases seal and that handoffs list.
+	ShortTTL bool
+	// TinyOutbox caps the outbox at a few writes, so a write can meet the cap in every phase.
+	TinyOutbox bool
 	// Log, if set, gets one line per step.
 	Log io.Writer
 }
@@ -112,6 +117,8 @@ func Draw(seed uint64) Schedule {
 	s.Flaps = rng.IntN(2)
 	s.Partitions = rng.IntN(4) / 3
 	s.TinyExchange = rng.IntN(3) == 0
+	s.ShortTTL = rng.IntN(4) == 0
+	s.TinyOutbox = rng.IntN(4) == 0
 	return s
 }
 
@@ -138,12 +145,18 @@ type Witnesses struct {
 	BuriedDeletes uint64
 	// FreedSinceCompare counts exchanges that reached their last step at a stale
 	// generation. The model has no such state, and this shows a run reached it.
-	FreedSinceCompare uint64
+	FreedSinceCompare             uint64
+	OutboxRefused, OutboxBypassed uint64
+	// Expired counts promises that ended with their TTL, which the timer sweep can reach.
+	Expired uint64
 }
 
 const (
 	drainBudget = 25 * time.Second
 	rollLimit   = 60 * time.Second
+	// shortTTL is about one wave of a rollout, and tinyOutbox a handful of writes.
+	shortTTL   = 800 * time.Millisecond
+	tinyOutbox = 4 << 10
 )
 
 // Run performs a full rollout: every original pod is replaced, in waves of Surge, with
@@ -170,18 +183,25 @@ func (s Schedule) Run() Result {
 	if s.SyncFast {
 		opts.Protocol.SyncEvery = 300 * time.Millisecond
 	}
+	if s.TinyOutbox {
+		opts.Protocol.MaxOutboxBytes = tinyOutbox
+	}
 	if s.Crashes > 0 {
 		opts.Durable = cmp.Or(s.WriteAcks, 2)
 	}
 	opts.Log = s.Log
-	spec := TableSpec{Name: table, R: s.R, Config: store.Config{TTL: time.Hour}}
+	ttl := time.Hour
+	if s.ShortTTL {
+		ttl = shortTTL
+	}
+	spec := TableSpec{Name: table, R: s.R, Config: store.Config{TTL: ttl}}
 	if s.LRU {
 		spec.Config.Eviction = store.LRU
 		spec.Config.MaxBytes = 40 * 200
 	}
 	opts.Tables = []TableSpec{spec}
 	if s.SecondTable {
-		opts.Tables = append(opts.Tables, TableSpec{Name: otherTable, R: s.R%3 + 1, Config: store.Config{TTL: time.Hour}})
+		opts.Tables = append(opts.Tables, TableSpec{Name: otherTable, R: s.R%3 + 1, Config: store.Config{TTL: ttl}})
 	}
 
 	c := New(opts)

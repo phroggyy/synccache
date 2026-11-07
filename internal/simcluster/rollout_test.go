@@ -72,6 +72,9 @@ func run(t *testing.T, shape func(*Schedule)) sweep {
 				total.WritesAboveEviction += r.WritesAboveEviction
 				total.BuriedDeletes += r.BuriedDeletes
 				total.FreedSinceCompare += r.FreedSinceCompare
+				total.OutboxRefused += r.OutboxRefused
+				total.OutboxBypassed += r.OutboxBypassed
+				total.Expired += r.Expired
 				mu.Unlock()
 				if r.Loss != nil {
 					t.Errorf("seed %d: %v", seed, r.Loss)
@@ -128,7 +131,8 @@ func witness(t *testing.T, total sweep) {
 		return
 	}
 	if total.GateExits == 0 || total.Releases == 0 || total.Evictions == 0 || total.Entries == 0 ||
-		total.WritesAboveEviction == 0 || total.BuriedDeletes == 0 || total.FreedSinceCompare == 0 {
+		total.WritesAboveEviction == 0 || total.BuriedDeletes == 0 || total.FreedSinceCompare == 0 ||
+		total.OutboxRefused == 0 || total.OutboxBypassed == 0 || total.Expired == 0 {
 		t.Fatalf("a state the model calls a witness never came up, so these passes prove little: %+v", total)
 	}
 }
@@ -139,10 +143,10 @@ func witness(t *testing.T, total sweep) {
 func TestADrainOfAStaleShardEarnsItsSecondAck(t *testing.T) {
 	for _, seed := range []uint64{1019918, 1022912, 1027305} {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
-			if r := Draw(seed).Run(); r.Loss != nil || r.Stuck != nil {
+			if r := staleShard(seed).Run(); r.Loss != nil || r.Stuck != nil {
 				t.Fatalf("loss %v, stuck %v", r.Loss, r.Stuck)
 			}
-			s := Draw(seed)
+			s := staleShard(seed)
 			s.Broken = protocol.Broken{ExactRefs: true}
 			r := s.Run()
 			if r.Loss != nil {
@@ -153,6 +157,13 @@ func TestADrainOfAStaleShardEarnsItsSecondAck(t *testing.T) {
 			}
 		})
 	}
+}
+
+// staleShard keeps a pinned seed to what it drew when it found this.
+func staleShard(seed uint64) Schedule {
+	s := Draw(seed)
+	s.ShortTTL, s.TinyOutbox = false, false
+	return s
 }
 
 func TestOneSeedReplaysExactly(t *testing.T) {

@@ -2,6 +2,7 @@ package simcluster
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/phroggyy/synccache/internal/protocol"
 	"github.com/phroggyy/synccache/internal/store"
@@ -37,12 +38,13 @@ type promise struct {
 // as a holder. The exit gate's empty-outbox condition is what keeps that true, and the
 // model leaves that condition out.
 type oracle struct {
-	c        *Cluster
-	promises map[promiseKey]*promise
-	list     []*promise
-	evicted  map[promiseKey]version.Version
-	waiting  []*pendingWrite
-	broken   error
+	c               *Cluster
+	promises        map[promiseKey]*promise
+	list            []*promise
+	evicted         map[promiseKey]version.Version
+	waiting         []*pendingWrite
+	broken          error
+	expiredPromises uint64
 }
 
 type pendingWrite struct {
@@ -63,6 +65,15 @@ func (c *Cluster) Broken() error { return c.oracle.broken }
 
 // Promises counts keys with an acknowledged write.
 func (c *Cluster) Promises() int { return len(c.oracle.list) }
+
+func (c *Cluster) ttl(table string) time.Duration {
+	for _, spec := range c.opts.Tables {
+		if spec.Name == table {
+			return spec.Config.TTL
+		}
+	}
+	return 0
+}
 
 func (c *Cluster) evicts(table string) bool {
 	for _, spec := range c.opts.Tables {
@@ -112,20 +123,40 @@ func (o *oracle) promised(p *pendingWrite) {
 	}
 }
 
+// driftEvery paces the check of the outbox's accounting, which walks every queue.
+const driftEvery = 64
+
 func (o *oracle) check() {
 	if len(o.waiting) > 0 {
 		o.settle()
 	}
-	for _, p := range o.list {
-		if p.holder != nil && o.holds(p.holder, p) {
-			continue
-		}
-		p.holder = o.findHolder(p)
-		if p.holder == nil && !o.exempt(p) {
-			o.broken = fmt.Errorf("step %d at %v: nobody holds %+v", o.c.steps, o.c.now.Sub(start), *p)
-			return
+	if o.c.steps%driftEvery == 0 {
+		for _, pod := range o.c.order {
+			if drift := pod.Node.OutboxDrift(); pod.Live() && drift != 0 {
+				o.broken = fmt.Errorf("step %d: %s's outbox bytes are off by %d", o.c.steps, pod.ID, drift)
+				return
+			}
 		}
 	}
+	kept := o.list[:0]
+	for i, p := range o.list {
+		if p.holder == nil || !o.holds(p.holder, p) {
+			p.holder = o.findHolder(p)
+		}
+		switch {
+		case p.holder != nil:
+		case o.expired(p):
+			o.expiredPromises++
+			delete(o.promises, p.promiseKey)
+			continue
+		case !o.exempt(p):
+			o.broken = fmt.Errorf("step %d at %v: nobody holds %+v", o.c.steps, o.c.now.Sub(start), *p)
+			o.list = append(kept, o.list[i:]...)
+			return
+		}
+		kept = append(kept, p)
+	}
+	o.list = kept
 }
 
 func (o *oracle) findHolder(p *promise) *Pod {
@@ -142,6 +173,18 @@ func (o *oracle) exempt(p *promise) bool {
 		return false
 	}
 	return !p.version.After(o.evicted[p.promiseKey])
+}
+
+// expired asks whether any pod's clock has passed the promise's TTL, because a node may then
+// drop the entry. NoLoss and NoDeleteLoss speak for a TTL and no longer.
+func (o *oracle) expired(p *promise) bool {
+	expires := time.UnixMilli(p.version.Stamp.UnixMilli()).Add(o.c.ttl(p.table))
+	for _, pod := range o.c.order {
+		if !o.c.now.Add(pod.skew).Before(expires) {
+			return true
+		}
+	}
+	return false
 }
 
 func (o *oracle) holds(pod *Pod, p *promise) bool {
@@ -187,9 +230,12 @@ func (c *Cluster) Delete(p *Pod, table, key string, acks int) *protocol.Write {
 }
 
 func (c *Cluster) witnesses() Witnesses {
-	var w Witnesses
+	w := Witnesses{Expired: c.oracle.expiredPromises}
 	for _, pod := range c.order {
-		w.FreedSinceCompare += pod.Node.Stats().FreedSinceCompare
+		stats := pod.Node.Stats()
+		w.FreedSinceCompare += stats.FreedSinceCompare
+		w.OutboxRefused += stats.OutboxRefused
+		w.OutboxBypassed += stats.OutboxBypassed
 	}
 	for _, p := range c.oracle.list {
 		if v, ok := c.oracle.evicted[p.promiseKey]; ok && p.version.After(v) {
