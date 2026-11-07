@@ -27,8 +27,8 @@ import (
 type options struct {
 	shape, commit, namespace, deployment, selector, service string
 
-	pods, rounds, keys, fill, deletes, value int
-	writers, writeRate, readRate, deleteRate int
+	pods, rounds, keys, fill, deletes, pairs, value    int
+	writers, writeRate, readRate, deleteRate, pairRate int
 
 	settle, idle, lead, rolloutLimit time.Duration
 	restart, podReads, expectLoss    bool
@@ -47,6 +47,8 @@ func parse() options {
 	flag.IntVar(&o.keys, "keys", 500, "keys the writers cycle through")
 	flag.IntVar(&o.fill, "fill", 500, "keys written once, before the first round, and never again")
 	flag.IntVar(&o.deletes, "deletes", 50, "keys to delete during each round")
+	flag.IntVar(&o.pairs, "pairs", 50, "keys to Set through one pod and Delete through another during each round")
+	flag.IntVar(&o.pairRate, "pair-rate", 10, "pairs a second")
 	flag.IntVar(&o.value, "value", 64, "bytes in each value")
 	flag.IntVar(&o.writers, "writers", 4, "concurrent writers")
 	flag.IntVar(&o.writeRate, "write-rate", 100, "writes a second, across all writers")
@@ -100,6 +102,7 @@ type driver struct {
 	unread  map[string]int
 	deleted int
 	undone  int
+	windows []time.Duration
 }
 
 func newDriver(o options) *driver {
@@ -332,6 +335,53 @@ func (d *driver) deleter(ctx context.Context, doomed []string) {
 		d.deleted++
 		d.mu.Unlock()
 		d.readBack("Delete", r, promise{key: key, deleted: true})
+	}
+}
+
+// pairer runs setThenDelete on each key in turn.
+func (d *driver) pairer(ctx context.Context, keys []string) {
+	tick := time.NewTicker(time.Second / time.Duration(d.o.pairRate))
+	defer tick.Stop()
+	for _, key := range keys {
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			return
+		}
+		if first, ok := d.randomPod(); ok {
+			if second, ok := d.otherPod(first); ok {
+				d.setThenDelete(first, second, key)
+			}
+		}
+	}
+}
+
+// setThenDelete writes a key through one pod and deletes it through another as soon as the Set
+// returns, then reads it through every pod. The Delete came second, so it must win, and a key
+// that still reads as a value once it settles is a Delete that lost. Both stamps fall between
+// sending the Set and the Delete's answer, so that window is the most they can be apart. On a
+// shared clock a Delete can lose only if the two stamps share a millisecond.
+func (d *driver) setThenDelete(first, second route, key string) {
+	body, _ := json.Marshal(value{Seq: d.seq.Add(1), Pad: d.pad})
+	sent := time.Now()
+	status, text, err := first.send(http.MethodPut, key, body)
+	if err != nil || status != http.StatusOK {
+		d.writeFailed(status, text, err)
+		return
+	}
+	status, text, err = second.send(http.MethodDelete, key, nil)
+	window := time.Since(sent)
+	if err != nil || status != http.StatusOK {
+		d.writeFailed(status, "delete: "+text, err)
+		return
+	}
+	d.truth.deleted(key)
+	d.mu.Lock()
+	d.windows = append(d.windows, window)
+	d.mu.Unlock()
+	kind := "Set through one pod, Delete through another, read through every pod, " + d.window()
+	for _, l := range d.pods.serving() {
+		d.count(d.after, kind, d.judged(d.podRoute(l), promise{key: key, deleted: true}))
 	}
 }
 
@@ -597,6 +647,7 @@ type roundReport struct {
 	Settle          time.Duration
 	Lost            int
 	Resurrected     int
+	PairsUndone     int
 	Dirty           int
 	NoExitLine      int
 	Restarts        int
@@ -643,6 +694,7 @@ func (d *driver) round(ctx context.Context, n int) (*roundReport, error) {
 	began := time.Now()
 	r := &roundReport{Round: n, began: began, LoadBefore: load.avg}
 	workers.Go(func() { d.deleter(work, doomed) })
+	workers.Go(func() { d.pairer(work, keyNames(fmt.Sprintf("%s%d-", pairPrefix, n), d.o.pairs)) })
 	if d.o.restart {
 		d.rolling.Store(true)
 		if out, err := d.pods.kubectl(ctx, "rollout", "restart", "deployment/"+d.o.deployment).CombinedOutput(); err != nil {
@@ -713,7 +765,7 @@ func (r *roundReport) fill(d *driver, v verification, old []life, began time.Tim
 	r.FinalService, r.FinalPods = v.final.summarize(isService), v.final.summarize(isPod)
 	r.Lagged, r.Settle = len(v.lagged), v.took
 	lost, resurrected := v.final.lost()
-	r.Lost, r.Resurrected = len(lost), len(resurrected)
+	r.Lost, r.Resurrected, r.PairsUndone = len(lost), len(resurrected), pairsUndone(resurrected)
 	for _, p := range slices.Concat(lost, resurrected) {
 		fmt.Printf("LOST round=%d %s\n", r.Round, describe(p, v.final))
 	}

@@ -96,6 +96,27 @@ func TestASummaryCountsOnlyTheRoutesItPicks(t *testing.T) {
 	}
 }
 
+func TestOnlyAPairsKeyCountsAsADeleteThatLost(t *testing.T) {
+	resurrected := []promise{
+		{key: pairPrefix + "1-7", deleted: true},
+		{key: "d1-7", deleted: true},
+		{key: pairPrefix + "2-0", deleted: true},
+	}
+	if got := pairsUndone(resurrected); got != 2 {
+		t.Fatalf("%d pairs undone", got)
+	}
+}
+
+func TestAWindowCountsOnlyUnderItsLimit(t *testing.T) {
+	windows := []time.Duration{500 * time.Microsecond, time.Millisecond, 3 * time.Millisecond}
+	if got := under(windows, time.Millisecond); got != 1 {
+		t.Fatalf("%d under 1ms", got)
+	}
+	if got := under(windows, 5*time.Millisecond); got != 3 {
+		t.Fatalf("%d under 5ms", got)
+	}
+}
+
 func TestOverlapSeesALaterWaveStartWhileAnEarlierOneTerminates(t *testing.T) {
 	at := func(s float64) time.Time { return time.Unix(1000, 0).Add(time.Duration(s * float64(time.Second))) }
 	lives := []life{

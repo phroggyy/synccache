@@ -8,7 +8,7 @@ This trial replaces every pod of a real Deployment, again and again, and counts 
 
 1. Writes and acknowledges 50 keys to delete later.
 2. Starts writers on 500 other keys at 100 writes a second, half through the Service and half through a random pod, and reads each key back right after its acknowledgement.
-3. Runs `kubectl rollout restart` and `kubectl rollout status`. It deletes the 50 keys during the rollout, and reads through the Service at 50 reads a second.
+3. Runs `kubectl rollout restart` and `kubectl rollout status`. It deletes the 50 keys during the rollout, and reads through the Service at 50 reads a second. It also sets 50 more keys through one pod and deletes each through another pod as soon as the `Set` returns, then reads each through every pod.
 4. Waits for every old pod to go, and reads each pod's exit line from its log.
 5. Stops the writers and reads every key through the Service and through each pod. A key that lags is read again until it is current on every route, for up to 45s.
 
@@ -34,6 +34,8 @@ bash experiments/kind-rollout/run.sh down
 | `design` | R=3, `WriteAcks: 2`, `maxSurge: 2` | 10 | The promise, on the design's settings |
 | `control` | The same | 3, with no restart | What reads see with no rollout |
 | `recreate` | The same, with a `Recreate` strategy | 1 | That the driver can see a loss. It must lose keys |
+| `tie` | R=3, no `WriteAcks`, 1,000 pairs a round | 3 | Whether a `Delete` right after a `Set` through another pod can lose. A `Set` must return fast for the two stamps to share a millisecond, and a shared clock allows nothing wider |
+| `tie-steady` | The same | 3, with no restart | The same with no rollout |
 | `acks3` | R=3, `WriteAcks: 3` | 5 | What a read right after a write sees when `WriteAcks` equals R |
 | `hold` | The same as `design`, with each drain held open for 10s | 5 | What Kubernetes does while pods terminate |
 | `prestop` | The same as `design`, with a 5s `preStop` sleep | 5 | What a client sees when a pod leaves the Service before it stops listening |
