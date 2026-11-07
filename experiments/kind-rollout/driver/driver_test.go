@@ -77,18 +77,22 @@ func TestALostKeyIsOneNoRouteCouldReturn(t *testing.T) {
 }
 
 func TestASummaryCountsOnlyTheRoutesItPicks(t *testing.T) {
-	live, gone := promise{key: "a", seq: 1}, promise{key: "b", deleted: true}
-	s := newSheet([]string{"service", "pod-1", "pod-2"}, []promise{live, gone})
+	live, gone, once := promise{key: "k1", seq: 1}, promise{key: "d1-1", deleted: true}, promise{key: writtenOncePrefix + "1", seq: 1}
+	s := newSheet([]string{"service", "pod-1", "pod-2"}, []promise{live, gone, once})
 	s.answers[live] = []answer{correct, behind, missing}
 	s.answers[gone] = []answer{correct, correct, failed}
+	s.answers[once] = []answer{correct, correct, behind}
 
 	service := s.summarize(isService)
-	if service.Live != (tally{correct: 1}) || service.Deleted != (tally{correct: 1}) {
+	if service.Live != (tally{correct: 1}) || service.Deleted != (tally{correct: 1}) || service.Still != (tally{correct: 1}) {
 		t.Fatalf("service %+v", service)
 	}
 	pods := s.summarize(isPod)
-	if pods.Live != (tally{behind: 1, missing: 1}) || pods.Deleted != (tally{correct: 1, failed: 1}) {
+	if pods.Live != (tally{behind: 1, missing: 1}) || pods.Deleted != (tally{correct: 1, failed: 1}) || pods.Still != (tally{correct: 1, behind: 1}) {
 		t.Fatalf("pods %+v", pods)
+	}
+	if service.clean() != true || pods.clean() != false {
+		t.Fatal("a summary is clean only when every answer is correct")
 	}
 }
 

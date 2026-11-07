@@ -45,7 +45,7 @@ func parse() options {
 	flag.IntVar(&o.pods, "pods", 5, "replicas the Deployment runs")
 	flag.IntVar(&o.rounds, "rounds", 10, "rollouts in a row")
 	flag.IntVar(&o.keys, "keys", 500, "keys the writers cycle through")
-	flag.IntVar(&o.fill, "fill", 0, "keys written once, before the first round")
+	flag.IntVar(&o.fill, "fill", 500, "keys written once, before the first round, and never again")
 	flag.IntVar(&o.deletes, "deletes", 50, "keys to delete during each round")
 	flag.IntVar(&o.value, "value", 64, "bytes in each value")
 	flag.IntVar(&o.writers, "writers", 4, "concurrent writers")
@@ -578,41 +578,41 @@ func isService(route string) bool { return route == "service" }
 func isPod(route string) bool     { return route != "service" }
 
 type roundReport struct {
-	Round          int
-	Rollout        time.Duration
-	Drained        time.Duration
-	Replaced       int
-	Acked          int
-	Unacked        int
-	DeletesAcked   int
-	DeletesRetried int
-	Keys           int
-	DeletedKeys    int
-	FirstService   summary
-	FirstPods      summary
-	FinalService   summary
-	FinalPods      summary
-	Lagged         int
-	Settle         time.Duration
-	Lost           int
-	Resurrected    int
-	Dirty          int
-	NoExitLine     int
-	Restarts       int
-	Overlap        overlap
-	Path           criticalPath
-	LoadBefore     string
-	LoadAfter      string
-	BusyCPUs       float64
-	Problems       []string
-	Pods           []life `json:"-"`
-	began          time.Time
+	Round           int
+	Rollout         time.Duration
+	Drained         time.Duration
+	Replaced        int
+	Acked           int
+	Unacked         int
+	DeletesAcked    int
+	DeletesRetried  int
+	KeysWrittenOnce int
+	Keys            int
+	DeletedKeys     int
+	FirstService    summary
+	FirstPods       summary
+	FinalService    summary
+	FinalPods       summary
+	Lagged          int
+	Settle          time.Duration
+	Lost            int
+	Resurrected     int
+	Dirty           int
+	NoExitLine      int
+	Restarts        int
+	Overlap         overlap
+	Path            criticalPath
+	LoadBefore      string
+	LoadAfter       string
+	BusyCPUs        float64
+	Problems        []string
+	Pods            []life `json:"-"`
+	began           time.Time
 }
 
 func (r *roundReport) passed() bool {
 	return r.Lost == 0 && r.Resurrected == 0 && r.Dirty == 0 && r.Restarts == 0 && len(r.Problems) == 0 &&
-		r.FinalService.Live.clean() && r.FinalService.Deleted.clean() &&
-		r.FinalPods.Live.clean() && r.FinalPods.Deleted.clean()
+		r.FinalService.clean() && r.FinalPods.clean()
 }
 
 func (d *driver) round(ctx context.Context, n int) (*roundReport, error) {
@@ -718,9 +718,12 @@ func (r *roundReport) fill(d *driver, v verification, old []life, began time.Tim
 		fmt.Printf("LOST round=%d %s\n", r.Round, describe(p, v.final))
 	}
 	for p := range v.final.answers {
-		if p.deleted {
+		switch {
+		case p.deleted:
 			r.DeletedKeys++
-		} else {
+		case isWrittenOnce(p.key):
+			r.KeysWrittenOnce++
+		default:
 			r.Keys++
 		}
 	}
@@ -767,7 +770,7 @@ func (d *driver) run(ctx context.Context) error {
 	}
 	if d.o.fill > 0 {
 		began := time.Now()
-		if err := d.fillKeys(ctx, keyNames("f", d.o.fill)); err != nil {
+		if err := d.fillKeys(ctx, keyNames(writtenOncePrefix, d.o.fill)); err != nil {
 			return err
 		}
 		fmt.Printf("filled keys=%d took=%s\n", d.o.fill, time.Since(began).Round(time.Millisecond))

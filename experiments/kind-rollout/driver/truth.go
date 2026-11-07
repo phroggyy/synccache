@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -102,6 +103,10 @@ func (t *truth) all() []promise {
 	return slices.SortedFunc(maps.Values(t.promises), func(a, b promise) int { return cmp.Compare(a.key, b.key) })
 }
 
+const writtenOncePrefix = "f"
+
+func isWrittenOnce(key string) bool { return strings.HasPrefix(key, writtenOncePrefix) }
+
 // tally counts answers, which the report prints as found, stale, missing, and failed for a live
 // key, and as gone, back, and failed for a deleted one.
 type tally [answers]int
@@ -141,13 +146,17 @@ func (s *sheet) unsettled() []promise {
 	return out
 }
 
-// summary is one route group's view of a sheet.
+// summary is one route group's view of a sheet. Still counts the live keys that were written
+// once and never again, so only a handoff can have kept them. Live counts the rest.
 type summary struct {
-	Live, Deleted tally
+	Still, Live, Deleted tally
 }
+
+func (s summary) clean() bool { return s.Still.clean() && s.Live.clean() && s.Deleted.clean() }
 
 func (s *summary) add(other summary) {
 	for a := range answers {
+		s.Still[a] += other.Still[a]
 		s.Live[a] += other.Live[a]
 		s.Deleted[a] += other.Deleted[a]
 	}
@@ -161,9 +170,12 @@ func (s *sheet) summarize(keep func(route string) bool) summary {
 			if !keep(s.routes[i]) {
 				continue
 			}
-			if p.deleted {
+			switch {
+			case p.deleted:
 				out.Deleted[a]++
-			} else {
+			case isWrittenOnce(p.key):
+				out.Still[a]++
+			default:
 				out.Live[a]++
 			}
 		}
