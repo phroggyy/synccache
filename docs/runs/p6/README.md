@@ -4,10 +4,11 @@ GitHub Actions refused every job while this PR was built, so these logs come fro
 
 ## What ran where
 
-The logs ran on `feat/api` at `44c4eee`, which lets a delete win a tie with a `Set` in its own millisecond. `git diff 44c4eee 85284bf -- '*.go'` changes comments only. The logs ran at three commits, and a tag keeps each on the remote: `p6-trial-first` is `0d49ec8`, `p6-trial-rerun` is `0b829e0`, and `p6-before-fix` is `081bdcf`. Rebased onto `85284bf`, `0b829e0` became `26932b8`, and `git diff 0b829e0 26932b8 -- cmd experiments internal model` is empty.
+The logs ran on `feat/api` at `44c4eee`, which lets a delete win a tie with a `Set` in its own millisecond. `git diff 44c4eee 85284bf -- '*.go'` changes comments only. The logs ran at four commits. A tag keeps three of them on the remote: `p6-trial-first` is `0d49ec8`, `p6-trial-rerun` is `0b829e0`, and `p6-before-fix` is `081bdcf`. The fourth, `d08896e`, is on this branch. Rebased onto `85284bf`, `0b829e0` became `26932b8`, and `git diff 0b829e0 26932b8 -- cmd experiments internal model` is empty.
 
 - `0d49ec8` ran every shape first.
 - `0b829e0` reran the shapes that stopped on a pair, and ran the two 30 MB shapes. It changes only `run.sh`: every shape counts a pair whose second write lost instead of stopping on it, and each log's header gives the driver's flags. `git diff 0d49ec8 0b829e0 -- cmd experiments/kind-rollout/driver` is empty, so the pods and the driver ran the same binaries.
+- `d08896e` ran only `gap.log`. It adds the driver's `-pair-gap` flag and the `gap` shape, and `git diff 0b829e0 d08896e -- cmd internal` is empty.
 - `081bdcf` is the same driver on the base before the fix, `6ef9802`. `git diff 081bdcf 0d49ec8 -- cmd experiments` is empty. It ran only `tie-steady-before.log`, to show the driver can see the bug the fix removes.
 
 To check that a later commit runs the same code, run `git diff p6-trial-rerun COMMIT -- cmd internal experiments/kind-rollout/driver`. `run.sh image` builds the image from the commit it runs at, tags the image with it, and refuses uncommitted code, so the `image` line of each log names what the pods ran. The trial ran from a clean checkout of each commit.
@@ -28,6 +29,7 @@ The cluster is kind v0.32.0 with Kubernetes v1.36.1, one control plane and one w
 | `tie-steady-before.log` | `081bdcf` | `tie-steady`, on the base before the fix | 3 | 15.2 to 18.5 | 2.45 | 0.46 |
 | `size-r3.log` | `0b829e0` | R=3, `WriteAcks: 2`, about 30 MB charged a pod | 3 | 20.0 to 22.7 | 2.49 | 0.41 |
 | `size-r1.log` | `0b829e0` | R=1, no `WriteAcks`, about 30 MB charged a pod | 3 | 17.0 to 18.7 | 2.48 | 0.51 |
+| `gap.log` | `d08896e` | `design`, with 200 pairs a round, 3ms between a pair's writes, failing on any pair that loses | 10 | 11.3 to 27.2 | 2.12 | 0.48 |
 | `design-first-failed.log` | `0d49ec8` | `design`, stopped on a pair | 4 | 13.2 to 24.4 | 2.83 | 0.55 |
 | `acks3-first-failed.log` | `0d49ec8` | `acks3`, stopped on a pair | 1 | 17.8 | 2.62 | 0.29 |
 | `r1-first-failed.log` | `0d49ec8` | `r1`, stopped on a pair | 1 | 15.6 | 2.91 | 0.28 |
