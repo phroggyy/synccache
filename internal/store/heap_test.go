@@ -19,7 +19,7 @@ const (
 	exactFactor = 1.05
 	// emptyHeap is a table's 1024 shards. fixedHeap adds what their maps cost once each
 	// holds a few entries, which is 250 to 500 bytes whatever the entries weigh.
-	emptyHeap = 620_000
+	emptyHeap = 640_000
 	fixedHeap = 1_100_000
 	turnovers = 4
 )

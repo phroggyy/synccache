@@ -18,14 +18,14 @@ import (
 )
 
 var (
-	ErrNoTTL    = errors.New("store: a table needs a TTL of at least 1ms")
-	ErrMergeLRU = errors.New("store: a merge table cannot use LRU eviction")
+	ErrNoTTL    = errors.New("synccache: a table needs a TTL of at least 1ms")
+	ErrMergeLRU = errors.New("synccache: a merge table cannot use LRU eviction")
 
 	ErrSealed         = errors.New("store: shard is sealed")
 	ErrFreed          = errors.New("store: shard was freed after it was compared")
-	ErrFull           = errors.New("store: table is at MaxBytes")
-	ErrAhead          = errors.New("store: stamp is too far ahead of this node's clock")
-	ErrMergeTombstone = errors.New("store: a merge table has no tombstones")
+	ErrFull           = errors.New("synccache: table is at MaxBytes")
+	ErrAhead          = errors.New("synccache: stamp is too far ahead of this node's clock")
+	ErrMergeTombstone = errors.New("synccache: a merge table has no tombstones")
 )
 
 type Eviction uint8
@@ -73,7 +73,8 @@ const (
 // always expires later on every clock, so a tombstone outlives whatever it beat,
 // and a swept key cannot come back from a stale replica.
 //
-// The store keeps Value without copying it, so nobody may change it afterwards.
+// The store keeps Value without copying it, and the outbox and a link's queue keep it too,
+// so nobody may change it afterwards.
 type Entry struct {
 	Key     string
 	Value   []byte
@@ -102,10 +103,12 @@ type Store struct {
 	lru       *lru       // nil unless the table evicts
 	evictions *evictions // nil unless the table evicts
 
-	used        atomic.Int64
-	earliest    atomic.Int64 // no record expires before this, in unix milliseconds
-	nextReclaim atomic.Int64 // unix milliseconds
-	sweeping    sync.Mutex
+	used             atomic.Int64
+	earliest         atomic.Int64 // no record expires before this, in unix milliseconds
+	earliestThisPass atomic.Int64
+	nextReclaim      atomic.Int64 // unix milliseconds
+	sweeping         sync.Mutex
+	cursor           int // the next shard of this pass, guarded by sweeping
 }
 
 func New(cfg Config, clock *version.Clock) (*Store, error) {
@@ -114,6 +117,7 @@ func New(cfg Config, clock *version.Clock) (*Store, error) {
 	}
 	s := &Store{cfg: cfg, clock: clock}
 	s.earliest.Store(math.MaxInt64)
+	s.earliestThisPass.Store(math.MaxInt64)
 	if cfg.Eviction == LRU {
 		s.lru = &lru{}
 		s.evictions = newEvictions(max(minEvictions, cfg.MaxBytes/evictionShare/evictionBytes))
@@ -126,6 +130,8 @@ func New(cfg Config, clock *version.Clock) (*Store, error) {
 }
 
 func (s *Store) Shard(p placement.Partition) *Shard { return &s.shards[p] }
+
+func (s *Store) Bytes() int64 { return s.used.Load() }
 
 // Merges reports whether two writes to a key combine. If so, neither replaces the
 // other, and a queue of writes must not fold them together.
@@ -286,10 +292,40 @@ func (s *Store) Sweep() (removed bool) {
 		return false
 	}
 	defer s.sweeping.Unlock()
-	s.earliest.Store(math.MaxInt64)
-	for i := range s.shards {
-		if s.shards[i].sweep(now) {
+	s.cursor = 0
+	return s.sweepShards(now, len(s.shards))
+}
+
+// SweepNext carries on a pass over the shards for count more shards. A timer calls it under
+// the node's lock, and a whole pass over a large table would hold that lock for tens of
+// milliseconds. Like Sweep, it costs one comparison until a record has really expired.
+func (s *Store) SweepNext(count int) (removed bool) {
+	if !s.sweeping.TryLock() {
+		return false
+	}
+	defer s.sweeping.Unlock()
+	now := s.nowMilli()
+	if s.cursor == 0 && now < s.earliest.Load() {
+		return false
+	}
+	return s.sweepShards(now, count)
+}
+
+// sweepShards moves the pass on. The end of a pass is the only moment earliest can rise,
+// because only then has every record been seen.
+func (s *Store) sweepShards(now int64, count int) (removed bool) {
+	if s.cursor == 0 {
+		s.earliestThisPass.Store(math.MaxInt64)
+	}
+	for range count {
+		if s.shards[s.cursor].sweep(now) {
 			removed = true
+		}
+		s.cursor++
+		if s.cursor == len(s.shards) {
+			s.cursor = 0
+			s.earliest.Store(s.earliestThisPass.Load())
+			break
 		}
 	}
 	return removed
@@ -369,9 +405,14 @@ func (s *Store) nowMilli() int64 { return s.clock.Now().UnixMilli() }
 
 func (s *Store) noteExpiry(r *record) {
 	at := s.expiresAt(r.version)
+	lower(&s.earliest, at)
+	lower(&s.earliestThisPass, at)
+}
+
+func lower(bound *atomic.Int64, to int64) {
 	for {
-		earliest := s.earliest.Load()
-		if at >= earliest || s.earliest.CompareAndSwap(earliest, at) {
+		held := bound.Load()
+		if to >= held || bound.CompareAndSwap(held, to) {
 			return
 		}
 	}
