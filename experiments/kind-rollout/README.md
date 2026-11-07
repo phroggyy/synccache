@@ -12,7 +12,7 @@ This trial replaces every pod of a real Deployment, again and again, and counts 
 4. Waits for every old pod to go, and reads each pod's exit line from its log.
 5. Stops the writers and reads every key through the Service and through each pod. A key that lags is read again until it is current on every route, for up to 45s.
 
-A round fails if any key is lost or still behind, if any deleted key comes back, if any drain relaxed, abandoned data, or left no exit line, if any pod restarted, or if any pod counts the wrong members. The `tie` shapes count a pair whose second write lost, and go on. Deleted keys stay on the list, so a key that returns in a later round fails that round. A failed round stops the run, and the cluster stays up.
+A round fails if any key is lost or still behind, if any deleted key comes back, if any drain relaxed, abandoned data, or left no exit line, if any pod restarted, or if any pod counts the wrong members. A pair whose second write lost is counted apart and does not fail the round, because [the design](../../docs/design.md#versions-and-conflicts) lets a `Delete` and a `Set` in one millisecond go either way in the cases it names. Deleted keys stay on the list, so a key that returns in a later round fails that round. A failed round stops the run, and the cluster stays up.
 
 ## Run it
 
@@ -34,7 +34,7 @@ bash experiments/kind-rollout/run.sh down
 | `design` | R=3, `WriteAcks: 2`, `maxSurge: 2` | 10 | The promise, on the design's settings |
 | `control` | The same | 3, with no restart | What reads see with no rollout |
 | `recreate` | The same, with a `Recreate` strategy | 1 | That the driver can see a loss. It must lose keys |
-| `tie` | R=3, no `WriteAcks`, 1,000 pairs a round | 3 | Whether a `Delete` right after a `Set` through another pod can lose. A `Set` must return fast for the two stamps to share a millisecond, and a shared clock allows nothing wider. The design says some still can, so these shapes count a pair whose second write lost and go on |
+| `tie` | R=3, no `WriteAcks`, 1,000 pairs a round | 3 | Whether a `Delete` right after a `Set` through another pod can lose. A `Set` must return fast for the two stamps to share a millisecond, and a shared clock allows nothing wider. |
 | `tie-steady` | The same | 3, with no restart | The same with no rollout |
 | `acks3` | R=3, `WriteAcks: 3` | 5 | What a read right after a write sees when `WriteAcks` equals R |
 | `hold` | The same as `design`, with each drain held open for 10s | 5 | What Kubernetes does while pods terminate |
