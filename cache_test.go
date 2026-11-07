@@ -425,6 +425,33 @@ func TestDeleteRemovesAKeyFromEveryReplica(t *testing.T) {
 	}
 }
 
+// A replica that has not yet applied a delete still answers with the old value, and this node
+// knows better, so it must not ask.
+func TestADeleteIsAMissOnTheDeletingNodeAtOnce(t *testing.T) {
+	ctx := background(t)
+	caches, tables := cluster(t, 2, simple[int](Replicas(2)))
+	for i := range 200 {
+		key := "k" + strconv.Itoa(i)
+		if err := tables[0].Set(ctx, key, 1); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, key+" to reach the replica", func() bool {
+			held, _ := caches[1].tableStore("t").Get(key)
+			return held != nil
+		})
+		if err := tables[0].Delete(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		asked := caches[0].Stats().RemoteGets
+		if got, ok, err := tables[0].Get(ctx, key); err != nil || ok {
+			t.Fatalf("Get of %s right after its Delete: %d %v %v", key, got, ok, err)
+		}
+		if caches[0].Stats().RemoteGets != asked {
+			t.Fatalf("Get of %s asked the network for a delete this node holds", key)
+		}
+	}
+}
+
 func TestWriteAcksHoldsSetUntilThatManyNodesHoldTheWrite(t *testing.T) {
 	ctx := background(t)
 	caches, tables := cluster(t, 3, func(int) *Table[int] {
