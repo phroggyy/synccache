@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -35,10 +36,14 @@ type Value struct {
 	Pad string `json:"pad,omitempty"`
 }
 
-// exitLine is the last thing serve prints. A driver reads it to judge the drain.
+// exitLine is the last thing serve prints. A driver reads it to judge the drain. Gate is how
+// long the exit gate took to open, so Took less Gate is the leave, and Quiesce is how long the
+// HTTP server took to stop, which the gate waits for.
 type exitLine struct {
 	Event     string `json:"event"`
 	Took      string `json:"took"`
+	Gate      string `json:"gate"`
+	Quiesce   string `json:"quiesce"`
 	Relaxed   int    `json:"relaxed"`
 	Abandoned int    `json:"abandoned"`
 	Writes    int    `json:"writes"`
@@ -66,7 +71,7 @@ type serveOptions struct {
 	gossipPort, dataPort        int
 	dns, peers, secret          string
 	replicas, writeAcks         int
-	ttl, join, drain            time.Duration
+	ttl, join, drain, hold      time.Duration
 	maxBytes                    int64
 	lru                         bool
 }
@@ -87,6 +92,7 @@ func (o *serveOptions) parse(args []string) error {
 	fs.DurationVar(&o.ttl, "ttl", time.Hour, "TTL of the demo table")
 	fs.DurationVar(&o.join, "join", 30*time.Second, "how long Open may wait for a peer")
 	fs.DurationVar(&o.drain, "drain", 25*time.Second, "Shutdown's budget")
+	fs.DurationVar(&o.hold, "hold", 0, "how long a drain's quiesce waits, as slow requests would make it")
 	fs.Int64Var(&o.maxBytes, "max-bytes", 0, "MaxBytes of the demo table")
 	fs.BoolVar(&o.lru, "lru", false, "evict at MaxBytes")
 	return fs.Parse(args)
@@ -113,6 +119,7 @@ func (o *serveOptions) config() (synccache.Config, error) {
 }
 
 func serve(args []string) error {
+	started := time.Now()
 	var o serveOptions
 	if err := o.parse(args); err != nil {
 		return err
@@ -139,6 +146,8 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	lifeLine("opened", started)
+	go announceReady(cache, started)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
@@ -198,10 +207,21 @@ func serve(args []string) error {
 	drain, cancel := context.WithTimeout(context.Background(), o.drain)
 	defer cancel()
 	began := time.Now()
-	report, err := cache.Shutdown(drain, srv.Shutdown)
+	gate := gateTimer(cache, began)
+	var quiesced atomic.Int64
+	report, err := cache.Shutdown(drain, func(ctx context.Context) error {
+		defer func() { quiesced.Store(int64(time.Since(began))) }()
+		select {
+		case <-time.After(o.hold):
+		case <-ctx.Done():
+		}
+		return srv.Shutdown(ctx)
+	})
 	line := exitLine{
 		Event:     "exited",
 		Took:      time.Since(began).Round(time.Millisecond).String(),
+		Gate:      (<-gate).Round(time.Millisecond).String(),
+		Quiesce:   time.Duration(quiesced.Load()).Round(time.Millisecond).String(),
 		Relaxed:   len(report.ShardsRelaxed),
 		Abandoned: len(report.ShardsAbandoned),
 		Writes:    report.WritesAbandoned,
@@ -211,6 +231,30 @@ func serve(args []string) error {
 	}
 	json.NewEncoder(os.Stdout).Encode(line)
 	return err
+}
+
+// lifeLine tells a driver when a step of startup ended, on the process's own clock.
+func lifeLine(event string, since time.Time) {
+	json.NewEncoder(os.Stdout).Encode(exitLine{Event: event, Took: time.Since(since).Round(time.Millisecond).String()})
+}
+
+func announceReady(cache *synccache.Cache, started time.Time) {
+	for cache.Ready() != nil {
+		time.Sleep(5 * time.Millisecond)
+	}
+	lifeLine("serving", started)
+}
+
+// gateTimer reports when this node's phase reaches Gone, which is the moment the gate opens.
+func gateTimer(cache *synccache.Cache, began time.Time) <-chan time.Duration {
+	opened := make(chan time.Duration, 1)
+	go func() {
+		for cache.Stats().Phase != "Gone" {
+			time.Sleep(5 * time.Millisecond)
+		}
+		opened <- time.Since(began)
+	}()
+	return opened
 }
 
 func writeStatus(err error) int {
