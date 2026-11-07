@@ -81,9 +81,6 @@ func TestADeleteBeatsASetInItsOwnMillisecond(t *testing.T) {
 	}
 }
 
-// The mirror of that rule. The Set was acknowledged and now reads as a miss, and that is the
-// rule working: the delete is newer in the one order every replica applies, so it holds the
-// promise as a later write would. The promise stays open, so the delete has to stay held.
 func TestAnAcknowledgedSetADeleteBeatIsCoveredWhileTheDeleteIsHeld(t *testing.T) {
 	for name, config := range map[string]store.Config{
 		"one promise a key":   {TTL: time.Hour},
@@ -156,8 +153,8 @@ func readThrough(t *testing.T, c *Cluster, p *Pod, key string) []byte {
 	return (<-remote.Answers).Value
 }
 
-// Stamps carry order only to a node that holds or reads them, so these rows are what the docs
-// may claim about a second write behind a faster clock, for a Delete and a Set alike.
+// Stamps carry order only to a node that stamped, holds, or read them, so these rows are what the
+// docs may claim about a second write behind a faster clock, for a Delete and a Set alike.
 func TestWhatOrdersASecondWriteBehindAFasterClock(t *testing.T) {
 	seconds := []struct {
 		name   string

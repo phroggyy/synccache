@@ -232,7 +232,8 @@ func TestReceiverAcksWhatItHoldsNewerWithoutAskingForIt(t *testing.T) {
 }
 
 // A sealed shard that holds the Set offers it to a receiver that holds the delete. A receiver
-// that wants what it has already beaten never acks, and the drain stalls on it.
+// that wants what it has already beaten takes the entry again on every attempt, and one lost
+// message restarts the exchange.
 func TestAReceiverHoldingADeleteAcksTheSetItBeatInTheSameMillisecond(t *testing.T) {
 	f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
 	f.synced()

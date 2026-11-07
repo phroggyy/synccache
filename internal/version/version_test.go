@@ -84,9 +84,9 @@ func TestWhatFollowsADeleteBeatsIt(t *testing.T) {
 	}
 }
 
-// Stamps are key-blind, so this is the rule's limit and not a bug in it. Say a node saw a delete
-// of k2 and wrote k1, while another saw a delete of k1 and wrote k2, all in one millisecond.
-// The rule then needs each delete below the write that saw the other, and no order has that.
+// Stamps are key-blind. Say a node saw a delete of k2 and wrote k1, while another saw a delete of
+// k1 and wrote k2, all in one millisecond. Each write must stamp past the delete it saw, so a rule
+// per key would need each delete above the write of its own key, and that is a cycle.
 func TestAWriteThatSawAnyDeleteOfItsMillisecondRanksAmongTheDeletes(t *testing.T) {
 	other, writer, deleter := NewClock(at(epoch)), NewClock(at(epoch)), NewClock(at(epoch))
 	writer.Observe(other.NextDelete())

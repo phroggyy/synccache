@@ -343,8 +343,8 @@ type Stats struct {
 	// Each such write has fewer than R copies until that target has room.
 	FullTargets uint64
 	// StampsRefused counts writes refused for a stamp over 5s ahead, on either side, and read
-	// answers refused for the same reason. A rising count means a bad clock. The cluster loses
-	// those writes, and those answers read as misses.
+	// answers refused for the same reason. A rising count means a clock too far ahead here or
+	// behind on a peer. A write every target refused is lost, and those answers read as misses.
 	StampsRefused uint64
 	// WritesNever counts writes a target can never take, which happens only while a rollout
 	// changes a table's configuration.

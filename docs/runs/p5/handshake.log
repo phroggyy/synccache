@@ -1,0 +1,13 @@
+### before the fix, 6ef9802 at 2026-11-07T20:21:16Z: TestAHandshakeThatFailsSaysWhy, -race, with 3 CPU burners in a 2-CPU container
+pass 1 of 3: exit=1, failures=2
+      2     wire_test.go:571: reason <nil>
+pass 2 of 3: exit=1, failures=5
+      5     wire_test.go:571: reason <nil>
+pass 3 of 3: exit=1, failures=2
+      2     wire_test.go:571: reason <nil>
+### exit=1 at 2026-11-07T20:22:23Z
+### after the fix, a3993d6 at 2026-11-07T20:23:33Z: TestAHandshakeThatFailsSaysWhy, -race, with 3 CPU burners in a 2-CPU container
+pass 1 of 3: exit=0, failures=0
+pass 2 of 3: exit=0, failures=0
+pass 3 of 3: exit=0, failures=0
+### exit=0 at 2026-11-07T20:24:56Z

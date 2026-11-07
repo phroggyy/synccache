@@ -1,0 +1,153 @@
+### option measure at 2026-11-07T19:53:34Z: delprobe, no rollout, R=2, 30s each, background Set rate as named
+$ demo-base delprobe -replicas=2 -generations=0 -run=30s -rate=200 -sweep=35s -base-port=30100
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.002s; background writes acked=7631 background deletes=0; puts=144 put_errors=0 delete_errors=0
+delprobe: deletes=144; some pod returned the deleted value on the first read after the delete in 120 (deleting pod itself in 66; by the deleting pod's phase map[Serving:120]); deletes with any stale read 120; stale for p50=1.403ms p90=10.181ms max=8.017785s; over 100ms: 8; over 1s: 8; still stale at 8s: 8
+delprobe: Set-to-Delete gap under 1ms: 8 of 8 unresolved deletes, 49 of 136 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 55 read as a miss everywhere within 1s, 0 took longer (max 0s), 5 still returned the deleted value at the end: [d0-15 d0-3 d1-4 d2-19 d2-3]
+delprobe: undone: d0-15 seq=55 deleted through pod-5 (Serving) 191µs after its Set, first stale on [pod-1(seq=55) pod-3(seq=55) pod-4(seq=55) pod-5(seq=55)]
+delprobe: undone: d0-3 seq=43 deleted through pod-4 (Serving) 112µs after its Set, first stale on [pod-1(seq=43) pod-2(seq=43) pod-3(seq=43) pod-4(seq=43) pod-5(seq=43)]
+delprobe: undone: d1-4 seq=44 deleted through pod-3 (Serving) 124µs after its Set, first stale on [pod-1(seq=44) pod-2(seq=44) pod-3(seq=44) pod-4(seq=44)]
+delprobe: undone: d2-19 seq=19 deleted through pod-4 (Serving) 122µs after its Set, first stale on [pod-1(seq=19) pod-2(seq=19) pod-3(seq=19) pod-4(seq=19) pod-5(seq=19)]
+delprobe: undone: d2-3 seq=23 deleted through pod-3 (Serving) 289µs after its Set, first stale on [pod-1(seq=23) pod-2(seq=23) pod-3(seq=23) pod-4(seq=23) pod-5(seq=23)]
+exit=0
+$ demo-a delprobe -replicas=2 -generations=0 -run=30s -rate=200 -sweep=35s -base-port=30200
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.01s; background writes acked=6262 background deletes=0; puts=249 put_errors=0 delete_errors=0
+delprobe: deletes=249; some pod returned the deleted value on the first read after the delete in 221 (deleting pod itself in 126; by the deleting pod's phase map[Serving:221]); deletes with any stale read 221; stale for p50=1.167ms p90=4.85ms max=8.005337s; over 100ms: 3; over 1s: 3; still stale at 8s: 3
+delprobe: Set-to-Delete gap under 1ms: 3 of 3 unresolved deletes, 92 of 246 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 58 read as a miss everywhere within 1s, 0 took longer (max 0s), 2 still returned the deleted value at the end: [d0-0 d2-3]
+delprobe: undone: d0-0 seq=80 deleted through pod-3 (Serving) 125µs after its Set, first stale on [pod-2(seq=80) pod-3(seq=80) pod-4(seq=80) pod-5(seq=80)]
+delprobe: undone: d2-3 seq=83 deleted through pod-1 (Serving) 170µs after its Set, first stale on [pod-1(seq=83) pod-2(seq=83) pod-4(seq=83) pod-5(seq=83)]
+exit=0
+$ demo-b delprobe -replicas=2 -generations=0 -run=30s -rate=200 -sweep=35s -base-port=30300
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30s; background writes acked=6149 background deletes=0; puts=332 put_errors=0 delete_errors=0
+delprobe: deletes=332; some pod returned the deleted value on the first read after the delete in 289 (deleting pod itself in 161; by the deleting pod's phase map[Serving:289]); deletes with any stale read 289; stale for p50=1.28ms p90=4.33ms max=32.908ms; over 100ms: 0; over 1s: 0; still stale at 8s: 0
+delprobe: Set-to-Delete gap under 1ms: 0 of 0 unresolved deletes, 130 of 332 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 60 read as a miss everywhere within 1s, 0 took longer (max 0s), 0 still returned the deleted value at the end: []
+exit=0
+$ demo-base delprobe -replicas=2 -generations=0 -run=30s -rate=2000 -sweep=35s -base-port=30400
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.001s; background writes acked=60798 background deletes=0; puts=113 put_errors=0 delete_errors=0
+delprobe: deletes=113; some pod returned the deleted value on the first read after the delete in 88 (deleting pod itself in 46; by the deleting pod's phase map[Serving:88]); deletes with any stale read 88; stale for p50=2.589ms p90=8.001754s max=8.008742s; over 100ms: 9; over 1s: 9; still stale at 8s: 9
+delprobe: Set-to-Delete gap under 1ms: 9 of 9 unresolved deletes, 30 of 104 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 55 read as a miss everywhere within 1s, 0 took longer (max 0s), 5 still returned the deleted value at the end: [d0-11 d1-3 d1-5 d2-11 d2-5]
+delprobe: undone: d0-11 seq=51 deleted through pod-3 (Serving) 98µs after its Set, first stale on [pod-1(seq=51) pod-2(seq=51) pod-3(seq=51) pod-5(seq=51)]
+delprobe: undone: d1-3 seq=23 deleted through pod-1 (Serving) 98µs after its Set, first stale on [pod-1(seq=23) pod-2(seq=23) pod-3(seq=23) pod-4(seq=23) pod-5(seq=23)]
+delprobe: undone: d1-5 seq=25 deleted through pod-3 (Serving) 120µs after its Set, first stale on [pod-1(seq=25) pod-2(seq=25) pod-3(seq=25) pod-4(seq=25) pod-5(seq=25)]
+delprobe: undone: d2-11 seq=31 deleted through pod-4 (Serving) 91µs after its Set, first stale on [pod-1(seq=31) pod-2(seq=31) pod-4(seq=31) pod-5(seq=31)]
+delprobe: undone: d2-5 seq=25 deleted through pod-3 (Serving) 143µs after its Set, first stale on [pod-1(seq=25) pod-2(seq=5) pod-3(seq=5) pod-4(seq=5) pod-5(seq=5)]
+exit=0
+$ demo-a delprobe -replicas=2 -generations=0 -run=30s -rate=2000 -sweep=35s -base-port=30500
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.001s; background writes acked=63833 background deletes=0; puts=229 put_errors=0 delete_errors=0
+delprobe: deletes=229; some pod returned the deleted value on the first read after the delete in 186 (deleting pod itself in 105; by the deleting pod's phase map[Serving:186]); deletes with any stale read 186; stale for p50=1.517ms p90=6.009ms max=8.014858s; over 100ms: 5; over 1s: 5; still stale at 8s: 5
+delprobe: Set-to-Delete gap under 1ms: 5 of 5 unresolved deletes, 64 of 224 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 59 read as a miss everywhere within 1s, 0 took longer (max 0s), 1 still returned the deleted value at the end: [d2-13]
+delprobe: undone: d2-13 seq=53 deleted through pod-4 (Serving) 149µs after its Set, first stale on [pod-2(seq=53) pod-3(seq=53) pod-4(seq=53) pod-5(seq=53)]
+exit=0
+$ demo-b delprobe -replicas=2 -generations=0 -run=30s -rate=2000 -sweep=35s -base-port=30600
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.002s; background writes acked=50915 background deletes=0; puts=345 put_errors=0 delete_errors=0
+delprobe: deletes=345; some pod returned the deleted value on the first read after the delete in 285 (deleting pod itself in 144; by the deleting pod's phase map[Serving:285]); deletes with any stale read 285; stale for p50=1.927ms p90=6.95ms max=47.149ms; over 100ms: 0; over 1s: 0; still stale at 8s: 0
+delprobe: Set-to-Delete gap under 1ms: 0 of 0 unresolved deletes, 115 of 345 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 60 read as a miss everywhere within 1s, 0 took longer (max 0s), 0 still returned the deleted value at the end: []
+exit=0
+### done at 2026-11-07T19:59:29Z
+
+### residual and mirror measure at 2026-11-07T20:00:03Z
+$ /out/r7/bin/demo-a delprobe -replicas=2 -generations=0 -run=30s -rate=2000 -sweep=35s -base-port=30700
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.001s; background writes acked=36681 background deletes=0; puts=250 put_errors=0 delete_errors=0
+delprobe: deletes=250; some pod returned the deleted value on the first read after the delete in 152 (deleting pod itself in 59; by the deleting pod's phase map[Serving:152]); deletes with any stale read 152; stale for p50=2.811ms p90=13.813ms max=8.046927s; over 100ms: 5; over 1s: 5; still stale at
+delprobe: Set-to-Delete gap under 1ms: 5 of 5 unresolved deletes, 47 of 245 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 56 read as a miss everywhere within 1s, 0 took longer (max 0s), 4 still returned the deleted value at the end: [d0-11 d0-19 d1-1 d2-18]
+delprobe: undone: d0-11 seq=71 deleted through pod-2 (Serving) 107µs after its Set, first stale on [pod-2(seq=71) pod-3(seq=71) pod-4(seq=71) pod-5(seq=71)]
+delprobe:   pod-1{kind=write stamp=628995.3 origin=641 value={"seq":71} rank=1 phase=Serving}
+delprobe:   pod-2{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=write stamp=628995.3 origin=641 value={"seq":71} rank=0 phase=Serving}
+delprobe:   pod-5{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe: undone: d0-19 seq=59 deleted through pod-4 (Serving) 149µs after its Set, first stale on [pod-1(seq=59) pod-2(seq=59) pod-3(seq=59) pod-5(seq=59)]
+delprobe:   pod-1{kind=write stamp=618158.1 origin=488 value={"seq":59} rank=0 phase=Serving}
+delprobe:   pod-2{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=write stamp=618158.1 origin=488 value={"seq":59} rank=1 phase=Serving}
+delprobe:   pod-5{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe: undone: d1-1 seq=101 deleted through pod-5 (Serving) 113µs after its Set, first stale on [pod-1(seq=101) pod-2(seq=101) pod-4(seq=101) pod-5(seq=101)]
+delprobe:   pod-1{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-2{kind=write stamp=628957.1 origin=745 value={"seq":101} rank=1 phase=Serving}
+delprobe:   pod-3{kind=write stamp=628957.1 origin=745 value={"seq":101} rank=0 phase=Serving}
+delprobe:   pod-4{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-5{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe: undone: d2-18 seq=78 deleted through pod-2 (Serving) 103µs after its Set, first stale on [pod-1(seq=78) pod-3(seq=78) pod-4(seq=78) pod-5(seq=78)]
+delprobe:   pod-1{kind=write stamp=629865.3 origin=488 value={"seq":78} rank=1 phase=Serving}
+delprobe:   pod-2{kind=write stamp=629865.3 origin=488 value={"seq":78} rank=0 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-5{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+exit=1
+$ /out/r7/bin/demo-b delprobe -replicas=2 -generations=0 -run=30s -rate=200 -delete-rate=500 -sweep=35s -base-port=30800
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30.034s; background writes acked=6904 background deletes=16420; puts=279 put_errors=0 delete_errors=0
+delprobe: deletes=279; some pod returned the deleted value on the first read after the delete in 200 (deleting pod itself in 89; by the deleting pod's phase map[Serving:200]); deletes with any stale read 200; stale for p50=2.067ms p90=8.353ms max=8.004963s; over 100ms: 4; over 1s: 4; still stale at 
+delprobe: Set-to-Delete gap under 1ms: 4 of 4 unresolved deletes, 87 of 275 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 58 read as a miss everywhere within 1s, 0 took longer (max 0s), 2 still returned the deleted value at the end: [d1-0 d2-10]
+delprobe: undone: d1-0 seq=80 deleted through pod-5 (Serving) 151µs after its Set, first stale on [pod-1(seq=80) pod-2(seq=80) pod-3(seq=80) pod-4(seq=80) pod-5(seq=80)]
+delprobe:   pod-1{kind=write stamp=701201.32769 origin=411 value={"seq":80} rank=0 phase=Serving}
+delprobe:   pod-2{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-5{kind=write stamp=701201.32769 origin=411 value={"seq":80} rank=1 phase=Serving}
+delprobe: undone: d2-10 seq=110 deleted through pod-3 (Serving) 194µs after its Set, first stale on [pod-1(seq=110) pod-3(seq=110) pod-4(seq=110) pod-5(seq=110)]
+delprobe:   pod-1{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-2{kind=write stamp=701654.32770 origin=360 value={"seq":110} rank=1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-5{kind=write stamp=701654.32770 origin=360 value={"seq":110} rank=0 phase=Serving}
+exit=1
+$ /out/r7/bin/demo-b delprobe -replicas=2 -generations=0 -run=30s -rate=200 -delete-rate=2000 -sweep=35s -base-port=30900
+delprobe: nodes=5 R=2 acks=0 generations=0 rollout took 30s; background writes acked=6930 background deletes=41108; puts=261 put_errors=0 delete_errors=0
+delprobe: deletes=261; some pod returned the deleted value on the first read after the delete in 174 (deleting pod itself in 67; by the deleting pod's phase map[Serving:174]); deletes with any stale read 174; stale for p50=4.135ms p90=18.802ms max=8.021751s; over 100ms: 4; over 1s: 4; still stale at
+delprobe: Set-to-Delete gap under 1ms: 4 of 4 unresolved deletes, 50 of 257 resolved ones (readback=writer gap=0s)
+delprobe: sweep over 60 deleted keys (0 skipped whose last Set outlived its Delete) through 5 pods for up to 35s: 57 read as a miss everywhere within 1s, 0 took longer (max 0s), 3 still returned the deleted value at the end: [d0-7 d1-11 d2-1]
+delprobe: undone: d0-7 seq=87 deleted through pod-3 (Serving) 127µs after its Set, first stale on [pod-1(seq=87) pod-2(seq=87) pod-3(seq=87) pod-4(seq=87)]
+delprobe:   pod-1{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-2{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=write stamp=769066.32771 origin=639 value={"seq":87} rank=0 phase=Serving}
+delprobe:   pod-5{kind=write stamp=769066.32771 origin=639 value={"seq":87} rank=1 phase=Serving}
+delprobe: undone: d1-11 seq=111 deleted through pod-1 (Serving) 171µs after its Set, first stale on [pod-2(seq=111) pod-3(seq=111) pod-4(seq=111) pod-5(seq=111)]
+delprobe:   pod-1{kind=write stamp=775000.32769 origin=639 value={"seq":111} rank=1 phase=Serving}
+delprobe:   pod-2{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=write stamp=775000.32769 origin=639 value={"seq":111} rank=0 phase=Serving}
+delprobe:   pod-5{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe: undone: d2-1 seq=61 deleted through pod-4 (Serving) 83µs after its Set, first stale on [pod-1(seq=61) pod-2(seq=61) pod-3(seq=61) pod-4(seq=61) pod-5(seq=61)]
+delprobe:   pod-1{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-2{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-3{kind=none stamp=0.0 origin=0 value= rank=-1 phase=Serving}
+delprobe:   pod-4{kind=write stamp=769745.32770 origin=432 value={"seq":61} rank=0 phase=Serving}
+delprobe:   pod-5{kind=write stamp=769745.32770 origin=432 value={"seq":61} rank=1 phase=Serving}
+exit=1
+$ /out/r7/bin/demo-base mirrorprobe -replicas=2 -run=20s -base-port=31000
+mirrorprobe: nodes=5 R=2 workers=3 rate=200 run=20s gap=0s samples=4190
+mirrorprobe: Delete sent to Set answered under 1ms: the Set read as a miss on every pod in 807 of 2118
+mirrorprobe: Delete sent to Set answered under 2ms: the Set read as a miss on every pod in 107 of 629
+mirrorprobe: Delete sent to Set answered under 1h0m0s: the Set read as a miss on every pod in 130 of 1443
+exit=0
+$ /out/r7/bin/demo-b mirrorprobe -replicas=2 -run=20s -base-port=31100
+mirrorprobe: nodes=5 R=2 workers=3 rate=200 run=20s gap=0s samples=5888
+mirrorprobe: Delete sent to Set answered under 1ms: the Set read as a miss on every pod in 3038 of 4120
+mirrorprobe: Delete sent to Set answered under 2ms: the Set read as a miss on every pod in 316 of 818
+mirrorprobe: Delete sent to Set answered under 1h0m0s: the Set read as a miss on every pod in 197 of 950
+exit=0
+### done at 2026-11-07T20:04:42Z
+
+### mirror control at 2026-11-07T20:19:24Z
+$ /out/r7/bin/demo-base mirrorprobe -replicas=2 -run=20s -gap=3ms -base-port=31200
+mirrorprobe: nodes=5 R=2 workers=3 rate=200 run=20s gap=3ms samples=4965
+mirrorprobe: Delete sent to Set answered under 1ms: the Set read as a miss on every pod in 0 of 0
+mirrorprobe: Delete sent to Set answered under 2ms: the Set read as a miss on every pod in 0 of 0
+mirrorprobe: Delete sent to Set answered under 1h0m0s: the Set read as a miss on every pod in 0 of 4965
+exit=0
+$ /out/r7/bin/demo-b mirrorprobe -replicas=2 -run=20s -gap=3ms -base-port=31300
+mirrorprobe: nodes=5 R=2 workers=3 rate=200 run=20s gap=3ms samples=5311
+mirrorprobe: Delete sent to Set answered under 1ms: the Set read as a miss on every pod in 0 of 0
+mirrorprobe: Delete sent to Set answered under 2ms: the Set read as a miss on every pod in 0 of 0
+mirrorprobe: Delete sent to Set answered under 1h0m0s: the Set read as a miss on every pod in 0 of 5311
+exit=0
+### done at 2026-11-07T20:20:20Z

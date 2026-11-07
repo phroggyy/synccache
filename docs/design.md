@@ -13,7 +13,7 @@ synccache is built for a worker tier on Kubernetes that ships a new image every 
 - A graceful rollout loses no acknowledged write, provided a live non-draining node exists and each drain finishes inside its grace period.
 - A node that holds the last copy of data does not exit until another node has acknowledged it, or until its shutdown deadline ends.
 - Reads and writes never wait for a coordinator, because no coordinator exists.
-- Replicas converge. Consistency is eventual. A read is usually a few milliseconds stale, and during a rollout a replica that missed a write can serve the older value until the next anti-entropy pass, up to 30s later. At R=1 there is no replica, and an acknowledged write can instead read as a miss on every pod until a release or a flush lands ([measured](#what-real-processes-add)).
+- Replicas converge. Consistency is eventual. A read is usually a few milliseconds stale, and during a rollout a replica that missed a write can serve the older value until the next anti-entropy pass, up to 30s later. At R=1 there is no replica, and an acknowledged write can instead read as a miss on every pod until a release or a flush lands, even at `WriteAcks: 1` ([measured](#what-real-processes-add)).
 - A node in a key's write set that has reconciled the shard reads its own `Set` and `Delete` at once. [What a `Get` sees right after a write](#what-a-get-sees-right-after-a-write) says what every other node gets, and how `WriteAcks` changes that.
 
 synccache does not promise these things:
@@ -23,6 +23,7 @@ synccache does not promise these things:
 - It does not protect a write from a crash in the moment after you write it. A default `Set` returns once the write is queued, possibly before any owner holds it. `WriteAcks: 1` waits for one holder, and `WriteAcks: 2` also survives one crash during a rollout at R=2.
 - It does not hold a default `Set` forever if nobody has room for it. Such a write waits in the outbox and ends with its TTL. See [what a full cluster does](#what-a-full-cluster-does-to-a-write).
 - It does not count exactly under the default conflict rule. See [versions and conflicts](#versions-and-conflicts).
+- It does not order a `Delete` behind a `Set` when the node you delete through runs behind the writer's clock, and neither does a `Set` behind a `Set`. A `Delete` that loses returns nil, and the value stays until its TTL ends. See [versions and conflicts](#versions-and-conflicts).
 - It does not keep a key that an LRU table evicts. Eviction removes that version from every replica that applies it. See [memory limits](#memory-limits).
 
 ## Existing libraries do not cover rapid rotation
@@ -246,9 +247,10 @@ Each row has a reason.
 - **`WriteAcks: 0` from outside the write set.** The write waits for the next flush, within 5ms, and the `Get` leaves first.
 - **`WriteAcks: 1` from outside the write set.** Every owner took the write, so no read was stale. That is not a promise. One flush sends to every target, and the `Lookup` follows the `Writes` on the first owner's stream, so the first owner answers after it applies the write. The ack can come from the second owner, though. When the first owner refuses the write, as a draining node does, the `Get` read the older state every time.
 - **`WriteAcks: 1` from a node in the write set.** This adds nothing for a reader elsewhere. The node's own apply is the ack, so the call returns before anything leaves.
-- **`WriteAcks` equal to R.** Every owner holds the write before the call returns, or the call fails, so a `Get` on any node reads it. A rollout can still put a node that is pulling at the front of the read order, and that node can answer with an older value until the pull ends.
+- **`WriteAcks: 1` from a node still pulling the shard.** This adds nothing for the node's own reads either. Its copy is the ack, its `Get` asks the read order first, and the `Lookup` leaves before the `Writes` do, so the first owner answers with what it held before the write (`TestANodeStillPullingAcksItsOwnWriteAndReadsPastIt`).
+- **`WriteAcks` equal to R.** R nodes of the write set hold the write before the call returns, or the call fails. With no node joining those are the owners, so a `Get` on any node reads it. A rollout changes that twice. A joining node is in the write set, so its ack can stand in for an owner's, and that owner can answer with the older value until the write reaches it. A node that is pulling can also sit at the front of the read order, and it can answer with an older value until the pull ends.
 
-So a caller who reads through the node it wrote through uses `WriteAcks` of at least 1, because it cannot tell whether that node is in the write set. A caller who reads through any node uses `WriteAcks` equal to R. Reads carry no session, so nothing more is on offer.
+So a caller who reads through the node it wrote through uses `WriteAcks` of at least 1, because it cannot tell whether that node is in the write set. That holds only while no rollout runs. A rollout adds the node still pulling and the first owner that refuses, and both leave that read stale. A caller who reads through any node, or who reads through its own node during a rollout, uses `WriteAcks` equal to R, which narrows a rollout's window and does not close it. Reads carry no session, so nothing more is on offer.
 
 ## Join and sync
 
@@ -280,7 +282,7 @@ Waiting for a view is not waiting for sync. `Open` returns while the node is sti
 5. If a peer refuses, offer further down the rank. Any non-draining member may take a shard, and it passes the shard to the owners later.
 6. When the gate opens, flush, call `memberlist.Leave`, and return the report.
 
-`Set` from your own handlers during a drain writes through synchronously to the write set, and returns `ErrNoCarrier` if nobody acknowledges. So does a `Set` after the node has left. You see the failure, so nothing vanishes silently. `Get` keeps working from the sealed store.
+`Set` from your own handlers during a drain writes through synchronously to the write set, and returns `ErrNoCarrier` if nobody acknowledges. So does a `Set` after the node has left. You see the failure, so nothing vanishes silently. `Get` keeps working. A draining node asks the owners first, because the read order puts them first, and it falls back to its sealed shard.
 
 Exactly this gates exit:
 
@@ -335,6 +337,34 @@ Requiring two receipts narrows this and does not close it. Voiding a node's rece
 ## Versions and conflicts
 
 `Version` is a hybrid logical clock stamp, 48 bits of milliseconds and 16 logical, plus the writer's tag. Every write carries its stamp, so a write that follows another through replication wins whatever the wall clocks say. Two writes that never saw each other order by wall clock, so "most recent" is accurate to clock skew plus replication lag. Stamps more than 5s ahead are refused and counted, so one bad clock cannot pin a key.
+
+A delete stamps the upper half of its millisecond's logical range, at `max(last+1, now) | 1<<15`. A `Set` stamps the lower half unless its clock has already passed a delete. So a delete beats a `Set` of its own millisecond that never saw it, and whatever follows a delete on one clock stamps past it. `Version.After` stays the only comparator, so merge, `Lacks`, the eviction markers, the `Get` fold, and the oracle cannot disagree about which entry won. That matters, because a receiver that keeps a tombstone while `Lacks` calls the value newer asks for that entry on every attempt, which is the shape of the drain that [lost its second acknowledgement](#what-simulation-adds). Before this rule the two stamps tied and the writer's random tag decided. A delete that lost returned nil and changed nothing, and every replica kept the value for its TTL.
+
+I measured two ways to write this rule, on five real processes at R=2 ([`delete-options.log`](runs/p5/delete-options.log), [`delete-measured.log`](runs/p5/delete-measured.log)). In each run, three workers spend 30s doing a `Set` through one pod, a read through that pod until it returns the value, and a `Delete` through another pod at once, while background `Set`s run at the rate shown. About 2 deletes in 5 landed under 1ms after their `Set`. After each delete, the worker reads the key through every pod until none returns it. The table counts deletes some pod still returned 8s later. A delete like that costs its worker the 8s, so runs that undo more deletes make fewer.
+
+| Rule | 200 `Set`s a second | 2,000 `Set`s a second |
+| --- | --- | --- |
+| The tag settles a tie, as before | 8 of 144 | 9 of 113 |
+| A tombstone wins an equal stamp | 3 of 249 | 5 of 229, and 5 of 250 in a second run |
+| A delete stamps the upper half | 0 of 332, and 0 of 326 at this PR's code | 0 of 345, and 0 of 340 at this PR's code |
+
+A tombstone that wins an equal stamp fails once the writer ticks in that millisecond, because the `Set` then beats the delete on stamp and no tie exists. All 4 undone `Set`s the probe printed for that rule carried a logical of 1 or 3. It also needs a comparator that knows an entry's kind at every site that now holds only a `Version`. The upper half has neither problem.
+
+The rule has a price, and it is the mirror of what the rule buys. A `Set` in the same millisecond as another node's `Delete` loses, even if the `Set` came second, and it may have been acknowledged. It reads as a miss. With a `Delete` through one pod and a `Set` through another straight after it, the `Set` read as a miss on every pod in 5,177 of 6,568 pairs that took under 1ms, against 807 of 2,118 when the tag decided. A forced 3ms gap gave 0 of 5,622, and 0 of 4,965 with the tag deciding, so a tie is the only cause. The 79% under the rule is about twice the 38% under the tag, which is what a tag that gave each side half the ties predicts. For a cache that is the right way round. A miss costs a refetch, and a stale value served for a whole TTL costs a wrong answer. The oracle counts that `Set` as covered and not lost, because the delete is newer in the one order every replica applies. An older delete covers nothing, and the promise stays open for as long as a live node must hold the delete ([`model/README.md`](../model/README.md), difference 15).
+
+The rule stops short in one case. A clock knows nothing of keys, so a node that has stamped or applied a delete of any key stamps past it for the rest of that millisecond. Its `Set` can then beat another node's delete of the `Set`'s key, and that delete changes nothing, as before. No stamp can close this. Say node A deletes k1 and node B deletes k2 in one millisecond, node C sees B's delete and writes k1, and node D sees A's delete and writes k2. Each write must stamp past the delete it saw and below the delete it did not, which is a cycle (`TestAWriteThatSawAnyDeleteOfItsMillisecondRanksAmongTheDeletes`). The case needs a delete in the same millisecond on the writer's clock, and every owner that applies a delete or node that reads one takes its stamp, so it grows with the delete rate. With background deletes at about 520 a second, 2 of 269 deletes stayed undone, and at about 2,300 a second, 7 of 167. The probe's own deletes are enough. In a rollout at R=1 with no background deletes, 1 of 140 stayed undone. Each of the 8 undone `Set`s the probe printed carried a logical above 32,768, which is this case and no other.
+
+Clock skew stays open, because the operator chose last-writer-wins and a stamp is a node's own clock. A stamp moves only the clock that made it and the clock of a node that applies it or reads it, through `Clock.Observe` in `Store.Apply`, `Store.Receive`, and `onFound`. So a `Delete` through a node behind the writer's clock can lose to the `Set` it followed, with no tie involved. It returns nil, and the value stays until its TTL ends. A `Set` through that node loses to the earlier `Set` the same way. `TestWhatOrdersASecondWriteBehindAFasterClock` sends a first write through a clock 1s fast, then a second write through each kind of node, as a `Delete` and as a `Set`, with the same result for both.
+
+| Second write goes through | It lands | Why |
+| --- | --- | --- |
+| The node that wrote the first | Yes | One clock orders both |
+| A node whose `Get` returned the first | Yes | The read moved its clock. A read that returned an older value moves nothing (`TestAReadOfAnOlderValueOrdersNothing`) |
+| An owner the first has reached | Yes | Applying the first moved its clock. `WriteAcks` equal to R promises this for every owner only while no node is joining the write set |
+| An owner the first has not reached | No | Its clock has not moved |
+| A node outside the write set, even after `WriteAcks` equal to R | No | Only owners applied the first |
+
+A caller cannot tell which nodes own a key, so the two rows it can always use are the first two.
 
 Last-writer-wins is the default, and it is the right rule when the newest value is the answer, as in the upstream-limit example. It is the wrong rule for counting. Two workers that read 5 and both write 6 lose an increment.
 
@@ -574,6 +604,7 @@ A node with a target that has stopped answering keeps its latency. With one peer
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
 | A target at `MaxBytes` | A write some node holds drops out of the outbox, and the exchange brings it there when it has room. A write nothing else holds waits in the outbox until `MaxOutboxBytes`, and past that `Set` fails with `ErrFull` | No loss where a node holds the write, which has fewer than R copies until then. Otherwise a queued `Set` lasts until a target has room or its TTL ends, and a drain that ends first counts it in `WritesAbandoned` |
 | Bad clock | Past 5s fast, its writes are refused and counted, and its read answers count as misses. A drain that holds such a write takes its budget and ends with `ErrDrainIncomplete`. Under 5s, it wins more conflicts | That pod's writes |
+| Slow clock | Past 5s behind, a node refuses every stamp younger than the gap less 5s, so at 6s behind it refuses stamps under 1s old. It misses those keys on reads and refuses them on replication. `StampsRefused` counts the read on this node and the write on the writer, and a `WriteAcks` caller it refused gets `ErrAhead`. Under 5s, its writes and deletes lose to stamps they followed. See [versions and conflicts](#versions-and-conflicts) | No loss where another owner took the write. That copy reaches the slow node by anti-entropy once the stamp is old enough |
 
 Derived placement gives up some things a coordinator would provide. No node can answer "is every partition at R copies?", so you sum per-node metrics. Nothing damps a flapping pod centrally. Copies move about 1.6x to 1.9x the minimum per rollout (measured in an exploratory placement simulation that is not kept in this repo), which is about 8 MB/s across the cluster on a guessed workload of 1M keys at N=20. I accept all three to keep a rollout from deleting anything the cluster depends on.
 
@@ -641,6 +672,8 @@ Two are rules the code has had from the start, and removing either loses data in
 - A late acknowledgement must not count toward a later seal, because that is a stored receipt. It loses data with no crash.
 - The outbox must not fold a delete into a later write, or no node may hold the delete.
 
+One rule came from real processes, because TLC's versions cannot tie and a simulated oracle sees no read. A delete must beat a `Set` in its own millisecond, or it can return nil and change nothing. `Broken.DeleteStampedAsAWrite` removes that rule, and [versions and conflicts](#versions-and-conflicts) has the measurements.
+
 A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about 2 times in 5 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
 `.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes too long. The 60 mutants before this round took 13 minutes on 2 CPUs, and the 73 of this round took 127 minutes while other containers loaded the VM ([`gates.log`](runs/p5/gates.log)).
@@ -653,26 +686,29 @@ A receiver that frees a shard after comparing it refuses to acknowledge, so that
 
 | Shape | Rounds | Processes replaced | Writes acknowledged | Keys lost | Keys that lagged | Slowest to catch up |
 | --- | --- | --- | --- | --- | --- | --- |
-| R=2 | 5 | 50 | 31,916 | 0 | 0 | |
-| R=2, `WriteAcks: 2`, `SecretKey` | 5 | 50 | 10,702 | 0 | 0 | |
-| R=3, `WriteAcks: 2`, surge 2 | 5 | 50 | 18,730 | 0 | 7 | 25.3s |
-| R=1 | 5 | 50 | 32,410 | 0 | 66 | 1.8s |
-| R=2, drains overlap | 5 | 50 | 35,311 | 0 | 0 | |
-| R=3, surge 2, drains overlap | 5 | 50 | 24,090 | 0 | 5 | 9.3s |
-| R=2, drains overlap, race detector | 2 | 20 | 2,323 | 0 | 0 | |
+| R=2 | 5 | 50 | 31,580 | 0 | 0 | |
+| R=2, `WriteAcks: 2`, `SecretKey` | 5 | 50 | 12,729 | 0 | 0 | |
+| R=3, `WriteAcks: 2`, surge 2 | 5 | 50 | 18,929 | 0 | 0 | |
+| R=1 | 5 | 50 | 30,324 | 0 | 81 | 2.4s |
+| R=1, `WriteAcks: 1` | 5 | 50 | 15,300 | 0 | 78 | 1.7s |
+| R=2, drains overlap | 5 | 50 | 18,842 | 0 | 3 | 1.9s |
+| R=3, surge 2, drains overlap | 5 | 50 | 20,743 | 0 | 1 | 29.1s |
+| R=2, drains overlap, race detector | 2 | 20 | 2,092 | 0 | 0 | |
 
-That is 155,482 acknowledged writes through 320 replacements, with no key lost, no drain relaxed or abandoned, and a median drain of 989ms, of which the leave is about 600ms ([`rollout.log`](runs/p5/rollout.log), 2 CPUs). A key that lagged read older or missing on one or more pods at the first read, and it caught up without help. Writes that failed were never acknowledged, so they promise nothing: the pod hung up during its drain, or a `WriteAcks: 2` write found too few holders.
+That is 150,539 acknowledged writes through 370 replacements, with no key lost, no drain relaxed or abandoned, and a median drain of 990ms, of which the leave is about 600ms ([`rollout.log`](runs/p5/rollout.log), 2 CPUs). A key that lagged read older or missing on one or more pods at the first read, and it caught up without help. Writes that failed were never acknowledged, so they promise nothing: the pod hung up during its drain, or a `WriteAcks: 2` write found too few holders.
 
 At R=2 and R=3, a lagged key is a replica that missed a write. A node that enters a partition's owners pulls once, and a writer whose view lags can send past it until gossip arrives. Only anti-entropy brings that replica up to date, so it can serve the older value for up to 30s. An earlier version of the check waited only 15s and failed on one such key, which is how this came to light. Offering shards to a joiner the moment it turned `Serving` did not help, because a node already `Serving` can enter the owners too ([`lag-before.log`](runs/p5/lag-before.log) has the keys, and each one reached every pod). I kept the design as it is, because the promise is eventual consistency, and made a miss on an owner ask the other nodes, so a lagging replica returns the key and not a miss.
 
-At R=1 there is no replica to be behind, and no other owner to ask. When the one owner lacks the fresh value, every pod reads a miss or the older value, so an acknowledged default write can be unreadable everywhere for a while. It shows up as a miss and not a loss, and the key comes back by itself. The R=1 row lagged in 1 round of 5. A second run lagged in 7 rounds of 12, on the same code with a debug endpoint added, while other containers loaded the VM ([`r1-lag.log`](runs/p5/r1-lag.log)). Together that is 178 lagged keys in 17 rounds, and none lost. The second run printed who held 12 lagged keys a round, which covers 82 of its 112, and it shows two reasons.
+At R=1 there is no replica to be behind, and no other owner to ask. When the one owner lacks the fresh value, every pod reads a miss or the older value, so an acknowledged write can be unreadable everywhere for a while. That holds at `WriteAcks: 1` too, which at R=1 is R. It shows up as a miss and not a loss, and the key comes back by itself. The R=1 row lagged in 3 rounds of 5, and 42 of its 81 lagged keys read as a miss on every pod at the first read. The `WriteAcks: 1` row lagged in 4 rounds of 5, and all 78 of its lagged keys did, and the log does not say which node held them. An earlier run lagged in 7 rounds of 12, on the code before the delete rule with a debug endpoint added, while other containers loaded the VM ([`r1-lag.log`](runs/p5/r1-lag.log)). Its writers never delete, so the rule changes nothing it measured. Together that is 271 lagged keys in 22 rounds, and none lost. The earlier run printed who held 12 lagged keys a round, which covers 82 of its 112, and it shows two reasons.
 
 - For 40 keys a `Serving` node that is not an owner held the fresh copy and the owner did not. A drain can hand a shard to any node that acknowledges, and the read order leaves out a `Serving` non-owner, so the key stays out of reach until that node's release reaches the owner.
 - For 42 keys no node held the fresh value, because the write was still in an outbox, a non-owner's for 30 and the owner's own for 12. The code keeps a write in a node's own outbox until the next flush, and for as long as its local shard is sealed. The log does not say which of those applied.
 
-The driver cannot say how long one key stayed unreadable, because it reads only after the writers stop, and a key may have gone out of reach well before that. What it times is how long after the writers stopped the last key was current on every pod. That took 1.8s in the lagged round of `rollout.log`, where a pass with nothing lagging took 0.7s to 0.9s, and 2.3s to 4.7s in `r1-lag.log`, where such a pass took 1.8s to 6.1s. On that loaded VM a pass alone can outlast the lag, so these runs bound the window only loosely.
+The driver cannot say how long one key stayed unreadable, because it reads only after the writers stop, and a key may have gone out of reach well before that. What it times is how long after the writers stopped the last key was current on every pod. That took 1.2s to 2.4s in the lagged R=1 rounds of `rollout.log`, where a round with nothing lagging took 0.7s to 1.1s, and 2.3s to 4.7s in `r1-lag.log`, where such a pass took 1.8s to 6.1s. On that loaded VM a pass alone can outlast the lag, so these runs bound the window only loosely.
 
-I kept the read order, and a miss does not ask every node. Asking every node would close this window, and it would charge each true miss a message to the whole cluster, to help only while a rollout runs at R=1. A caller that cannot accept this should run at R=2, whose two rows above had no lagged key in this run.
+I kept the read order, and a miss does not ask every node. Asking every node would close this window, and it would charge each true miss a message to the whole cluster, to help only while a rollout runs at R=1. A caller that cannot accept this should run at R=2. Its four rows above lagged 3 keys over 17 rounds, and none of them read as a miss on every pod.
+
+A `Delete` during a rollout settles in milliseconds ([`delete-measured.log`](runs/p5/delete-measured.log)). The probe replaces every pod while three workers write, delete, and then read each deleted key through every pod, draining ones included, in a loop with a 5ms pause. Over three generations at R=2, the last read that still returned a deleted value came at p50 1.2ms and p90 3.2ms after the delete, the slowest at 34ms, and none of 232 deletes stayed undone. Over two generations at R=1, it came at p50 0.8ms and p90 2.3ms, and the slowest that settled took 105ms. One of 140 stayed undone, a `Set` stamped past a delete of its own millisecond, as [versions and conflicts](#versions-and-conflicts) describes.
 
 ## How this design was chosen
 
@@ -700,10 +736,11 @@ The exploration also rejected three other ideas. Raft over membership fails beca
 | Value encoding changes between images | A decode failure counts as a miss, and `Stats` counts it. You version your own value types. |
 | Security between nodes | An optional shared key encrypts gossip, authenticates both ends of the data stream, and seals its frames. Optional TLS with a shared certificate wraps the stream, and `Open` requires `ServerName` and `RootCAs` for it. Mutual TLS is on the roadmap. |
 | A default `Set` nobody can hold | The cap on the outbox decides. See [what a full cluster does](#what-a-full-cluster-does-to-a-write). |
+| A `Delete` and a `Set` in one millisecond | The delete wins, because a miss costs less than a stale value. See [versions and conflicts](#versions-and-conflicts). |
 
 ## Memory limits
 
-Every table has a TTL, and tombstones rely on it. A write expires at its stamp's time plus the TTL, and no entry stores another expiry. A later write therefore expires later on every clock, so a tombstone outlives everything it beat, and a stale replica cannot bring back a key after its tombstone has gone. An entry that has already expired when it arrives needs no holder, so `apply` accepts it and keeps nothing.
+Every table has a TTL, and tombstones rely on it. A write expires at its stamp's time plus the TTL, and no entry stores another expiry. A later write therefore never expires earlier on any clock, so a tombstone lasts as long as everything it beat, and a stale replica cannot bring back a key after its tombstone has gone. An entry that has already expired when it arrives needs no holder, so `apply` accepts it and keeps nothing.
 
 `MaxBytes` caps what one table charges for its entries on one node, and each table chooses what happens at that cap. Each entry is charged its key, its value, and 160 bytes. The charge tracks the heap and is not the heap, so [size a pod](#size-a-pod-from-maxbytes) from the measured bound. Only a write that adds a key can be refused or cause an eviction. A change to a key the node holds and any delete tombstone always apply, because refusing them would leave a stale replica, so these can pass the cap by what they add. The exception is an entry larger than `MaxBytes`, because a replica without that key could never take it. `Set` fails such an entry with `ErrFull` at the call, even for a key the node holds.
 

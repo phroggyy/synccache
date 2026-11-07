@@ -11,7 +11,7 @@ Two tools check the same rules from different sides. TLC searches every interlea
 | `Init` | `protocol.New`, `store.New` | |
 | `AcceptsWrite(n, p)` | `Node.admitWrite` for the phase, and the seal check in `Shard.receive` | Both run under one hold of the shard lock |
 | `Write(p, holders)` | `Node.write`, `Node.applyLocally`, `Node.onWrites`, `Store.Receive` | `acks` of `Set` is `WriteAcks`. See difference 7 |
-| `Delete(p, holders)` | `Node.Delete` into the same path, then `Shard.merge` keeps it through `Shard.shadow` | |
+| `Delete(p, holders)` | `Node.Delete` into the same path, stamped by `Clock.NextDelete`, then `Shard.merge` keeps it through `Shard.shadow` | See difference 15 |
 | `Acks(src, dst, p)` | `dst` side: `Node.admitHandoff`, passed as `admit` to `Shard.Compare` and `Store.Receive`. `src` side: `Node.settle`, which credits an ack only when `n.custody` holds the shard | A draining node has custody of every shard that holds entries, and a release has custody of one |
 | `Sent(src, p)` | `Shard.Read`, which returns a key's delete with its live entry through `Shard.held` | |
 | `Stored(src, dst, p)` | `Shard.merge`, where `evictions.covers` refuses a live entry and never a delete, and `Shard.lacks`, which gives the same answer from a ref | |
@@ -44,6 +44,7 @@ Two tools check the same rules from different sides. TLC searches every interlea
 | `NoRolloutWithRelease` | `Metrics.Releases`, asserted the same way |
 | `NoNewerWriteAfterEviction` | `Witnesses.WritesAboveEviction` |
 | `NoDeleteUnderEntryAfterRollout` | `Witnesses.BuriedDeletes` |
+| No spec property | `Witnesses.WritesCoveredInTheirMillisecond`, because versions in the spec have no milliseconds. See difference 15 |
 
 ## Constants
 
@@ -87,5 +88,6 @@ The rows that must hold are `TestRollout`, with `graceful-*` and `design-*` as i
 12. **Time frees entries.** `Node.Tick` sweeps a slice of each table, and `Shard.sweep` passes over a sealed shard, so nothing frees what a seal froze. The spec has no TTL, and `TestRollout` draws an 800ms TTL to put this beside releases and handoffs. The sweep runs under `Node.mu`, because `Shard.Lacks` proves "holds" under a separate lock from the ack.
 13. **Reads are not in the spec.** `Drain.tla` has no read, so TLC says nothing about what a `Get` returns, and whether a delete wins is tested in `protocol/reads_test.go` and `cache_test.go`. A read takes no node lock and cannot acknowledge anything. It does change two things, and the spec has neither. `Store.Lookup` moves a live entry in LRU order, which decides only what `Store.evict` picks, and the spec's `Evict` may take any partition. `Node.onFound` passes a peer's stamp to `Clock.Observe`, and the spec has no clock.
 14. **A message can die at the boundary.** `peer.decode` refuses a frame no honest peer sends, a full queue drops a message, and a listing past `peer.MaxFrame` never leaves its sender. Each acts as a lost message, which the spec's `Transfer` can already not take. None can earn an ack. A listing past the limit means that exchange never finishes, so that drain ends with `ErrDrainIncomplete`.
+15. **The code picks the order.** The spec's `Write` and `Delete` take the next integer, so two versions never tie. In the code, a delete through one node and a `Set` through another can land in one millisecond with neither having seen the other. `Clock.NextDelete` stamps the delete in the upper half of the millisecond's logical range, so it orders after that `Set` on every replica. `Version.After` stays the only comparator, the order stays total, and `Shard.lacks` still gives the answer `Shard.merge` gives, so `Drain.tla` needs no edit. A `Write` the delete beat was acknowledged and now reads as a miss. The oracle counts the delete as holding the promise, because `NoLoss` says "at its version or newer", and `Witnesses.WritesCoveredInTheirMillisecond` shows that runs reach this state. An older delete holds nothing (`TestAnOlderDeleteCoversNothing`), and the promise stays open while the delete covers it (`TestAnAcknowledgedSetADeleteBeatIsCoveredWhileTheDeleteIsHeld`). `Broken.DeleteStampedAsAWrite` restores the old tie. TLC cannot see that rule, because its versions cannot tie, so `TestADeleteBeatsASetInItsOwnMillisecond` shows the delete losing under it.
 
 The model has no network partition, TTL, or clock, and `simcluster` covers those with `TestFailure*`.

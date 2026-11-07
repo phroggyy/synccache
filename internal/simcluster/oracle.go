@@ -35,8 +35,8 @@ type promise struct {
 //
 // A delete at a newer version holds a write's promise as a later write would. That covers
 // a delete in the write's own millisecond that never saw it, which replicas order after
-// the write, so the write reads as a miss and is not lost. An older delete holds nothing,
-// and the promise stays open, so the delete must itself stay on a live node.
+// the write, so the write reads as a miss and is not lost. The promise stays open, so that
+// delete must itself stay on a live node. An older delete holds nothing.
 //
 // The model counts a write only once a node stores it. The code also acknowledges a
 // default Set while it is queued, so unless Durable is set a live node's outbox counts
@@ -261,8 +261,6 @@ func (c *Cluster) witnesses() Witnesses {
 	return w
 }
 
-// deletedInItsMillisecond asks whether a live node holds a delete of p's key that is newer than
-// p and shares its millisecond.
 func (c *Cluster) deletedInItsMillisecond(p *promise) bool {
 	for _, pod := range c.order {
 		newest, deleted := pod.Stores[p.table].Held(p.key)

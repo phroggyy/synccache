@@ -77,12 +77,36 @@ Any other node reads what the owners hold, so a `Get` right after a default writ
 
 | You read through | Use |
 | --- | --- |
-| The node you wrote through | `WriteAcks` of at least 1 |
-| Any node | `WriteAcks` equal to R |
+| The node you wrote through, while no rollout runs | `WriteAcks` of at least 1 |
+| Any node, or the node you wrote through during a rollout | `WriteAcks` equal to R |
+
+A rollout is what this library is for, and it breaks `WriteAcks` of 1 in two ways. A node that has just entered the write set and is still pulling the shard acknowledges the write with its own copy, then sends the `Lookup` before its `Writes` leave, so the owner answers with the older state. And a first owner that refuses the write, as a draining node does, answers the same way, which happened 20 of 20 times below. `WriteAcks` equal to R narrows that window and does not close it, because a joining node's ack can stand in for an owner's.
 
 On three nodes at R=2, a node outside the write set read the older state 100 of 100 times right after a default `Set` or `Delete`. `WriteAcks: 1` cut that to 0 of 100 while every owner took the write, and it was 20 of 20 when the first owner refused it. A writer in the write set gets nothing from `WriteAcks: 1` for a reader elsewhere, because its own copy is the acknowledgement, so that reader stayed stale 100 of 100 times. `WriteAcks: 2` was 0 of 100 in every case. [The design](docs/design.md#what-a-get-sees-right-after-a-write) has the table and the reasons.
 
-A rollout at R=1 adds one more case. An acknowledged default write can read as a miss on every pod until it reaches the one owner, either because a node the read order leaves out holds the only fresh copy until its release lands, or because the write is still in an outbox. That is a miss and not a loss. Over 17 rounds on real processes, 178 keys did this and none was lost, and the last of them was current on every pod 1.8s to 4.7s after the writers stopped, on a loaded machine. That run cannot time a single key, so [the design](docs/design.md#what-real-processes-add) gives the detail. Use R=2 if a miss during a rollout costs you more than the extra copy.
+A rollout at R=1 adds one more case. An acknowledged write can read as a miss on every pod until it reaches the one owner, either because a node the read order leaves out holds the only fresh copy until its release lands, or because the write is still in an outbox. `WriteAcks: 1`, which is R here, does not prevent it. That is a miss and not a loss. Over 22 rounds on real processes, 271 keys did this and none was lost, 78 of them at `WriteAcks: 1`, and the last of them was current on every pod 1.2s to 4.7s after the writers stopped, on a loaded machine. That run cannot time a single key, so [the design](docs/design.md#what-real-processes-add) gives the detail. Use R=2 if a miss during a rollout costs you more than the extra copy.
+
+### What orders a `Delete` and a `Set`
+
+Every replica keeps the write with the later stamp, so a nil from `Delete` means the delete was queued or acknowledged, and not that the value has gone. A stamp is the writing node's clock, moved forward by every stamp that node has applied or read.
+
+- A delete beats a `Set` of its own millisecond that never saw it. So a `Set` in the same millisecond as another node's `Delete` reads as a miss, even if it was acknowledged. A miss costs a refetch, and a stale value served for a whole TTL costs a wrong answer.
+- That rule fails if the writer has already seen a delete of any key in that millisecond, because its `Set` stamps past that delete. A delete that loses this way returns nil and changes nothing. On five real processes, 2 of 269 deletes stayed undone at about 520 background deletes a second, 7 of 167 at about 2,300, and 0 of 326 with none.
+- A `Delete` through a node behind the writer's clock can lose to the `Set` it followed, with no tie involved, and the value stays until its TTL ends. A `Set` behind a faster clock loses to the earlier `Set` the same way. That is the price of last-writer-wins.
+
+A second write orders after a first only in these cases, for a `Delete` and a `Set` alike:
+
+| Second write goes through | It lands |
+| --- | --- |
+| The node that wrote the first | Yes |
+| A node whose `Get` returned the first | Yes |
+| An owner the first has reached, which `WriteAcks` equal to R promises for every owner while no node is joining | Yes |
+| An owner the first has not reached | No |
+| A node outside the write set, even after `WriteAcks` equal to R | No |
+
+You cannot tell from your code which nodes own a key, so use one of the first two rows when order matters. [The design](docs/design.md#versions-and-conflicts) has the measurements.
+
+### Count across workers
 
 For counting, give each worker its own slot and merge by taking the larger count per slot. `Cache.ID` names the slot.
 
@@ -173,7 +197,7 @@ A two-node cluster at R=2 always exits this way. The one peer gives one acknowle
 | `OutboxRefused` | Writes nobody held failed with `ErrFull`, because the outbox reached `MaxOutboxBytes`. Your targets are full or unreachable. |
 | `OutboxBypassed` | Writes this node holds skipped the outbox at the cap. Other owners get them from the next anti-entropy pass, every 30s. |
 | `FullTargets` | A write has fewer than R copies until a target at `MaxBytes` has room. `WriteAcks` then fails with `ErrTooFewAcks`. |
-| `StampsRefused` | A clock runs over 5s ahead, and those writes are lost. Fix the clock. |
+| `StampsRefused` | A clock runs over 5s ahead of a peer's. A write every target refused is lost, and a node over 5s behind misses fresh keys. Fix the clock. |
 | `DialFailures`, `HandshakeFailures` | A peer is unreachable or misconfigured. `LastDialError` says why. |
 | `DecodeFailures` | An image cannot read another image's values. |
 | `BadFrames`, `BadHandshakes`, `BadMeta` | A broken or hostile peer is on your network. |

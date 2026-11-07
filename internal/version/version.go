@@ -10,7 +10,8 @@ const MaxAhead = 5 * time.Second
 const (
 	logicalBits = 16
 	// deleteHalf is the upper half of a millisecond's logical range. A delete stamps inside
-	// it, so it orders after every write of that millisecond that has not seen a delete.
+	// it, so it orders after a write of that millisecond that has not seen a delete. A writer
+	// reaches it alone only after 1<<15 stamps in one millisecond.
 	deleteHalf = 1 << (logicalBits - 1)
 )
 
@@ -47,8 +48,8 @@ func (c *Clock) Next() Stamp { return c.tick(0) }
 
 // NextDelete stamps a delete. The bit is set on top of the clock's next value and not on the
 // wall clock's, because a clock that observed a stamp from a faster node runs ahead of its own
-// wall clock. Everything after it still ticks past it, and it costs no milliseconds, so deletes
-// cannot push a clock toward MaxAhead.
+// wall clock. Everything after it still ticks past it, and the bit touches only logical bits, so
+// a delete never carries by itself.
 func (c *Clock) NextDelete() Stamp { return c.tick(deleteHalf) }
 
 func (c *Clock) tick(half uint64) Stamp {

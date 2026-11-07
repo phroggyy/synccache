@@ -42,8 +42,8 @@ type Broken struct {
 	// ExactRefs asks for every entry the receiver does not hold byte for byte, so a sealed
 	// shard that has gone stale is sent whole on every attempt.
 	ExactRefs bool
-	// DeleteStampedAsAWrite restores the old tie: a delete and a Set in one millisecond share
-	// a stamp, Origin decides, and a delete that loses is a no-op that returns nil.
+	// DeleteStampedAsAWrite stamps a delete as Next stamps a write, so in one millisecond the
+	// logical count and then Origin decide, and a delete that loses still returns nil.
 	DeleteStampedAsAWrite bool
 }
 

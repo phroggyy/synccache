@@ -202,16 +202,17 @@ func (t *Table[T]) Set(ctx context.Context, key string, value T) error {
 }
 
 // Delete writes a tombstone that lasts one TTL, and every replica applies it unless a newer stamp
-// holds the key. So nil means the delete went out, and not that the value has gone.
+// holds the key. So nil means the delete was queued or acknowledged, and not that the value has
+// gone.
 //
-// A delete beats any Set of its own millisecond stamped by a node that had seen no delete of any
-// key in that millisecond. Otherwise the later stamp wins, and a clock that runs behind loses. A
+// A delete beats a Set of its own millisecond stamped by a node that had seen no delete of any key
+// in that millisecond. Otherwise the later stamp wins, and a clock that runs behind loses. A
 // Delete through a node behind the writer's clock can lose to the Set it followed, and the value
-// stays until its TTL ends. A Set behind a faster clock loses the same way. A second write
-// orders after a first when it goes through the node that wrote the first, through a node whose
-// Get returned the first, or through an owner the first has reached, which WriteAcks equal to R
-// promises for every owner. Otherwise only the wall clocks order it. docs/design.md has the
-// measurements.
+// stays until its TTL ends. A Set behind a faster clock loses the same way. A second write orders
+// after a first when it goes through the node that wrote the first, through a node whose Get
+// returned the first, or through an owner the first has reached. WriteAcks equal to R promises
+// that for every owner only while no node is joining the write set. Otherwise only the wall clocks
+// order it. docs/design.md has the measurements.
 //
 // A merge table has no deletes, so it returns ErrMergeTombstone.
 func (t *Table[T]) Delete(ctx context.Context, key string) error {

@@ -1,486 +1,634 @@
-### rollout at 2026-11-07T08:06:01Z code 82bbc14515d0f83bae440def02959933075a3f3e
+### rollout at 2026-11-07T21:04:24Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
 3
 $ /tmp/bin/demo rollout -rounds=5
-rollout: round=1 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6046 failed=3 lost=0 behind=0 lagged=0 converged=722ms dirty=0 took=17.001s
-rollout: round=1 unacknowledged writes: 3 x the pod hung up
-rollout: round=1 drain: pod-1 took 484ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-2 took 1.992s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 602ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 600ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 1.404s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 812ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 2.076s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 2.014s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6466 failed=2 lost=0 behind=0 lagged=0 converged=729ms dirty=0 took=17.991s
-rollout: round=2 unacknowledged writes: 2 x the pod hung up
-rollout: round=2 drain: pod-1 took 501ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 1.998s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 599ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 2.003s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 1.008s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 993ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 906ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 1.994s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 989ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 2.002s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6150 failed=2 lost=0 behind=0 lagged=0 converged=724ms dirty=0 took=17.184s
-rollout: round=3 unacknowledged writes: 2 x the pod hung up
-rollout: round=3 drain: pod-1 took 507ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-2 took 603ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-3 took 1.198s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-4 took 590ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-5 took 2.392s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-6 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-7 took 1.909s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-8 took 997ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-9 took 2.004s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-10 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6870 failed=2 lost=0 behind=0 lagged=0 converged=806ms dirty=0 took=19.074s
-rollout: round=4 unacknowledged writes: 2 x the pod hung up
-rollout: round=4 drain: pod-1 took 506ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-2 took 1.994s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-3 took 595ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-4 took 2.002s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6740 failed=5 lost=0 behind=0 lagged=0 converged=747ms dirty=0 took=18.848s
+rollout: round=1 unacknowledged writes: 5 x the pod hung up
+rollout: round=1 drain: pod-1 took 467ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 2.004s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 610ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 1.748s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 1.997s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 867ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 1.995s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 830ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 2.159s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6047 failed=4 lost=0 behind=0 lagged=0 converged=787ms dirty=0 took=17.084s
+rollout: round=2 unacknowledged writes: 4 x the pod hung up
+rollout: round=2 drain: pod-1 took 478ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 807ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 785ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 616ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 2.42s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 984ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 1.877s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 1.009s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 971ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 2.02s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6759 failed=12 lost=0 behind=0 lagged=0 converged=838ms dirty=0 took=18.947s
+rollout: round=3 unacknowledged writes: 12 x the pod hung up
+rollout: round=3 drain: pod-1 took 449ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 2.037s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 591ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 1.788s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 2.021s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 839ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 2.045s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 972ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 2.006s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6130 failed=4 lost=0 behind=0 lagged=0 converged=1.175s dirty=0 took=17.658s
+rollout: round=4 unacknowledged writes: 4 x the pod hung up
+rollout: round=4 drain: pod-1 took 489ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 1.981s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 596ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 1.802s, relaxed=0 abandoned=0 writes=0 err=""
 rollout: round=4 drain: pod-5 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-6 took 2s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-7 took 908ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-8 took 1.998s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-9 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-10 took 1.999s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6384 failed=4 lost=0 behind=0 lagged=0 converged=716ms dirty=0 took=17.784s
-rollout: round=5 unacknowledged writes: 4 x the pod hung up
-rollout: round=5 drain: pod-1 took 472ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-2 took 1.999s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-3 took 602ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-4 took 1.799s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-5 took 999ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-6 took 2.014s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-7 took 891ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-8 took 1.001s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-9 took 2s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-10 took 990ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 1.786s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 876ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.802s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 824ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=2 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=5904 failed=14 lost=0 behind=0 lagged=0 converged=1.052s dirty=0 took=17.118s
+rollout: round=5 unacknowledged writes: 14 x the pod hung up
+rollout: round=5 drain: pod-1 took 485ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 594ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 1.18s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 566ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 2.188s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 1.897s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 987ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 1.809s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 949ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 5 rounds kept every acknowledged key
 exit=0
 $ /tmp/bin/demo rollout -rounds=5 -write-acks=2 -secret -base-port=23000
-rollout: round=1 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1998 acked=2993 failed=18 lost=0 behind=0 lagged=0 converged=727ms dirty=0 took=16.801s
-rollout: round=1 unacknowledged writes: 18 x synccache: fewer nodes than asked acknowledged the write
-rollout: round=1 drain: pod-1 took 500ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-2 took 598ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 796ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 601ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 2.397s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 1.007s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 1.899s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 1.013s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 989ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 2.001s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1728 acked=1728 failed=18 lost=0 behind=0 lagged=0 converged=623ms dirty=0 took=15.098s
-rollout: round=2 unacknowledged writes: 18 x synccache: fewer nodes than asked acknowledged the write
-rollout: round=2 drain: pod-1 took 500ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 402ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 600ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 598ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 1.709s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 1.999s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 987ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1916 acked=2051 failed=21 lost=0 behind=0 lagged=0 converged=692ms dirty=0 took=17.144s
-rollout: round=3 unacknowledged writes: 16 x synccache: fewer nodes than asked acknowledged the write; 5 x the pod hung up
-rollout: round=3 drain: pod-1 took 495ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-2 took 1.809s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-3 took 594ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-4 took 595ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-5 took 1.606s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-6 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-7 took 2.093s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-8 took 980ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-9 took 993ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-10 took 1.007s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1481 acked=1481 failed=24 lost=0 behind=0 lagged=0 converged=510ms dirty=0 took=15.364s
-rollout: round=4 unacknowledged writes: 1 x the pod hung up; 23 x synccache: fewer nodes than asked acknowledged the write
-rollout: round=4 drain: pod-1 took 503ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-2 took 2.001s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-3 took 584ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-4 took 591ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-5 took 1.205s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-6 took 1.001s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-7 took 1.109s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-8 took 984ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-9 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-10 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1987 acked=2449 failed=14 lost=0 behind=0 lagged=0 converged=762ms dirty=0 took=15.439s
-rollout: round=5 unacknowledged writes: 11 x synccache: fewer nodes than asked acknowledged the write; 3 x the pod hung up
-rollout: round=5 drain: pod-1 took 497ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-2 took 799ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-3 took 1.002s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-4 took 582ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-5 took 2.391s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-6 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-7 took 1.102s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-8 took 990ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-9 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-10 took 1.009s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1992 acked=3025 failed=19 lost=0 behind=0 lagged=0 converged=1.599s dirty=0 took=16.127s
+rollout: round=1 unacknowledged writes: 12 x synccache: fewer nodes than asked acknowledged the write; 7 x the pod hung up
+rollout: round=1 drain: pod-1 took 423ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 579ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 603ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 565ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 2.189s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 988ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 1.834s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 997ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 848ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 1.005s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1989 acked=2620 failed=23 lost=0 behind=0 lagged=0 converged=979ms dirty=0 took=17.475s
+rollout: round=2 unacknowledged writes: 17 x synccache: fewer nodes than asked acknowledged the write; 6 x the pod hung up
+rollout: round=2 drain: pod-1 took 435ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 603ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 1.797s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 609ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 2.203s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 970ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 1.248s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 974ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1994 acked=3251 failed=19 lost=0 behind=0 lagged=0 converged=1.049s dirty=0 took=17.601s
+rollout: round=3 unacknowledged writes: 14 x synccache: fewer nodes than asked acknowledged the write; 5 x the pod hung up
+rollout: round=3 drain: pod-1 took 490ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 1.996s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 528ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 2.019s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 1.002s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 2.018s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 898ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 984ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 899ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 1.027s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1933 acked=1994 failed=24 lost=0 behind=0 lagged=0 converged=858ms dirty=0 took=15.434s
+rollout: round=4 unacknowledged writes: 17 x synccache: fewer nodes than asked acknowledged the write; 7 x the pod hung up
+rollout: round=4 drain: pod-1 took 618ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 579ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 599ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 1.014s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 1.001s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 831ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 980ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.986s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=2 acks=2 surge=1 overlap=false replaced=10 keys=1830 acked=1839 failed=24 lost=0 behind=0 lagged=0 converged=723ms dirty=0 took=15.961s
+rollout: round=5 unacknowledged writes: 21 x synccache: fewer nodes than asked acknowledged the write; 3 x the pod hung up
+rollout: round=5 drain: pod-1 took 513ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 384ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 412ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 576ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 2.181s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 1.923s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 934ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 5 rounds kept every acknowledged key
 exit=0
 $ /tmp/bin/demo rollout -rounds=5 -replicas=3 -write-acks=2 -surge=2 -base-port=25000
-rollout: round=1 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=1998 acked=3376 failed=9 lost=0 behind=0 lagged=0 converged=655ms dirty=0 took=11.1s
-rollout: round=1 unacknowledged writes: 2 x synccache: fewer nodes than asked acknowledged the write; 7 x the pod hung up
-rollout: round=1 drain: pod-1 took 493ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-2 took 510ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 595ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 1.778s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 815ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 966ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 985ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 888ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 1.102s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=2000 acked=4316 failed=5 lost=0 behind=0 lagged=2 converged=23.283s dirty=0 took=35.356s
-rollout: round=2 lagged: w1-372 acked=872 pod-11=872/true pod-12=372/true pod-13=872/true pod-14=372/true pod-15=372/true
-rollout: round=2 lagged: w0-364 acked=864 pod-11=864/true pod-12=864/true pod-13=864/true pod-14=364/true pod-15=864/true
-rollout: round=2 unacknowledged writes: 5 x the pod hung up
-rollout: round=2 drain: pod-1 took 503ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 513ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 1.766s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 1.786s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 986ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 988ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 2.574s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 906ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 936ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=1999 acked=3793 failed=7 lost=0 behind=0 lagged=0 converged=2.543s dirty=0 took=13.871s
+rollout: round=1 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=1999 acked=3560 failed=4 lost=0 behind=0 lagged=0 converged=718ms dirty=0 took=10.954s
+rollout: round=1 unacknowledged writes: 4 x the pod hung up
+rollout: round=1 drain: pod-1 took 486ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 498ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 573ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 1.544s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 844ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 964ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 972ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 1.064s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 1.097s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 959ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=2000 acked=3714 failed=8 lost=0 behind=0 lagged=0 converged=829ms dirty=0 took=11.506s
+rollout: round=2 unacknowledged writes: 8 x the pod hung up
+rollout: round=2 drain: pod-1 took 425ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 436ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 562ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 582ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 2.195s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 967ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 1.009s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 988ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 1.024s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=2000 acked=4072 failed=7 lost=0 behind=0 lagged=0 converged=925ms dirty=0 took=12.644s
 rollout: round=3 unacknowledged writes: 7 x the pod hung up
-rollout: round=3 drain: pod-1 took 561ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-2 took 591ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-4 took 1.459s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-3 took 1.614s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-5 took 840ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-6 took 966ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-7 took 988ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-8 took 1.757s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-9 took 1.783s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-10 took 1.004s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=1998 acked=3622 failed=11 lost=0 behind=0 lagged=2 converged=25.325s dirty=0 took=36.456s
-rollout: round=4 lagged: w3-154 acked=654 pod-11=154/true pod-12=654/true pod-13=154/true pod-14=154/true pod-15=654/true
-rollout: round=4 lagged: w3-151 acked=651 pod-11=651/true pod-12=151/true pod-13=651/true pod-14=151/true pod-15=151/true
-rollout: round=4 unacknowledged writes: 1 x synccache: fewer nodes than asked acknowledged the write; 10 x the pod hung up
-rollout: round=4 drain: pod-1 took 568ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-2 took 588ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-4 took 627ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-3 took 1.586s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-5 took 817ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-6 took 968ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-1 took 428ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 464ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 523ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 750ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 929ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 812ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 2.993s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 1.017s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 1.034s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 976ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=1998 acked=3624 failed=10 lost=0 behind=0 lagged=0 converged=1.077s dirty=0 took=11.546s
+rollout: round=4 unacknowledged writes: 10 x the pod hung up
+rollout: round=4 drain: pod-1 took 601ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 615ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 559ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 573ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 1.007s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 972ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: round=4 drain: pod-7 took 999ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-8 took 1.584s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-9 took 1.606s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-10 took 1.011s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=2000 acked=3623 failed=3 lost=0 behind=0 lagged=3 converged=19.202s dirty=0 took=30.055s
-rollout: round=5 lagged: w3-90 acked=590 pod-11=590/true pod-12=90/true pod-13=590/true pod-14=90/true pod-15=90/true
-rollout: round=5 lagged: w3-93 acked=593 pod-11=593/true pod-12=593/true pod-13=93/true pod-14=93/true pod-15=93/true
-rollout: round=5 lagged: w0-132 acked=632 pod-11=632/true pod-12=632/true pod-13=632/true pod-14=132/true pod-15=632/true
-rollout: round=5 unacknowledged writes: 3 x the pod hung up
-rollout: round=5 drain: pod-1 took 469ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-2 took 482ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-4 took 580ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-3 took 1.561s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-5 took 813ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-6 took 983ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-7 took 1.01s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-8 took 1.673s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-9 took 1.699s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-10 took 970ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.609s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 1.77s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=3 acks=2 surge=2 overlap=false replaced=10 keys=2000 acked=3959 failed=13 lost=0 behind=0 lagged=0 converged=1.6s dirty=0 took=13.121s
+rollout: round=5 unacknowledged writes: 13 x the pod hung up
+rollout: round=5 drain: pod-2 took 428ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-1 took 2.396s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 548ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 556ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 968ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 954ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 997ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 957ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 1.024s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 973ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 5 rounds kept every acknowledged key
 exit=0
 $ /tmp/bin/demo rollout -rounds=5 -replicas=1 -base-port=24000
-rollout: round=1 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=5293 failed=3 lost=0 behind=0 lagged=66 converged=1.827s dirty=0 took=17.103s
-rollout: round=1 lagged: w3-128 acked=1128 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-370 acked=870 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-419 acked=919 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-269 acked=1269 pod-11=769/true pod-12=769/true pod-13=769/true pod-14=769/true pod-15=769/true
-rollout: round=1 lagged: w1-250 acked=1250 pod-11=750/true pod-12=750/true pod-13=750/true pod-14=750/true pod-15=750/true
-rollout: round=1 lagged: w2-335 acked=835 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-269 acked=1269 pod-11=769/true pod-12=769/true pod-13=769/true pod-14=769/true pod-15=769/true
-rollout: round=1 lagged: w3-340 acked=840 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-203 acked=1203 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-270 acked=1270 pod-11=770/true pod-12=770/true pod-13=770/true pod-14=770/true pod-15=770/true
-rollout: round=1 lagged: w0-303 acked=1303 pod-11=803/true pod-12=803/true pod-13=803/true pod-14=803/true pod-15=803/true
-rollout: round=1 lagged: w1-217 acked=1217 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-314 acked=1314 pod-11=814/true pod-12=814/true pod-13=814/true pod-14=814/true pod-15=814/true
-rollout: round=1 lagged: w3-415 acked=915 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w3-16 acked=1016 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-394 acked=894 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-242 acked=1242 pod-11=742/true pod-12=742/true pod-13=742/true pod-14=742/true pod-15=742/true
-rollout: round=1 lagged: w2-234 acked=1234 pod-11=734/true pod-12=734/true pod-13=734/true pod-14=734/true pod-15=734/true
-rollout: round=1 lagged: w3-292 acked=1292 pod-11=792/true pod-12=792/true pod-13=792/true pod-14=792/true pod-15=792/true
-rollout: round=1 lagged: w3-53 acked=1053 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-248 acked=1248 pod-11=748/true pod-12=748/true pod-13=748/true pod-14=748/true pod-15=748/true
-rollout: round=1 lagged: w3-323 acked=1323 pod-11=823/true pod-12=823/true pod-13=823/true pod-14=823/true pod-15=823/true
-rollout: round=1 lagged: w0-267 acked=1267 pod-11=767/true pod-12=767/true pod-13=767/true pod-14=767/true pod-15=767/true
-rollout: round=1 lagged: w2-306 acked=1306 pod-11=806/true pod-12=806/true pod-13=806/true pod-14=806/true pod-15=806/true
-rollout: round=1 lagged: w2-283 acked=1283 pod-11=783/true pod-12=783/true pod-13=783/true pod-14=783/true pod-15=783/true
-rollout: round=1 lagged: w3-130 acked=1130 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-187 acked=1187 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-310 acked=1310 pod-11=810/true pod-12=810/true pod-13=810/true pod-14=810/true pod-15=810/true
-rollout: round=1 lagged: w3-57 acked=1057 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w3-308 acked=1308 pod-11=808/true pod-12=808/true pod-13=808/true pod-14=808/true pod-15=808/true
-rollout: round=1 lagged: w0-6 acked=1006 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-243 acked=1243 pod-11=743/true pod-12=743/true pod-13=743/true pod-14=743/true pod-15=743/true
-rollout: round=1 lagged: w3-283 acked=1283 pod-11=783/true pod-12=783/true pod-13=783/true pod-14=783/true pod-15=783/true
-rollout: round=1 lagged: w2-49 acked=1049 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-494 acked=994 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w3-197 acked=1197 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-237 acked=1237 pod-11=737/true pod-12=737/true pod-13=737/true pod-14=737/true pod-15=737/true
-rollout: round=1 lagged: w0-5 acked=1005 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w3-80 acked=1080 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-236 acked=1236 pod-11=736/true pod-12=736/true pod-13=736/true pod-14=736/true pod-15=736/true
-rollout: round=1 lagged: w2-218 acked=1218 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-305 acked=1305 pod-11=805/true pod-12=805/true pod-13=805/true pod-14=805/true pod-15=805/true
-rollout: round=1 lagged: w1-294 acked=1294 pod-11=794/true pod-12=794/true pod-13=794/true pod-14=794/true pod-15=794/true
-rollout: round=1 lagged: w3-43 acked=1043 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-397 acked=897 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-368 acked=868 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w3-237 acked=1237 pod-11=737/true pod-12=737/true pod-13=737/true pod-14=737/true pod-15=737/true
-rollout: round=1 lagged: w2-395 acked=895 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w3-303 acked=1303 pod-11=803/true pod-12=803/true pod-13=803/true pod-14=803/true pod-15=803/true
-rollout: round=1 lagged: w2-106 acked=1106 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-106 acked=1106 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-339 acked=839 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-356 acked=856 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-396 acked=896 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w2-452 acked=952 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-453 acked=953 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-280 acked=1280 pod-11=780/true pod-12=780/true pod-13=780/true pod-14=780/true pod-15=780/true
-rollout: round=1 lagged: w3-266 acked=1266 pod-11=766/true pod-12=766/true pod-13=766/true pod-14=766/true pod-15=766/true
-rollout: round=1 lagged: w1-296 acked=1296 pod-11=796/true pod-12=796/true pod-13=796/true pod-14=796/true pod-15=796/true
-rollout: round=1 lagged: w2-286 acked=1286 pod-11=786/true pod-12=786/true pod-13=786/true pod-14=786/true pod-15=786/true
-rollout: round=1 lagged: w1-118 acked=1118 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-78 acked=1078 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w0-289 acked=1289 pod-11=789/true pod-12=789/true pod-13=789/true pod-14=789/true pod-15=789/true
-rollout: round=1 lagged: w0-276 acked=1276 pod-11=776/true pod-12=776/true pod-13=776/true pod-14=776/true pod-15=776/true
-rollout: round=1 lagged: w2-353 acked=853 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 lagged: w1-448 acked=948 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
-rollout: round=1 unacknowledged writes: 3 x the pod hung up
-rollout: round=1 drain: pod-1 took 477ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-2 took 600ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 1.177s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 602ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 2.411s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 808ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 1.078s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 811ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 1.997s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6458 failed=4 lost=0 behind=0 lagged=0 converged=833ms dirty=0 took=18.103s
-rollout: round=2 unacknowledged writes: 4 x the pod hung up
-rollout: round=2 drain: pod-1 took 498ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 2.004s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 605ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 604ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 2.401s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 997ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 1.902s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 2.005s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=8219 failed=9 lost=0 behind=0 lagged=0 converged=677ms dirty=0 took=22.341s
-rollout: round=3 unacknowledged writes: 9 x the pod hung up
-rollout: round=3 drain: pod-1 took 507ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-2 took 2.002s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-3 took 5.793s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-4 took 409ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-5 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-6 took 2.002s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-7 took 906ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-8 took 1.993s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-9 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-10 took 1.807s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6702 failed=2 lost=0 behind=0 lagged=0 converged=745ms dirty=0 took=18.606s
-rollout: round=4 unacknowledged writes: 2 x the pod hung up
-rollout: round=4 drain: pod-1 took 501ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-2 took 2s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-3 took 597ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-4 took 1.804s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-5 took 1.004s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-6 took 2.002s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-7 took 908ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-8 took 2.008s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-9 took 974ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-10 took 1.806s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=5738 failed=2 lost=0 behind=0 lagged=0 converged=890ms dirty=0 took=16.376s
-rollout: round=5 unacknowledged writes: 2 x the pod hung up
-rollout: round=5 drain: pod-1 took 491ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-2 took 1.999s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-3 took 604ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6218 failed=10 lost=0 behind=0 lagged=5 converged=2.432s dirty=0 took=19.155s
+rollout: round=1 lagged: w3-45 acked=1545 pod-11=1045/true pod-12=1045/true pod-13=1045/true pod-14=1045/true pod-15=1045/true
+rollout: round=1 lagged: w0-45 acked=1545 pod-11=1045/true pod-12=1045/true pod-13=1045/true pod-14=1045/true pod-15=1045/true
+rollout: round=1 lagged: w0-17 acked=1517 pod-11=1017/true pod-12=1017/true pod-13=1017/true pod-14=1017/true pod-15=1017/true
+rollout: round=1 lagged: w2-20 acked=1520 pod-11=1020/true pod-12=1020/true pod-13=1020/true pod-14=1020/true pod-15=1020/true
+rollout: round=1 lagged: w2-15 acked=1515 pod-11=1015/true pod-12=1015/true pod-13=1015/true pod-14=1015/true pod-15=1015/true
+rollout: round=1 unacknowledged writes: 10 x the pod hung up
+rollout: round=1 drain: pod-1 took 438ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 583ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 1.803s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 427ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 2.388s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 997ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 1.858s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 973ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 1.998s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 819ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6216 failed=8 lost=0 behind=0 lagged=0 converged=1.086s dirty=0 took=17.799s
+rollout: round=2 unacknowledged writes: 8 x the pod hung up
+rollout: round=2 drain: pod-1 took 459ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 2.001s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 592ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 1.796s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 1.798s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 840ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 1s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 1.792s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 1.004s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6193 failed=18 lost=0 behind=0 lagged=12 converged=2.176s dirty=0 took=19.27s
+rollout: round=3 lagged: w2-474 acked=1474 pod-11=974/true pod-12=974/true pod-13=974/true pod-14=974/true pod-15=974/true
+rollout: round=3 lagged: w3-497 acked=1497 pod-11=997/true pod-12=997/true pod-13=997/true pod-14=997/true pod-15=997/true
+rollout: round=3 lagged: w3-491 acked=1491 pod-11=991/true pod-12=991/true pod-13=991/true pod-14=991/true pod-15=991/true
+rollout: round=3 lagged: w3-10 acked=1510 pod-11=1010/true pod-12=1010/true pod-13=1010/true pod-14=1010/true pod-15=1010/true
+rollout: round=3 lagged: w2-496 acked=1496 pod-11=996/true pod-12=996/true pod-13=996/true pod-14=996/true pod-15=996/true
+rollout: round=3 lagged: w2-4 acked=1504 pod-11=1004/true pod-12=1004/true pod-13=1004/true pod-14=1004/true pod-15=1004/true
+rollout: round=3 lagged: w2-46 acked=1546 pod-11=1046/true pod-12=1046/true pod-13=1046/true pod-14=1046/true pod-15=1046/true
+rollout: round=3 lagged: w0-32 acked=1532 pod-11=1032/true pod-12=1032/true pod-13=1032/true pod-14=1032/true pod-15=1032/true
+rollout: round=3 lagged: w3-474 acked=1474 pod-11=974/true pod-12=974/true pod-13=974/true pod-14=974/true pod-15=974/true
+rollout: round=3 lagged: w1-10 acked=1510 pod-11=1010/true pod-12=1010/true pod-13=1010/true pod-14=1010/true pod-15=1010/true
+rollout: round=3 lagged: w0-491 acked=1491 pod-11=991/true pod-12=991/true pod-13=991/true pod-14=991/true pod-15=991/true
+rollout: round=3 lagged: w1-496 acked=1496 pod-11=996/true pod-12=996/true pod-13=996/true pod-14=996/true pod-15=996/true
+rollout: round=3 unacknowledged writes: 18 x the pod hung up
+rollout: round=3 drain: pod-1 took 437ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 586ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 2.017s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 416ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 2.415s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 993ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 2.035s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 1.002s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 1.74s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6415 failed=13 lost=0 behind=0 lagged=0 converged=1.028s dirty=0 took=18.355s
+rollout: round=4 unacknowledged writes: 13 x the pod hung up
+rollout: round=4 drain: pod-1 took 587ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 1.992s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 607ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 609ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 2.223s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 1.01s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 985ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 1.999s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 1.804s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=5282 failed=10 lost=0 behind=0 lagged=64 converged=2.03s dirty=0 took=16.545s
+rollout: round=5 lagged: w3-140 acked=1140 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-307 acked=1307 pod-11=807/true pod-12=807/true pod-13=807/true pod-14=807/true pod-15=807/true
+rollout: round=5 lagged: w2-216 acked=1216 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-2 acked=1002 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-270 acked=1270 pod-11=770/true pod-12=770/true pod-13=770/true pod-14=770/true pod-15=770/true
+rollout: round=5 lagged: w2-480 acked=980 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-309 acked=1309 pod-11=809/true pod-12=809/true pod-13=809/true pod-14=809/true pod-15=809/true
+rollout: round=5 lagged: w3-75 acked=1075 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-145 acked=1145 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-118 acked=1118 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-294 acked=1294 pod-11=794/true pod-12=794/true pod-13=794/true pod-14=794/true pod-15=794/true
+rollout: round=5 lagged: w2-289 acked=1289 pod-11=789/true pod-12=789/true pod-13=789/true pod-14=789/true pod-15=789/true
+rollout: round=5 lagged: w3-30 acked=1030 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-394 acked=894 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-293 acked=1293 pod-11=793/true pod-12=793/true pod-13=793/true pod-14=793/true pod-15=793/true
+rollout: round=5 lagged: w1-100 acked=1100 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-104 acked=1104 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-445 acked=945 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-473 acked=973 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-1 acked=1001 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-83 acked=1083 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-458 acked=958 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-221 acked=1221 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-134 acked=1134 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-103 acked=1103 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-319 acked=1319 pod-11=819/true pod-12=819/true pod-13=819/true pod-14=819/true pod-15=819/true
+rollout: round=5 lagged: w2-284 acked=1284 pod-11=784/true pod-12=784/true pod-13=784/true pod-14=784/true pod-15=784/true
+rollout: round=5 lagged: w2-311 acked=1311 pod-11=811/true pod-12=811/true pod-13=811/true pod-14=811/true pod-15=811/true
+rollout: round=5 lagged: w0-208 acked=1208 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-424 acked=924 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-417 acked=917 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-399 acked=899 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-244 acked=1244 pod-11=744/true pod-12=744/true pod-13=744/true pod-14=744/true pod-15=744/true
+rollout: round=5 lagged: w3-111 acked=1111 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-279 acked=1279 pod-11=779/true pod-12=779/true pod-13=779/true pod-14=779/true pod-15=779/true
+rollout: round=5 lagged: w0-39 acked=1039 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-39 acked=1039 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-300 acked=1300 pod-11=800/true pod-12=800/true pod-13=800/true pod-14=800/true pod-15=800/true
+rollout: round=5 lagged: w2-15 acked=1015 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-181 acked=1181 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-292 acked=1292 pod-11=792/true pod-12=792/true pod-13=792/true pod-14=792/true pod-15=792/true
+rollout: round=5 lagged: w2-365 acked=865 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-235 acked=1235 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-320 acked=1320 pod-11=820/true pod-12=820/true pod-13=820/true pod-14=820/true pod-15=820/true
+rollout: round=5 lagged: w3-288 acked=1288 pod-11=788/true pod-12=788/true pod-13=788/true pod-14=788/true pod-15=788/true
+rollout: round=5 lagged: w0-170 acked=1170 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-317 acked=1317 pod-11=817/true pod-12=817/true pod-13=817/true pod-14=817/true pod-15=817/true
+rollout: round=5 lagged: w2-54 acked=1054 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-161 acked=1161 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-359 acked=859 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-78 acked=1078 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-10 acked=1010 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-280 acked=1280 pod-11=780/true pod-12=780/true pod-13=780/true pod-14=780/true pod-15=780/true
+rollout: round=5 lagged: w1-172 acked=1172 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-270 acked=1270 pod-11=770/true pod-12=770/true pod-13=770/true pod-14=770/true pod-15=770/true
+rollout: round=5 lagged: w3-61 acked=1061 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-61 acked=1061 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-303 acked=1303 pod-11=803/true pod-12=803/true pod-13=803/true pod-14=803/true pod-15=803/true
+rollout: round=5 lagged: w1-263 acked=1263 pod-11=763/true pod-12=763/true pod-13=763/true pod-14=763/true pod-15=763/true
+rollout: round=5 lagged: w3-112 acked=1112 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-272 acked=1272 pod-11=772/true pod-12=772/true pod-13=772/true pod-14=772/true pod-15=772/true
+rollout: round=5 lagged: w0-202 acked=1202 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-272 acked=1272 pod-11=772/true pod-12=772/true pod-13=772/true pod-14=772/true pod-15=772/true
+rollout: round=5 lagged: w2-166 acked=1166 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 unacknowledged writes: 10 x the pod hung up
+rollout: round=5 drain: pod-1 took 417ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 610ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 421ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: round=5 drain: pod-4 took 605ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-5 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-6 took 1.811s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-7 took 881ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-8 took 2.002s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-9 took 812ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-10 took 1.01s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 1.427s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 1.011s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 1.976s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 815ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 1.999s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 814ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -replicas=1 -write-acks=1 -base-port=26000
+rollout: round=1 nodes=5 R=1 acks=1 surge=1 overlap=false replaced=10 keys=1993 acked=3351 failed=18 lost=0 behind=0 lagged=0 converged=675ms dirty=0 took=17.128s
+rollout: round=1 unacknowledged writes: 14 x synccache: no node acknowledged the write; 4 x the pod hung up
+rollout: round=1 drain: pod-1 took 494ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 575ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 1.996s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 586ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 911ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 833ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 3.599s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 1.006s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=1 acks=1 surge=1 overlap=false replaced=10 keys=1998 acked=2888 failed=23 lost=0 behind=0 lagged=11 converged=1.157s dirty=0 took=17.797s
+rollout: round=2 lagged: w3-247 acked=247 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w0-118 acked=618 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w1-419 acked=419 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w0-452 acked=452 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w3-205 acked=205 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w1-9 acked=509 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w1-394 acked=394 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w2-218 acked=718 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w2-205 acked=705 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w3-105 acked=605 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 lagged: w3-260 acked=260 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=2 unacknowledged writes: 2 x the pod hung up; 21 x synccache: no node acknowledged the write
+rollout: round=2 drain: pod-1 took 482ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 582ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 1.615s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 2.597s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 817ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 891ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 987ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 2.02s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 1.009s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=1 acks=1 surge=1 overlap=false replaced=10 keys=1986 acked=2541 failed=19 lost=0 behind=0 lagged=28 converged=1.552s dirty=0 took=18.068s
+rollout: round=3 lagged: w3-358 acked=358 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-28 acked=528 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-242 acked=242 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-468 acked=468 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-319 acked=319 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-70 acked=570 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-34 acked=534 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-371 acked=371 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-311 acked=311 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-333 acked=333 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-48 acked=548 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-124 acked=124 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-343 acked=343 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-64 acked=564 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w3-280 acked=280 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-13 acked=513 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-70 acked=570 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-110 acked=110 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-357 acked=357 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w3-108 acked=608 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w1-131 acked=131 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-72 acked=572 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-158 acked=158 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w1-264 acked=264 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w3-468 acked=468 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w0-173 acked=173 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-217 acked=217 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-223 acked=223 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 unacknowledged writes: 17 x synccache: no node acknowledged the write; 2 x the pod hung up
+rollout: round=3 drain: pod-1 took 503ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 1.989s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 593ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 1.812s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 913ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 966ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 2.005s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=1 acks=1 surge=1 overlap=false replaced=10 keys=1990 acked=2898 failed=24 lost=0 behind=0 lagged=28 converged=1.7s dirty=0 took=18.332s
+rollout: round=4 lagged: w0-148 acked=648 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-122 acked=622 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-322 acked=322 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w0-383 acked=383 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-108 acked=608 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-350 acked=350 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-160 acked=160 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-499 acked=499 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-161 acked=661 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-241 acked=241 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-301 acked=801 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w0-331 acked=331 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-455 acked=455 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-172 acked=672 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w0-411 acked=411 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-295 acked=795 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-40 acked=540 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-333 acked=333 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-113 acked=613 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-90 acked=590 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-468 acked=468 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-383 acked=383 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w3-309 acked=809 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w0-88 acked=588 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-198 acked=698 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-92 acked=592 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w2-48 acked=548 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 lagged: w1-490 acked=490 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=4 unacknowledged writes: 18 x synccache: no node acknowledged the write; 6 x the pod hung up
+rollout: round=4 drain: pod-1 took 429ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 1.997s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 415ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 598ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 1.608s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 823ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 2.045s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 999ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.813s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 988ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=1 acks=1 surge=1 overlap=false replaced=10 keys=2000 acked=3622 failed=22 lost=0 behind=0 lagged=11 converged=1.699s dirty=0 took=19.813s
+rollout: round=5 lagged: w2-267 acked=767 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-3 acked=503 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-37 acked=537 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-360 acked=860 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-132 acked=632 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-338 acked=838 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-214 acked=714 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w1-428 acked=428 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w2-420 acked=420 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w3-352 acked=852 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 lagged: w0-372 acked=872 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=5 unacknowledged writes: 1 x the pod hung up; 21 x synccache: no node acknowledged the write
+rollout: round=5 drain: pod-1 took 461ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 596ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 617ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 3.785s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 816ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 1.853s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 2.012s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 1.004s, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 5 rounds kept every acknowledged key
 exit=0
 $ /tmp/bin/demo rollout -rounds=5 -overlap -base-port=27000
-rollout: round=1 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=4841 failed=3 lost=0 behind=0 lagged=0 converged=784ms dirty=0 took=14.014s
-rollout: round=1 unacknowledged writes: 3 x the pod hung up
-rollout: round=1 drain: pod-1 took 516ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-2 took 418ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 1.009s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 1.023s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 1.011s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 899ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 990ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 1.595s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 2.592s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=8434 failed=2 lost=0 behind=0 lagged=0 converged=788ms dirty=0 took=22.951s
-rollout: round=2 unacknowledged writes: 2 x the pod hung up
-rollout: round=2 drain: pod-1 took 519ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 505ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 591ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 896ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 889ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 886ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 984ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 990ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 898ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 979ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=8518 failed=6 lost=0 behind=0 lagged=0 converged=773ms dirty=0 took=23.172s
-rollout: round=3 unacknowledged writes: 6 x the pod hung up
-rollout: round=3 drain: pod-1 took 506ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-2 took 487ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-3 took 470ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-4 took 871ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-5 took 869ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-6 took 871ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-7 took 966ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-8 took 872ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-9 took 988ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-10 took 898ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=6775 failed=3 lost=0 behind=0 lagged=0 converged=698ms dirty=0 took=18.764s
-rollout: round=4 unacknowledged writes: 3 x the pod hung up
-rollout: round=4 drain: pod-1 took 497ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-2 took 606ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-4 took 999ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-5 took 1s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-3 took 4.199s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-6 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-7 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-8 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-9 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-10 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=6743 failed=5 lost=0 behind=0 lagged=0 converged=838ms dirty=0 took=18.839s
-rollout: round=5 unacknowledged writes: 5 x the pod hung up
-rollout: round=5 drain: pod-1 took 491ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-2 took 473ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-5 took 868ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-3 took 1.477s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-4 took 2.677s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-6 took 955ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-7 took 864ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-8 took 870ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=3362 failed=12 lost=0 behind=0 lagged=0 converged=833ms dirty=0 took=10.431s
+rollout: round=1 unacknowledged writes: 12 x the pod hung up
+rollout: round=1 drain: pod-1 took 440ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 655ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 463ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 1.254s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 1.048s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 1.246s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 1.05s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 1.007s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 5.623s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=4297 failed=24 lost=0 behind=0 lagged=0 converged=1.144s dirty=0 took=13.054s
+rollout: round=2 unacknowledged writes: 24 x the pod hung up
+rollout: round=2 drain: pod-1 took 486ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 1.447s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 1.241s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 963ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 951ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 954ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 886ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 876ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 905ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 944ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=1993 acked=2652 failed=13 lost=0 behind=0 lagged=3 converged=1.856s dirty=0 took=9.694s
+rollout: round=3 lagged: w3-43 acked=543 pod-11=43/true pod-12=543/true pod-13=43/true pod-14=43/true pod-15=43/true
+rollout: round=3 lagged: w3-111 acked=611 pod-11=111/true pod-12=611/true pod-13=111/true pod-14=111/true pod-15=111/true
+rollout: round=3 lagged: w2-166 acked=666 pod-11=166/true pod-12=666/true pod-13=166/true pod-14=166/true pod-15=166/true
+rollout: round=3 unacknowledged writes: 13 x the pod hung up
+rollout: round=3 drain: pod-1 took 621ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 594ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 494ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 1.072s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 866ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 1.883s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 1.359s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 886ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 992ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 999ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=1991 acked=2589 failed=15 lost=0 behind=0 lagged=0 converged=1.249s dirty=0 took=8.947s
+rollout: round=4 unacknowledged writes: 15 x the pod hung up
+rollout: round=4 drain: pod-1 took 433ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 645ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 622ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 1.008s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 1.019s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 1.017s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 1.012s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 1.415s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 1.008s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=2000 acked=5942 failed=20 lost=0 behind=0 lagged=0 converged=1.333s dirty=0 took=17.422s
+rollout: round=5 unacknowledged writes: 20 x the pod hung up
+rollout: round=5 drain: pod-1 took 449ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 546ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 1.009s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 1.014s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 1.005s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 932ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: round=5 drain: pod-9 took 954ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-10 took 858ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 1.027s, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 5 rounds kept every acknowledged key
 exit=0
 $ /tmp/bin/demo rollout -rounds=5 -replicas=3 -surge=2 -overlap -base-port=29000
-rollout: round=1 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4914 failed=4 lost=0 behind=0 lagged=0 converged=620ms dirty=0 took=14.016s
-rollout: round=1 unacknowledged writes: 4 x the pod hung up
-rollout: round=1 drain: pod-2 took 497ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 467ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 856ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-1 took 5.082s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 864ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 851ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 873ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 973ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 1.011s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 910ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=5824 failed=8 lost=0 behind=0 lagged=0 converged=741ms dirty=0 took=16.408s
-rollout: round=2 unacknowledged writes: 8 x the pod hung up
-rollout: round=2 drain: pod-1 took 498ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 515ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 980ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 883ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 3.594s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 872ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 891ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 895ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 963ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 889ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4126 failed=9 lost=0 behind=0 lagged=2 converged=8.801s dirty=0 took=20.29s
-rollout: round=3 lagged: w0-213 acked=713 pod-11=713/true pod-12=713/true pod-13=713/true pod-14=213/true pod-15=713/true
-rollout: round=3 lagged: w2-218 acked=718 pod-11=718/true pod-12=718/true pod-13=718/true pod-14=218/true pod-15=718/true
-rollout: round=3 unacknowledged writes: 9 x the pod hung up
-rollout: round=3 drain: pod-1 took 487ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-2 took 509ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-3 took 979ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-4 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-5 took 969ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-6 took 1.008s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-7 took 1.022s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-9 took 878ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-8 took 958ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=3 drain: pod-10 took 887ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4279 failed=12 lost=0 behind=0 lagged=3 converged=9.286s dirty=0 took=21.175s
-rollout: round=4 lagged: w1-407 acked=907 pod-11=407/true pod-12=407/true pod-13=907/true pod-14=407/true pod-15=907/true
-rollout: round=4 lagged: w0-419 acked=919 pod-11=919/true pod-12=919/true pod-13=919/true pod-14=419/true pod-15=919/true
-rollout: round=4 lagged: w1-415 acked=915 pod-11=915/true pod-12=915/true pod-13=915/true pod-14=915/true pod-15=415/true
-rollout: round=4 unacknowledged writes: 12 x the pod hung up
-rollout: round=4 drain: pod-1 took 468ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-2 took 482ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-3 took 934ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-4 took 945ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-5 took 840ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-7 took 1.02s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-9 took 921ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-8 took 992ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-10 took 938ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=4 drain: pod-6 took 1.992s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4947 failed=14 lost=0 behind=0 lagged=0 converged=770ms dirty=0 took=14.351s
+rollout: round=1 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=1986 acked=3325 failed=18 lost=0 behind=0 lagged=0 converged=1.456s dirty=0 took=11.087s
+rollout: round=1 unacknowledged writes: 18 x the pod hung up
+rollout: round=1 drain: pod-1 took 601ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 633ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 1.09s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 1.117s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 1.044s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 966ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 984ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 968ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 1.1s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 827ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=5783 failed=17 lost=0 behind=0 lagged=0 converged=985ms dirty=0 took=16.709s
+rollout: round=2 unacknowledged writes: 17 x the pod hung up
+rollout: round=2 drain: pod-1 took 628ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 653ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 430ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 993ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 975ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 958ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 942ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=1999 acked=3312 failed=8 lost=0 behind=0 lagged=0 converged=929ms dirty=0 took=10.362s
+rollout: round=3 unacknowledged writes: 8 x the pod hung up
+rollout: round=3 drain: pod-1 took 443ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 449ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 1.018s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 1.044s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 826ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 993ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 1.03s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 898ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 918ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 907ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4116 failed=15 lost=0 behind=0 lagged=1 converged=29.122s dirty=0 took=40.6s
+rollout: round=4 lagged: w3-432 acked=932 pod-11=932/true pod-12=932/true pod-13=432/true pod-14=432/true pod-15=432/true
+rollout: round=4 unacknowledged writes: 15 x the pod hung up
+rollout: round=4 drain: pod-1 took 599ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 622ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 1.024s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 930ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 1.024s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 1.027s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.057s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 844ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=3 acks=0 surge=2 overlap=true replaced=10 keys=2000 acked=4207 failed=14 lost=0 behind=0 lagged=0 converged=1.166s dirty=0 took=12.835s
 rollout: round=5 unacknowledged writes: 14 x the pod hung up
-rollout: round=5 drain: pod-1 took 418ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-2 took 437ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-4 took 935ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-5 took 822ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-6 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-7 took 1.01s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-3 took 6.125s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-8 took 878ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-9 took 1.013s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=5 drain: pod-10 took 823ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 645ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 992ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 1.02s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 985ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 932ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 976ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-1 took 5.62s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 1.011s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 1.041s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 937ms, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 5 rounds kept every acknowledged key
 exit=0
 $ /tmp/bin/demo-race rollout -rounds=2 -overlap -rate=100 -base-port=31000
-rollout: round=1 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=1149 acked=1149 failed=19 lost=0 behind=0 lagged=0 converged=2.302s dirty=0 took=15.48s
-rollout: round=1 unacknowledged writes: 19 x the pod hung up
-rollout: round=1 drain: pod-2 took 407ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-3 took 941ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-4 took 1.235s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-5 took 1.107s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-1 took 6.664s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-6 took 1.345s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-7 took 1.295s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-8 took 1.606s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-9 took 1.264s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=1 drain: pod-10 took 1.108s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=1174 acked=1174 failed=16 lost=0 behind=0 lagged=0 converged=1.972s dirty=0 took=15.384s
-rollout: round=2 unacknowledged writes: 16 x the pod hung up
-rollout: round=2 drain: pod-1 took 661ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-3 took 959ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-4 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-2 took 5.788s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-5 took 1.172s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-6 took 1.234s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-7 took 1.288s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-8 took 1.401s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-10 took 1.22s, relaxed=0 abandoned=0 writes=0 err=""
-rollout: round=2 drain: pod-9 took 1.814s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=1262 acked=1262 failed=29 lost=0 behind=0 lagged=0 converged=4.901s dirty=0 took=20.287s
+rollout: round=1 unacknowledged writes: 29 x the pod hung up
+rollout: round=1 drain: pod-1 took 897ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 896ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 992ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 1.085s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 1.473s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 1.592s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 1.465s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 1.712s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 1.716s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 1.381s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=2 acks=0 surge=1 overlap=true replaced=10 keys=830 acked=830 failed=18 lost=0 behind=0 lagged=0 converged=2.882s dirty=0 took=13.683s
+rollout: round=2 unacknowledged writes: 18 x the pod hung up
+rollout: round=2 drain: pod-1 took 970ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 863ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 893ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 1.222s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 1.304s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 1.472s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 1.318s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 1.335s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 1.598s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 1.237s, relaxed=0 abandoned=0 writes=0 err=""
 rollout: all 2 rounds kept every acknowledged key
 exit=0
-### rollout done at 2026-11-07T08:16:08Z
+### rollout done at 2026-11-07T21:14:28Z

@@ -75,8 +75,8 @@ func (f *fixture) synced() {
 	f.wire.take()
 }
 
-// So WriteAcks of 1 promises nothing here. The node's own copy is the ack, its Get asks the read
-// order first, and the Lookup leaves before the Writes do.
+// WriteAcks of 1 does not give this node its own write back. The node's own copy is the ack, its
+// Get asks the read order first, and the Lookup leaves before the Writes do.
 func TestANodeStillPullingAcksItsOwnWriteAndReadsPastIt(t *testing.T) {
 	f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving), member("b", phase.Serving), member("c", phase.Serving))
 	f.synced()
