@@ -187,8 +187,8 @@ func TestOneHotKeyHoldsOnePlaceAndNoCrowdOfFinishedWrites(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
 	f.serve()
 	key := notMine(t, f, 1)
-	for range 1000 {
-		f.node.Set("t", key, []byte("v"), 0)
+	for i := range 1000 {
+		f.node.Set("t", key, make([]byte, i%50), 0)
 	}
 	if got := f.node.Queued(); got != 1 {
 		t.Fatalf("%d places for one key", got)

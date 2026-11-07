@@ -55,7 +55,7 @@ func (f *fixture) synced() {
 	f.wire.take()
 }
 
-func TestAnOwnerStillPullingAsksTheReadOrder(t *testing.T) {
+func TestAnOwnerStillPullingAsksTheReadOrderEvenForAKeyItHolds(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving), member("b", phase.Serving))
 	f.synced()
 	if f.node.Phase() != phase.Serving {
@@ -66,21 +66,29 @@ func TestAnOwnerStillPullingAsksTheReadOrder(t *testing.T) {
 	if _, _, remote, _ := f.node.Get("t", stayed); remote != nil {
 		t.Fatal("a hit on a reconciled shard asked the network")
 	}
+
 	f.node.SetView([]placement.Member{member("self", phase.Serving), member("a", phase.Draining), member("b", phase.Draining)})
-	inherited := keysHere(t, f, 1, 400)
-	asked := 0
-	for _, key := range inherited {
-		_, _, remote, err := f.node.Get("t", key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if remote != nil {
-			asked++
-			f.node.EndRead(remote)
-		}
+	if len(f.node.unsynced) == 0 {
+		t.Fatal("this node inherited nothing, so this proves nothing")
 	}
-	if asked == 0 {
-		t.Fatal("this node owns shards it has not pulled, and answered for every one alone")
+	var inherited ShardID
+	for id := range f.node.unsynced {
+		inherited = id
+		break
+	}
+	key := keyInPart(inherited.Part)
+	if _, err := f.store.Apply(entry(key, "partial", stamp(f))); err != nil {
+		t.Fatal(err)
+	}
+	_, hit, remote, err := f.node.Get("t", key)
+	if err != nil || hit || remote == nil {
+		t.Fatalf("an owner still pulling answered alone: %v %v %v", hit, remote, err)
+	}
+	f.node.EndRead(remote)
+
+	f.synced()
+	if _, hit, remote, _ := f.node.Get("t", key); !hit || remote != nil {
+		t.Fatalf("a reconciled shard asked the network for a key it holds: %v %v", hit, remote)
 	}
 }
 

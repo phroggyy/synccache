@@ -934,6 +934,16 @@ func TestConfigRefusesWhatCouldNeverWork(t *testing.T) {
 	}
 }
 
+// The system roots can trust a certificate too, so the self-check alone would pass one. RootCAs
+// must be set whatever those roots say, so that only the shared certificate proves a listener.
+func TestConfigAsksForRootCAsBeforeItChecksTheCertificate(t *testing.T) {
+	cert, _ := selfSigned(t, "x")
+	cfg := Config{TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "x"}}
+	if err := cfg.validate(); err == nil || !strings.Contains(err.Error(), "RootCAs") {
+		t.Fatalf("validate: %v", err)
+	}
+}
+
 func TestConfigTakesASharedCertificateThatTrustsItself(t *testing.T) {
 	cert, pool := selfSigned(t, "x")
 	cfg := Config{TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "x", RootCAs: pool}}

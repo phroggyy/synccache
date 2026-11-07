@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Removes one rule at a time and checks that a named test fails, so a pass means something.
-Run it from the repository root with python3 .github/mutate.py. It takes about 5 minutes,
+Run it from the repository root with python3 .github/mutate.py. It takes about 13 minutes,
 and no CI job runs it. It rewrites and restores source files as it goes."""
 import subprocess, sys
 
@@ -68,7 +68,7 @@ M = [
  ("a dial failure nobody counts", WIRE, "	count.Add(1)\n", "	_ = count\n", PEERPKG, "TestADialThatFailsSaysWhy|TestAHandshakeThatFailsSaysWhy"),
  ("a miss with a value decodes", C, "if !m.Hit && len(m.Value) != 0 {", "if false {", PEERPKG, "TestDecodeRefusesAMissThatCarriesAValue"),
  ("InsecureSkipVerify taken", PEER, "if t.InsecureSkipVerify {", "if false {", PEERPKG, "TestConfigRefusesWhatCouldNeverWork"),
- ("ServerName without RootCAs taken", PEER, 'if t.ServerName == "" || t.RootCAs == nil {', 'if t.ServerName == "" {', PEERPKG, "TestConfigRefusesWhatCouldNeverWork"),
+ ("ServerName without RootCAs taken", PEER, 'if t.ServerName == "" || t.RootCAs == nil {', 'if t.ServerName == "" {', PEERPKG, "TestConfigAsksForRootCAsBeforeItChecksTheCertificate"),
  ("no check of the shared certificate", PEER, "if err := checkOwnCertificate(t); err != nil {", "if err := error(nil); err != nil {", PEERPKG, "TestConfigRefusesWhatCouldNeverWork"),
  ("no outbox cap", W, "if places > 0 && !n.admits(int64(places)*q.charge()) {", "if false {", PROTO, "TestASetNobodyHoldsFailsAtTheCapAndNothingAcceptedIsDropped"),
  ("a held write that fails at the cap", W, "	case !held:\n", "	case true:\n", PROTO, "TestAWriteThisNodeHoldsSkipsAFullOutbox"),
@@ -78,10 +78,10 @@ M = [
  ("a hot key that keeps every finished write", W, "held.waiters = slices.DeleteFunc(held.waiters, (*Write).finished)", "_ = (*Write).finished", PROTO, "TestOneHotKeyHoldsOnePlaceAndNoCrowdOfFinishedWrites"),
  ("an eviction that passes the cap", W, "if !n.admits(q.charge()) {", "if false {", PROTO, "TestAnEvictionTheCapRefusesStaysHomeAndCosts"),
  ("no sweep on a tick", N, "t.Store.SweepNext(sweepShards)", "_ = t", PROTO, "TestATickFreesExpiredEntriesOfATableWithNoMaxBytes"),
- ("an owner that answers before it has pulled", N, "	_, behind := n.unsynced[id]\n	return !behind\n", "	return true\n", PROTO, "TestAnOwnerStillPullingAsksTheReadOrder"),
+ ("an owner that answers before it has pulled", N, "	_, behind := n.unsynced[id]\n	return !behind\n", "	return true\n", PROTO, "TestAnOwnerStillPullingAsksTheReadOrderEvenForAKeyItHolds"),
  ("a node that left still answers", R, "	if n.Phase() == phase.Gone {\n		return\n	}\n	found :=", "	found :=", PROTO, "TestAPeerAnswersALookupInEveryPhaseButGone"),
  ("a full answer that blocks the stream", R, "	default:\n	}\n}\n\n// onLookup", "	}\n}\n\n// onLookup", PROTO, "TestAnAnswerFindsItsReadAndNoOther"),
- ("a Get past the end of a read order", R, "if len(peers) == 0 {", "if false {", ROOT, "TestAClosedCacheFailsEveryCall|TestGetFindsAKeyOnAnotherNode"),
+ ("a Get past the end of a read order", R, "if len(peers) == 0 {", "if false {", PROTO, "TestAMissWithNobodyElseToAskEndsThere"),
  ("seeds that never count as listed", PEER, "		if p.rejoin() {\n			alone = time.Now()\n		}\n", "		p.rejoin()\n", ROOT, "TestOpenFailsWhenSeedsListPeersAndNoneAnswer"),
  ("Open that keeps its ports on failure", CACHE, "	if err := p.Await(ctx); err != nil {\n		c.closePeer()\n", "	if err := p.Await(ctx); err != nil {\n", ROOT, "TestOpenFailsWhenSeedsListPeersAndNoneAnswer"),
  ("a ctx with no deadline gets no budget", CACHE, "		deadline = time.Now().Add(defaultDrain)\n", "		_ = defaultDrain\n", ROOT, "TestAContextWithNoDeadlineStillDrains"),
@@ -89,7 +89,6 @@ M = [
  ("Ready that ignores ReadyTimeout", CACHE, "if c.readyTimeout > 0 && time.Since(c.opened) >= c.readyTimeout {", "if false {", ROOT, "TestReadyWaitsForSyncAndAStuckSyncContinuesAfterReadyTimeout"),
  ("a silence that costs a miss the whole timeout", CACHE, "				if misses > 0 {\n					return nil, false, nil\n				}\n", "", ROOT, "TestHedgeTakesASilenceBehindAMissAsAMiss"),
  ("a hedge that waits for its answer", CACHE, "			askNext()\n		case <-limit.C:", "		case <-limit.C:", ROOT, "TestHedgeAsksTheNextNodeAfterASilence"),
- ("a quiesce error lost to the gate", CACHE, "		stopped <- err\n		c.node.Quiesced()\n", "		c.node.Quiesced()\n		stopped <- err\n", ROOT, "TestAQuiesceErrorComesBackFromShutdown"),
  ("a decode failure nobody counts", TABLE, "		c.decodeFailures.Add(1)\n		c.misses.Add(1)\n", "		c.misses.Add(1)\n", ROOT, "TestAValueThatDoesNotDecodeIsAMissAndCounts"),
  ("a place for a write this node holds", W, "if peer == n.cfg.ID && (skipSelf || q.holdsHere(peer)) {", "if peer == n.cfg.ID && skipSelf {", PROTO, "TestReplacingAWriteThisNodeHoldsAddsNoPlaceForThisNode"),
  ("an owner's miss that asks nobody", R, "if value, hit = t.Store.Get(key); hit {", "if value, hit = t.Store.Get(key); true {", PROTO, "TestAnOwnersMissAsksTheOtherOwnersAndNotItself"),

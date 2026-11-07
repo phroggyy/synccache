@@ -330,7 +330,7 @@ Put the time window in the key, so the TTL removes old slots. Pod churn adds a s
 | | `Replicas(1)` | `Replicas(3)` | `AllNodes` |
 | --- | --- | --- | --- |
 | Memory per node, 1M keys, N=20 (derived) | 10 MB | 30 MB | 200 MB |
-| Reads | usually one hop | usually one hop | always local |
+| Reads | usually one hop | usually one hop | a hit is always local |
 | Crash | loses that node's shards | loses nothing unless all R die within the repair window | loses nothing |
 | Drain | pushes everything it holds | mostly digests and refs | mostly digests and refs |
 | Write fan-out | 1 | 3 | N-1 |
@@ -592,7 +592,7 @@ TLC searches every order of a small model. [`internal/simcluster`](../internal/s
 | Each wave starts before the last is ready | 50,000 | 91M | no loss, and the same for every drain |
 | One crash, with the false acknowledgement below allowed | 50,000 | 229M | no loss |
 
-These are measured, on seeds after 13,000,000, and a run prints the model's witnesses so a pass cannot be empty. They predate the short TTL and the small outbox, so those two draws have only 5,000 schedules of each run behind them ([`gates.log`](runs/p5/gates.log)). A relaxed exit stays possible by design, and a schedule with no crash fails if one happens, so a fresh seed that relaxes is news. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=50000 -timeout=4h`, which took about 40 minutes on 10 busy cores. Seeds start at 1, so that repeats the same schedules. To run seeds nobody has run, use `go test ./internal/simcluster -run TestRollout -seedbase=13000000 -schedules=50000 -timeout=4h`, which starts after seed 13,000,000. To replay one seed, add `-seed=N -v`.
+These are measured, on seeds after 13,000,000, and a run prints the model's witnesses so a pass cannot be empty. Every count in this section was measured at commit `cbfb104`, before `Draw` gained the short TTL and the small outbox. So the commands below now run other schedules under those seeds, and the two new draws have only 5,000 schedules of each run behind them ([`gates.log`](runs/p5/gates.log)). A relaxed exit stays possible by design, and a schedule with no crash fails if one happens, so a fresh seed that relaxes is news. CI runs 5,000 schedules of each. To run more, use `go test ./internal/simcluster -run TestRollout -schedules=50000 -timeout=4h`, which took about 40 minutes on 10 busy cores. Seeds start at 1, so that repeats the same schedules. To run seeds nobody has run, use `go test ./internal/simcluster -run TestRollout -seedbase=13000000 -schedules=50000 -timeout=4h`, which starts after seed 13,000,000. To replay one seed, add `-seed=N -v`.
 
 A pass only means something if the suite can fail. `TestEveryBrokenVariantLosesData` removes one rule at a time and must see the loss TLC saw, and `TestStoredReceiptTraces` replays four of TLC's own traces against the real code.
 
@@ -612,7 +612,7 @@ Two are rules the code has had from the start, and removing either loses data in
 
 A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about 2 times in 5 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
-`.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes about 5 minutes.
+`.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes about 13 minutes on 2 CPUs ([`gates.log`](runs/p5/gates.log)).
 
 [`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
 
@@ -736,13 +736,13 @@ A small table pays more per byte, because each of its 1024 shards keeps a Go map
 
 Delete tombstones and key changes add to the bound, because they can pass the cap. An LRU table that took a delete under every entry charged 35.6 MB against a 16 MiB `MaxBytes`, and held 32.4 MB (measured). The heap followed the charge, so count a table's deletes per TTL as extra bytes at the key plus 160 each.
 
-The garbage collector adds the rest. With the default `GOGC=100`, the heap grows to about twice its live size before each collection. Peak heap in use measured 1.36 to 2.22 times live heap for tables of 16 MiB and up, and process RSS measured about twice live heap plus 10 MB. Small tables reach a higher ratio, because Go does not collect a heap under 4 MB. Tables of 1 to 4 MiB whose values grow large reached 3.48 to 5.16 times live, on a live heap of 2.3 MB to 6.5 MB, which peaked at 23.9 MB ([`heap.log`](runs/p5/heap.log), `TestHeapStaysInsideTheDocumentedBound` on 1 CPU, where the collector lags most). That is up to 2.3 MB past 2.25 times the table's bound plus 10 MB, so the limit below holds for these tables only through its outbox term. If you pair a table that small with a small `MaxOutboxBytes`, add a few megabytes. So set:
+The garbage collector adds the rest. With the default `GOGC=100`, the heap grows to about twice its live size before each collection. Peak heap in use measured 1.36 to 2.27 times live heap for tables of 16 MiB and up, and process RSS measured about twice live heap plus 10 MB. Small tables reach a higher ratio, because Go does not collect a heap under 4 MB. Tables of 1 to 4 MiB whose values grow large reached 3.15 to 5.25 times live, on a live heap of 2.3 MB to 6.5 MB, and peaked at 23.9 MB. Those are three runs of `TestHeapStaysInsideTheDocumentedBound` on 1 and 2 CPUs ([`heap.log`](runs/p5/heap.log), [`heap-2cpu.log`](runs/p5/heap-2cpu.log), [`heap-earlier.log`](runs/p5/heap-earlier.log)). The 2.3 and the 13 MB below cover every case measured with no help from the outbox term, and the tightest left 1.0 MB. So set:
 
 ```text
-pod memory limit >= 2.25 x (sum of table bounds + MaxOutboxBytes + your application's live heap) + 10 MB
+pod memory limit >= 2.3 x (sum of table bounds + MaxOutboxBytes + your application's live heap) + 13 MB
 ```
 
-A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB. With the default `MaxOutboxBytes`, which is 16.8 MB, the limit is about 185 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 163 MB (derived). A smaller `MaxOutboxBytes` buys back 2.25 times what it saves, at the cost of `ErrFull` sooner. Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
+A 30 MB LRU table in an application with 20 MB of its own live heap has a table bound of 41 MB. With the default `MaxOutboxBytes`, which is 16.8 MB, the limit is about 192 MB (derived). If you know your values fill a size class, use the measured 31 MB in place of the bound, which gives about 169 MB (derived). A smaller `MaxOutboxBytes` buys back 2.3 times what it saves, at the cost of `ErrFull` sooner. Setting `GOMEMLIMIT` lets a pod run tighter, because the collector then works harder as the heap nears it. With 31 MB of live heap, `GOMEMLIMIT=48MiB` held RSS at 50 MB with no slowdown. `GOMEMLIMIT=36MiB` doubled the run time, and RSS still reached 44 MB, because the limit is soft. Keep it at 1.6 times live heap or more (measured, one run each).
 
 The outbox usually holds a few milliseconds of writes, and its cap is there for the worst case. A place charges its key, its value, and 640 bytes, and a place measured 590 bytes of heap past its key and value, so a full outbox stays under `MaxOutboxBytes` of heap (`TestOutboxHeapStaysUnderItsCharge`). Moving writes to new targets can pass the cap, but this node keeps no place for a write it holds, and the places of one write share its value, so the heap stays near it. At the design's reference load of 1,000 new keys a second with 1 KB values, one dead target takes at most about 12 MB of the default 16 MiB before gossip declares it dead at 7s (derived).
 
