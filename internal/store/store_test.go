@@ -715,6 +715,28 @@ func TestTombstoneHoldsUntilItsTTLEnds(t *testing.T) {
 	}
 }
 
+func TestLookupReportsADeleteAndGetCallsItAMiss(t *testing.T) {
+	s, c := newStore(t, Config{})
+	mustApply(t, s, set("k", "v", at(0, 1)))
+	if e, held := s.Lookup("k"); !held || e.Kind != Write || string(e.Value) != "v" || e.Version != at(0, 1) {
+		t.Fatalf("a live key: %+v %v", e, held)
+	}
+	mustApply(t, s, del("k", at(time.Second, 1)))
+	if e, held := s.Lookup("k"); !held || e.Kind != Delete || e.Value != nil || e.Version != at(time.Second, 1) {
+		t.Fatalf("a deleted key: %+v %v", e, held)
+	}
+	if v, ok := s.Get("k"); ok || v != nil {
+		t.Fatalf("Get found %q", v)
+	}
+	if e, held := s.Lookup("absent"); held {
+		t.Fatalf("an absent key: %+v", e)
+	}
+	c.advance(ttl + time.Second)
+	if e, held := s.Lookup("k"); held {
+		t.Fatalf("a delete past its TTL: %+v", e)
+	}
+}
+
 func TestDeletedKeyStaysDeletedWhenTheWriterClockRanAhead(t *testing.T) {
 	s, c := newStore(t, Config{})
 	fastWrite := set("k", "stale", at(4*time.Second, 1))

@@ -141,18 +141,31 @@ func (s *Store) shardOf(keyHash uint64) *Shard {
 	return s.Shard(placement.PartitionOf(keyHash))
 }
 
-// Get answers from a sealed shard too, because a draining node keeps serving reads.
+// Get returns a key's live value. A delete reads as a miss here, and Lookup tells them apart.
 func (s *Store) Get(key string) ([]byte, bool) {
+	e, held := s.Lookup(key)
+	if !held || e.Kind == Delete {
+		return nil, false
+	}
+	return e.Value, true
+}
+
+// Lookup returns a key's newest entry that has not expired, which is a delete if that came last.
+// It answers from a sealed shard too, because a draining node keeps serving reads. It changes
+// nothing but LRU order, which is what lets it run beside Shard.Lacks with no node lock.
+func (s *Store) Lookup(key string) (Entry, bool) {
 	h := placement.KeyHash(key)
 	sh := s.shardOf(h)
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
 	r := sh.entries.records[key]
-	if r == nil || r.tombstone || s.expired(r.version, s.nowMilli()) {
-		return nil, false
+	if r == nil || s.expired(r.version, s.nowMilli()) {
+		return Entry{}, false
 	}
-	s.lru.touch(r)
-	return r.value, true
+	if !r.tombstone {
+		s.lru.touch(r)
+	}
+	return r.entry(), true
 }
 
 // Apply merges one entry into its shard. A nil error means this store holds the
