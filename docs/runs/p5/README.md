@@ -6,7 +6,7 @@ Every log ran on Go 1.26.4, linux/arm64, in a throwaway Docker container limited
 
 ## What ran where
 
-`a3993d6` is on the remote, and it is the code of this PR's head. Every commit after it changes docs and comments only, which `git diff --stat a3993d6 HEAD` shows. `82bbc14` is the code before the delete rule, and a log at that commit measures nothing the rule changes, or says so below. `e21ed41` is not on the remote. It was the last commit before an earlier round's commits were put in order, and its logs stayed because this round touched nothing they measure, or because they record a state that has gone.
+`a3993d6` is on the remote, and it is the code of this PR's head. Every commit after it changes docs, Go comments, and the CI race job's timeout, which `git diff --stat a3993d6 HEAD` shows. `82bbc14` is the code before the delete rule, and a log at that commit measures nothing the rule changes, or says so below. `e21ed41` is not on the remote. It was the last commit before an earlier round's commits were put in order, and its logs stayed because this round touched nothing they measure, or because they record a state that has gone.
 
 | Log | Commit | Command |
 | --- | --- | --- |
@@ -28,4 +28,4 @@ Every log ran on Go 1.26.4, linux/arm64, in a throwaway Docker container limited
 | `heap-earlier.log` | Before `e21ed41` | The same heap test on 2 CPUs, from before the last renames of the earlier round. It holds the highest ratio any run saw |
 | `lag-before.log` | Before `e21ed41` | `demo rollout -rounds=8 -replicas=3 -surge=2 -overlap` on 1 CPU, before a miss on an owner asked the other nodes. Two rounds failed on ports the driver had chosen inside the ephemeral range, which the job's own ports avoid |
 
-The gates of this round ran at `a3993d6`, and `gates.log` holds them. Every later commit changes docs and comments only, so they still stand for this PR's head. The PR description names that head and each gate's result.
+The gates of this round ran at `a3993d6`, and `gates.log` holds them. Every later commit changes docs, Go comments, and the CI race job's timeout, none of which a gate runs, so they still stand for this PR's head. The PR description names that head and each gate's result.

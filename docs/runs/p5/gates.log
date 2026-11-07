@@ -2,7 +2,7 @@ These gates ran locally because GitHub Actions refused every job. See README.md 
 
 == Fix round 3, at a3993d642f5a4fceb298397d9224b21affb8bd8f ==
 
-Each section is what that gate printed, and each exit status is the command's own. This PR's head differs from a3993d6 only in docs and comments: `git diff --stat a3993d6 HEAD` lists the files, and in every Go file among them each changed line is a comment. The simulation needs -timeout=50m or more on this VM. It took 1547s here, under -timeout=55m.
+Each section is what that gate printed, and each exit status is the command's own. This PR's head differs from a3993d6 in docs, Go comments, and the -timeout of the CI race job: `git diff --stat a3993d6 HEAD` lists the files, and in every Go file among them each changed line is a comment. The simulation needs -timeout=50m or more on this VM. It took 1547s here, under -timeout=55m.
 
 gofmt, go vet, go test -race -count=1 -timeout=2400s ./...
 ### gofmt vet race at 2026-11-07T20:25:54Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
