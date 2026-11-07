@@ -434,6 +434,22 @@ func keyOwnedBy(c *Cluster, owned bool, p *Pod) string {
 	}
 }
 
+func TestADeadPodsClockEndsNoPromise(t *testing.T) {
+	c := newCluster(14, 2, 0)
+	pods := up(t, c, 3)
+	c.Set(pods[1], "t", "k", []byte("v"), 2)
+	c.Run(time.Second)
+	promised := c.oracle.list[0]
+	c.Skew(pods[0], 2*c.ttl("t"))
+	if !c.oracle.expired(promised) {
+		t.Fatal("a live pod past the TTL may drop the entry, so the promise is over")
+	}
+	c.Crash(pods[0])
+	if c.oracle.expired(promised) {
+		t.Fatal("a dead pod's clock ended a promise")
+	}
+}
+
 func TestFailureBadClockPastFiveSecondsHasItsWritesRefusedAndCounted(t *testing.T) {
 	c := newCluster(13, 2, expectsLoss)
 	pods := up(t, c, 3)

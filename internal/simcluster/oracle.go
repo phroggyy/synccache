@@ -175,12 +175,13 @@ func (o *oracle) exempt(p *promise) bool {
 	return !p.version.After(o.evicted[p.promiseKey])
 }
 
-// expired asks whether any pod's clock has passed the promise's TTL, because a node may then
-// drop the entry. NoLoss and NoDeleteLoss speak for a TTL and no longer.
+// expired asks whether any live pod's clock has passed the promise's TTL, because that node may
+// then drop the entry, and a dead one frees nothing. NoLoss and NoDeleteLoss speak for a TTL and
+// no longer.
 func (o *oracle) expired(p *promise) bool {
 	expires := time.UnixMilli(p.version.Stamp.UnixMilli()).Add(o.c.ttl(p.table))
 	for _, pod := range o.c.order {
-		if !o.c.now.Add(pod.skew).Before(expires) {
+		if pod.Live() && !o.c.now.Add(pod.skew).Before(expires) {
 			return true
 		}
 	}
