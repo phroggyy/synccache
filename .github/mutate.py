@@ -6,7 +6,7 @@ import subprocess, sys
 
 P, W, N, C = "internal/protocol/exchange.go", "internal/protocol/writes.go", "internal/protocol/node.go", "internal/peer/codec.go"
 WIRE, FRAME, VIEW, META, PEER = "internal/peer/wire.go", "internal/peer/frame.go", "internal/peer/view.go", "internal/peer/meta.go", "internal/peer/peer.go"
-R, CACHE, TABLE, PUBLIC, STORE = "internal/protocol/reads.go", "cache.go", "table.go", "synccache.go", "internal/store/store.go"
+R, CACHE, TABLE, PUBLIC, STORE, ORACLE = "internal/protocol/reads.go", "cache.go", "table.go", "synccache.go", "internal/store/store.go", "internal/simcluster/oracle.go"
 PROTO, PEERPKG, ROOT = "./internal/protocol", "./internal/peer", "."
 M = [
  ("an ack without the Lacks check", P, "if len(want) == 0 {", "if true {", PROTO, "TestReceiverAsksForWhatItLacksAndDoesNotAck"),
@@ -107,6 +107,7 @@ M = [
  ("a caller left waiting on a node that has left", N, "	n.giveUpOnWrites()\n", "", PROTO, "TestAWriteStillWaitingWhenTheNodeLeavesGetsAnAnswer"),
  ("a full target nobody counts", W, "				n.stats.FullTargets++\n", "", ROOT, "TestAWriteOnlyOneNodeCanTakeFailsWithTooFewAcksAndCounts"),
  ("Broken on the public API", PUBLIC, "	Log io.Writer\n}", "	Log    io.Writer\n	Broken protocol.Broken\n}", ROOT, "TestThePublicAPINamesNoPrivateType"),
+ ("a dead pod's clock that ends a promise", ORACLE, "if pod.Live() && !o.c.now.Add(pod.skew).Before(expires) {", "if !o.c.now.Add(pod.skew).Before(expires) {", "./internal/simcluster", "TestADeadPodsClockEndsNoPromise"),
  ("rejoin that never joins", PEER, "if n, _ := p.list.Join([]string{addr}); n > 0 {", "if n := len(addr) * 0; n > 0 {", PEERPKG, "TestRejoinHealsAPartition|TestSeedsMergeTwoClustersThatNeverMet"),
  ("a Publish that moves back", PEER, "if uint32(next) <= current {", "if false {", PEERPKG, "TestPublishLeavesGossipToItsOwnGoroutine|TestAPhaseReachesPeersAndCannotMoveBack"),
  ("frames sent in the clear with a key", FRAME, "s.scratch = s.aead.Seal(s.scratch[:0], frameNonce(&s.nonce, s.frames), payload, head[:])", "s.scratch = append(s.scratch[:0], payload...)", PEERPKG, "TestPlaintextIsReadableUnlessTheClusterSecuresIt"),
