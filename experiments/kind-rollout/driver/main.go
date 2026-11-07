@@ -62,7 +62,7 @@ func parse() options {
 	flag.BoolVar(&o.restart, "restart", true, "run kubectl rollout restart, or just wait out -idle")
 	flag.BoolVar(&o.podReads, "pod-reads", true, "read every key through every pod as well as the Service")
 	flag.BoolVar(&o.expectLoss, "expect-loss", false, "pass only if keys are lost, to show this driver can see a loss")
-	flag.BoolVar(&o.tolerateUndonePairs, "tolerate-undone-pairs", false, "count a pair whose Delete lost and go on, where the design says some can")
+	flag.BoolVar(&o.tolerateUndonePairs, "tolerate-undone-pairs", false, "count a pair whose second write lost and go on, where the design says some can")
 	flag.Parse()
 	return o
 }
@@ -104,7 +104,7 @@ type driver struct {
 	unread  map[string]int
 	deleted int
 	undone  int
-	windows []time.Duration
+	windows map[string][]time.Duration
 }
 
 func newDriver(o options) *driver {
@@ -125,6 +125,7 @@ func newDriver(o options) *driver {
 		during:  make(map[string]*tally),
 		unacked: make(map[string]int),
 		unread:  make(map[string]int),
+		windows: make(map[string][]time.Duration),
 	}
 }
 
@@ -340,8 +341,8 @@ func (d *driver) deleter(ctx context.Context, doomed []string) {
 	}
 }
 
-// pairer runs setThenDelete on each key in turn.
-func (d *driver) pairer(ctx context.Context, keys []string) {
+// pairer runs one pair on each key in turn, through two different pods.
+func (d *driver) pairer(ctx context.Context, keys []string, pair func(first, second route, key string)) {
 	tick := time.NewTicker(time.Second / time.Duration(d.o.pairRate))
 	defer tick.Stop()
 	for _, key := range keys {
@@ -352,7 +353,7 @@ func (d *driver) pairer(ctx context.Context, keys []string) {
 		}
 		if first, ok := d.randomPod(); ok {
 			if second, ok := d.otherPod(first); ok {
-				d.setThenDelete(first, second, key)
+				pair(first, second, key)
 			}
 		}
 	}
@@ -378,12 +379,39 @@ func (d *driver) setThenDelete(first, second route, key string) {
 		return
 	}
 	d.truth.deleted(key)
+	d.recordPair(setThenDelete, window, promise{key: key, deleted: true})
+}
+
+// deleteThenSet deletes a key that holds a value through one pod and sets it through another as
+// soon as the Delete returns. The design lets that Set lose when the two stamps share a
+// millisecond, and it then reads as a miss everywhere, so these keys are counted apart.
+func (d *driver) deleteThenSet(first, second route, key string) {
+	seq := d.seq.Add(1)
+	body, _ := json.Marshal(value{Seq: seq, Pad: d.pad})
+	d.truth.deleting(key)
+	sent := time.Now()
+	status, text, err := first.send(http.MethodDelete, key, nil)
+	if err != nil || status != http.StatusOK {
+		d.writeFailed(status, "delete: "+text, err)
+		return
+	}
+	status, text, err = second.send(http.MethodPut, key, body)
+	window := time.Since(sent)
+	if err != nil || status != http.StatusOK {
+		d.writeFailed(status, text, err)
+		return
+	}
+	d.truth.acked(key, seq)
+	d.recordPair(deleteThenSet, window, promise{key: key, seq: seq})
+}
+
+func (d *driver) recordPair(kind string, window time.Duration, p promise) {
 	d.mu.Lock()
-	d.windows = append(d.windows, window)
+	d.windows[kind] = append(d.windows[kind], window)
 	d.mu.Unlock()
-	kind := "Set through one pod, Delete through another, read through every pod, " + d.window()
+	label := kind + " through two pods, read through every pod, " + d.window()
 	for _, l := range d.pods.serving() {
-		d.count(d.after, kind, d.judged(d.podRoute(l), promise{key: key, deleted: true}))
+		d.count(d.after, label, d.judged(d.podRoute(l), p))
 	}
 }
 
@@ -650,6 +678,7 @@ type roundReport struct {
 	Lost            int
 	Resurrected     int
 	PairsUndone     int
+	SetsBeaten      int
 	Dirty           int
 	NoExitLine      int
 	Restarts        int
@@ -670,7 +699,9 @@ func (r *roundReport) passed() bool {
 
 func (d *driver) round(ctx context.Context, n int) (*roundReport, error) {
 	doomed := keyNames(fmt.Sprintf("d%d-", n), d.o.deletes)
-	if err := d.writeAll(doomed); err != nil {
+	setThenDeleteKeys := keyNames(fmt.Sprintf("%s%d-", pairPrefix, n), d.o.pairs)
+	deleteThenSetKeys := keyNames(fmt.Sprintf("%s%d-", reversePrefix, n), d.o.pairs)
+	if err := d.writeAll(slices.Concat(doomed, deleteThenSetKeys)); err != nil {
 		return nil, err
 	}
 	d.mu.Lock()
@@ -696,7 +727,8 @@ func (d *driver) round(ctx context.Context, n int) (*roundReport, error) {
 	began := time.Now()
 	r := &roundReport{Round: n, began: began, LoadBefore: load.avg}
 	workers.Go(func() { d.deleter(work, doomed) })
-	workers.Go(func() { d.pairer(work, keyNames(fmt.Sprintf("%s%d-", pairPrefix, n), d.o.pairs)) })
+	workers.Go(func() { d.pairer(work, setThenDeleteKeys, d.setThenDelete) })
+	workers.Go(func() { d.pairer(work, deleteThenSetKeys, d.deleteThenSet) })
 	if d.o.restart {
 		d.rolling.Store(true)
 		if out, err := d.pods.kubectl(ctx, "rollout", "restart", "deployment/"+d.o.deployment).CombinedOutput(); err != nil {
@@ -767,24 +799,31 @@ func (r *roundReport) fill(d *driver, v verification, old []life, began time.Tim
 	r.FinalService, r.FinalPods = v.final.summarize(isService), v.final.summarize(isPod)
 	r.Lagged, r.Settle = len(v.lagged), v.took
 	lost, resurrected := v.final.lost()
-	r.PairsUndone = pairsUndone(resurrected)
+	r.PairsUndone, r.SetsBeaten = countPrefix(resurrected, pairPrefix), countPrefix(lost, reversePrefix)
 	for _, p := range slices.Concat(lost, resurrected) {
 		label := "LOST"
-		if strings.HasPrefix(p.key, pairPrefix) {
+		switch {
+		case strings.HasPrefix(p.key, pairPrefix):
 			label = "UNDONE"
+		case strings.HasPrefix(p.key, reversePrefix):
+			label = "BEATEN"
 		}
 		fmt.Printf("%s round=%d %s\n", label, r.Round, describe(p, v.final))
 	}
 	if d.o.tolerateUndonePairs {
-		resurrected = slices.DeleteFunc(resurrected, func(p promise) bool {
-			if !strings.HasPrefix(p.key, pairPrefix) {
-				return false
+		drop := func(prefix string) func(promise) bool {
+			return func(p promise) bool {
+				if !strings.HasPrefix(p.key, prefix) {
+					return false
+				}
+				delete(v.first.answers, p)
+				delete(v.final.answers, p)
+				d.truth.deleting(p.key)
+				return true
 			}
-			delete(v.first.answers, p)
-			delete(v.final.answers, p)
-			d.truth.deleting(p.key)
-			return true
-		})
+		}
+		resurrected = slices.DeleteFunc(resurrected, drop(pairPrefix))
+		lost = slices.DeleteFunc(lost, drop(reversePrefix))
 		r.FirstService, r.FirstPods = v.first.summarize(isService), v.first.summarize(isPod)
 		r.FinalService, r.FinalPods = v.final.summarize(isService), v.final.summarize(isPod)
 	}
