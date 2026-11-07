@@ -48,6 +48,8 @@ shape() {
     design) args='"-rounds=10"' ;;
     control) args='"-rounds=3","-restart=false","-idle=20s"' ;;
     recreate) strategy=Recreate; args='"-rounds=1","-expect-loss"' ;;
+    tie) edits='s/-write-acks=2/-write-acks=0/'; args='"-rounds=3","-pairs=1000","-pair-rate=100"' ;;
+    tie-steady) edits='s/-write-acks=2/-write-acks=0/'; args='"-rounds=3","-restart=false","-idle=12s","-pairs=1000","-pair-rate=100"' ;;
     acks3) edits='s/-write-acks=2/-write-acks=3/'; args='"-rounds=5"' ;;
     prestop) lifecycle='{"preStop":{"sleep":{"seconds":5}}}'; args='"-rounds=5"' ;;
     hold) edits='s/-hold=0s/-hold=10s/'; args='"-rounds=5"' ;;

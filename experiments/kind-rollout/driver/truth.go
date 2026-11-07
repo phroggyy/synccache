@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // answer is what one read of one key returned, judged against what the cluster promised.
@@ -103,9 +104,34 @@ func (t *truth) all() []promise {
 	return slices.SortedFunc(maps.Values(t.promises), func(a, b promise) int { return cmp.Compare(a.key, b.key) })
 }
 
-const writtenOncePrefix = "f"
+const (
+	writtenOncePrefix = "f"
+	pairPrefix        = "p"
+)
 
 func isWrittenOnce(key string) bool { return strings.HasPrefix(key, writtenOncePrefix) }
+
+// pairsUndone counts the keys a Set then Delete left readable once they settled.
+func pairsUndone(resurrected []promise) int {
+	n := 0
+	for _, p := range resurrected {
+		if strings.HasPrefix(p.key, pairPrefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// under counts the windows shorter than limit.
+func under(windows []time.Duration, limit time.Duration) int {
+	n := 0
+	for _, w := range windows {
+		if w < limit {
+			n++
+		}
+	}
+	return n
+}
 
 // tally counts answers by kind.
 type tally [answers]int
