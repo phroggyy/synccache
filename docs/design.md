@@ -248,7 +248,7 @@ Each row has a reason.
 - **`WriteAcks: 1` from a node in the write set.** This adds nothing for a reader elsewhere. The node's own apply is the ack, so the call returns before anything leaves.
 - **`WriteAcks` equal to R.** Every owner holds the write before the call returns, or the call fails, so a `Get` on any node reads it. A rollout can still put a node that is pulling at the front of the read order, and that node can answer with an older value until the pull ends.
 
-So a caller who reads through the node it wrote through uses `WriteAcks` of at least 1, because it cannot tell whether that node is in the write set. A caller who reads through any node uses `WriteAcks` equal to R. Reads carry no session, so nothing more is on offer.
+So a caller who reads through the node it wrote through uses `WriteAcks` of at least 1, because it cannot tell whether that node is in the write set. A caller who reads through any node uses `WriteAcks` equal to R. Reads carry no session, so nothing more is on offer. [A real Deployment at R=3](#what-a-read-right-after-a-write-sees-on-kubernetes) agrees with both rules.
 
 ## Join and sync
 
@@ -470,7 +470,7 @@ The simulation's timeouts suit a clock it controls. These are the defaults for r
 
 | Setting | Default | Why |
 | --- | --- | --- |
-| `StepTimeout` | 2s | One step can cross a full queue, 670ms at a guessed 50 MB/s. It can lose a segment, 200ms, or dial through a lost SYN, 1s (Linux defaults, not measured here). A throttled pod can stall for a 100ms CFS period, and the shard rebuild lock takes 7.4ms at 262k entries. If all of those hit one step they sum to 1.98s (derived), which leaves no margin under 2s, and I kept 2s anyway: a queue that full is rare on top of a lost SYN, and 2s is 270 times the lock. A healthy step on loopback took 43µs for a small message and 1.7ms for a sealed 1 MiB chunk, with a worst of 4.6ms (measured, `BenchmarkRoundTrip`, CI run 42328716833). A false timeout costs one shard a retry after `RestAfter`. A crashed target costs a drain one `StepTimeout`, out of a first half of 12.5s at the design's 25s |
+| `StepTimeout` | 2s | One step can cross a full queue, 670ms at 50 MB/s, about what a drain reached on kind ([measured](#what-limits-a-drain)). It can lose a segment, 200ms, or dial through a lost SYN, 1s (Linux defaults, not measured here). A throttled pod can stall for a 100ms CFS period, and the shard rebuild lock takes 7.4ms at 262k entries. If all of those hit one step they sum to 1.98s (derived), which leaves no margin under 2s, and I kept 2s anyway: a queue that full is rare on top of a lost SYN, and 2s is 270 times the lock. A healthy step on loopback took 43µs for a small message and 1.7ms for a sealed 1 MiB chunk, with a worst of 4.6ms (measured, `BenchmarkRoundTrip`, CI run 42328716833). A false timeout costs one shard a retry after `RestAfter`. A crashed target costs a drain one `StepTimeout`, out of a first half of 12.5s at the design's 25s |
 | `RestAfter` | 200ms | Long enough that a sealed peer has moved on, and short next to a drain's budget |
 | `RetryEvery` | 100ms | TCP loses nothing inside a stream, so a retry only follows a refusal or a broken stream. A refusal usually ends within a few milliseconds, and a repeat is idempotent |
 | `WriteTimeout` | 1s | This is what a `WriteAcks` caller waits at most. It fails with an honest error, the write stays queued, and a caller can pick its own bound |
@@ -478,7 +478,7 @@ The simulation's timeouts suit a clock it controls. These are the defaults for r
 | A read | 5ms to the next node, 1s in all | The hedge sits above a healthy round trip, so it fires for a slow node and not for a normal one. A node that says nothing past 1s has given a caller an honest `ErrNoAnswer` |
 | Dial | 2s | Outlasts one lost SYN |
 | Handshake | 2s | The same, for a peer that has accepted and gone quiet |
-| One frame | 5s | A full frame takes 1.3s at a guessed 50 MB/s, so a peer must fall to a quarter of that to lose its stream |
+| One frame | 5s | A full frame takes 1.3s at 50 MB/s, about what a drain reached on kind, so a peer must fall to a quarter of that to lose its stream |
 | memberlist TCP | 2s, not 10s | A push/pull takes milliseconds on a LAN, and a black-holed seed must not hold a rejoin pass past its 5s period |
 
 ## Secure traffic between nodes
@@ -487,7 +487,7 @@ Security is optional, so a private network can run without it. Every node in a c
 
 `Config.SecretKey` is 16, 24, or 32 random bytes. It encrypts gossip through memberlist. On the data stream each end proves it holds the key with an HMAC over the hello and a nonce from each side, so an old proof is no use. Every frame after that is sealed with AES-GCM under a key of its own, derived with HKDF from the key and both nonces. The frame counter is the GCM nonce, and the length is associated data, so a changed, repeated, dropped, or reordered frame fails to open and ends the stream.
 
-`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. Set `ServerName` and `RootCAs` pinned to that certificate, because peers are dialed by IP and nothing else can prove the listener. `Open` refuses a config without both. It also refuses `InsecureSkipVerify`, which proves nothing about the listener. With a `SecretKey` that setting adds nothing to frames that are already sealed, and without one anybody on the path can read the traffic, so no config earns it. `Open` also verifies the certificate against `RootCAs` under `ServerName`, because all nodes share it, and a mismatch would otherwise fail every dial. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. `Stats.DialFailures`, `Stats.HandshakeFailures`, and `Stats.LastDialError` show a dial that fails for any other reason. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`, median of 3, CI run 42328716833), which is still 13 times a guessed 50 MB/s of usable bandwidth, so I kept one rule over saving that.
+`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. Set `ServerName` and `RootCAs` pinned to that certificate, because peers are dialed by IP and nothing else can prove the listener. `Open` refuses a config without both. It also refuses `InsecureSkipVerify`, which proves nothing about the listener. With a `SecretKey` that setting adds nothing to frames that are already sealed, and without one anybody on the path can read the traffic, so no config earns it. `Open` also verifies the certificate against `RootCAs` under `ServerName`, because all nodes share it, and a mismatch would otherwise fail every dial. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. `Stats.DialFailures`, `Stats.HandshakeFailures`, and `Stats.LastDialError` show a dial that fails for any other reason. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`, median of 3, CI run 42328716833), which is still 13 times the 50 MB/s or so a drain reached on kind, so I kept one rule over saving that.
 
 ### Who the cluster trusts
 
@@ -519,13 +519,15 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 # Headless Service for seeds, with publishNotReadyAddresses: true.
 ```
 
-`maxUnavailable: 0` is what makes readiness pace the rollout. Readiness is the main throttle, because a pod reports ready only after its sync, so a rollout cannot outrun replication. A higher value lets Kubernetes kill old pods before new ones are ready.
+`maxUnavailable: 0` is what makes readiness pace the rollout. A pod reports ready only after its sync, so a rollout cannot outrun replication. A higher value lets Kubernetes kill old pods before new ones are ready. Starting the pod takes longer than the sync does, as [what limits a rollout](#what-limits-a-rollout) shows.
 
-`maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
+`maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts, and Kubernetes does not wait for that. A Deployment's `status.replicas` counts only pods that are not terminating, so a pod leaves the surge budget the moment it starts to terminate, and Kubernetes v1.36.1 offers no `podReplacementPolicy` field to change that ([`kubernetes-api.log`](runs/p6/kubernetes-api.log)). The trial measured what follows. With every drain held open for 10s, a rollout took a median of 8.1s, no longer than the 8.6s it took with no hold, and all 5 old pods were terminating at once against a `maxSurge` of 2 ([`hold.log`](runs/p6/hold.log), [`design.log`](runs/p6/design.log)). With no hold, 12 of 50 pods began to terminate while a pod of an earlier wave was still draining. So `maxSurge` limits what one wave contains and not what can be draining at once. Treat it as a strong default and not a guarantee. The drain gate still holds either way, and the 25 replacements with held drains kept every key.
 
-The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Over real sockets, five processes holding 60,000 keys of 512 bytes at R=2 with a `SecretKey` drained one in 699ms, phase spread included (measured, one run on loopback, CI run 42328716833, `livecheck -scenario=drain -nodes=5 -keys=60000 -value=512 -secret`). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+The grace period must cover the drain. A pod charging about 30 MB at R=1 opened its gate in a median of 478ms on kind, and one at R=3 in 23ms, against 0.9s and under 10ms simulated (`TestDrainMoves`). [What limits a drain](#what-limits-a-drain) has the numbers. The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Over real sockets, five processes holding 60,000 keys of 512 bytes at R=2 with a `SecretKey` drained one in 699ms, phase spread included (measured, one run on loopback, CI run 42328716833, `livecheck -scenario=drain -nodes=5 -keys=60000 -value=512 -secret`). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
-Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
+`Shutdown` stops your HTTP server at once, and the Service keeps routing to the pod for a moment longer, so reads and writes through a Service fail during a rollout. A `preStop` sleep removes those failures. If you add one, add its length to `terminationGracePeriodSeconds`, because the grace period covers it too. [What a client sees](#what-a-client-sees-during-a-rollout) has the numbers.
+
+Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed. Pods charging about 30 MB ran through 30 replacements under a limit of 192Mi, about what [the formula](#size-a-pod-from-maxbytes) gives for a table that size, and none restarted ([`size-r3.log`](runs/p6/size-r3.log), [`size-r1.log`](runs/p6/size-r1.log)).
 
 ## What a read and a write cost
 
@@ -568,7 +570,7 @@ A node with a target that has stopped answering keeps its latency. With one peer
 | Network partition | Both sides declare the other dead, re-replicate, and accept writes. Each finds the other within 5s of healing, and shards merge within a second of that (simulated) | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
 | Minority side of a partition | Re-replicates to R among fewer nodes | Memory grows, about 2.4x on a 5-of-20 side (derived). At `MaxBytes`, TTL-only tables refuse new keys. LRU tables evict, and refuse a new key only when eviction cannot make room for it |
 | Rollout faster than sync | Readiness stops it. If `ReadyTimeout` fires or the probe is unwired, drainers still hold, because `Joining` nodes can acknowledge | Stale reads, and no loss while drains finish |
-| Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost. Do not use `Recreate` |
+| Every pod replaced with no overlap | Old pods wait out `ctx` with no carrier, and report | All data is lost ([measured](#what-kubernetes-adds)). Do not use `Recreate` |
 | Isolated start | DNS is empty for 3s while a cluster exists, so `Open` returns as a first node and the pod goes `Serving` empty. Rejoin merges it within 5s, and it then releases any writes it took to their owners | Reads miss on it until it fills. Its writes stay on it until the merge, so other nodes miss them until then |
 | Seeds list peers and none answer | `Open` returns an error when `ctx` ends, and no `Cache` exists | Nothing to lose. The pod restarts or runs without the cache, as you choose |
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
@@ -645,7 +647,7 @@ A receiver that frees a shard after comparing it refuses to acknowledge, so that
 
 `.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes too long. The 60 mutants before this round took 13 minutes on 2 CPUs, and the 73 of this round took 127 minutes while other containers loaded the VM ([`gates.log`](runs/p5/gates.log)).
 
-[`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
+[`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec. [`verify-drain`](../.claude/skills/verify-drain/SKILL.md) runs TLC and these schedules as one check for a change to the drain.
 
 ## What real processes add
 
@@ -673,6 +675,97 @@ At R=1 there is no replica to be behind, and no other owner to ask. When the one
 The driver cannot say how long one key stayed unreadable, because it reads only after the writers stop, and a key may have gone out of reach well before that. What it times is how long after the writers stopped the last key was current on every pod. That took 1.8s in the lagged round of `rollout.log`, where a pass with nothing lagging took 0.7s to 0.9s, and 2.3s to 4.7s in `r1-lag.log`, where such a pass took 1.8s to 6.1s. On that loaded VM a pass alone can outlast the lag, so these runs bound the window only loosely.
 
 I kept the read order, and a miss does not ask every node. Asking every node would close this window, and it would charge each true miss a message to the whole cluster, to help only while a rollout runs at R=1. A caller that cannot accept this should run at R=2, whose two rows above had no lagged key in this run.
+
+## What Kubernetes adds
+
+[`experiments/kind-rollout`](../experiments/kind-rollout) runs `synccache-demo` as a Deployment with [the settings above](#run-it-on-kubernetes), and replaces every pod with `kubectl rollout restart`. A driver inside the cluster reads every key through the Service, which reaches any ready pod, and through each pod by its IP. Before the first rollout it writes 500 keys that nobody touches again, the scale of [the Olric trial](#existing-libraries-do-not-cover-rapid-rotation), so only a handoff can carry them from one set of pods to the next. During each rollout it also rewrites 500 other keys at 100 writes a second, and deletes 50 more.
+
+Every number in this section comes from commit `d1a0372`, on Kubernetes v1.36.1 in kind with one control plane and two workers. [The run notes](runs/p6/README.md) tie each one to its log. Treat every time here as an upper bound. The kind nodes shared a 3-CPU VM with other work that took a mean of 2.2 to 2.6 of its CPUs in each run. The VM's CPUs stayed busy through every run, and its load average stood at 13 to 27 before each rollout. The cluster, its pods, and the driver together got a mean of 0.4 to 0.7 of a CPU.
+
+| Run | Rollouts | Pods replaced | Keys found | Keys missing | Reads failed | Deletes that came back | Log |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Control, no rollout | 3 | 0 | 500 | 0 | 0 | 0 of 150 | [`control.log`](runs/p6/control.log) |
+| R=3, `WriteAcks: 2`, `maxSurge: 2` | 10 | 50 | 500 | 0 | 0 | 0 of 500 | [`design.log`](runs/p6/design.log) |
+| The same, with `WriteAcks: 3` | 5 | 25 | 500 | 0 | 0 | 0 of 250 | [`acks3.log`](runs/p6/acks3.log) |
+| R=3, `WriteAcks: 2`, each drain held open 10s | 5 | 25 | 500 | 0 | 0 | 0 of 250 | [`hold.log`](runs/p6/hold.log) |
+| R=3, `WriteAcks: 2`, a 5s `preStop` sleep | 5 | 25 | 500 | 0 | 0 | 0 of 250 | [`prestop.log`](runs/p6/prestop.log) |
+| R=1, no `WriteAcks`, `maxSurge: 1` | 5 | 25 | 500 | 0 | 0 | 0 of 250 | [`r1.log`](runs/p6/r1.log) |
+| R=3, `WriteAcks: 2`, about 30 MB a pod | 3 | 15 | 42,000 | 0 | 0 | 0 of 150 | [`size-r3.log`](runs/p6/size-r3.log) |
+| R=1, no `WriteAcks`, about 30 MB a pod | 3 | 15 | 125,000 | 0 | 0 | 0 of 150 | [`size-r1.log`](runs/p6/size-r1.log) |
+| `Recreate`, which must lose keys | 1 | 5 | 0 | 500 | 0 | 0 of 4 | [`recreate.log`](runs/p6/recreate.log) |
+
+"Keys found" counts the keys written once, after each rollout and once any lag settled, and "Reads failed" counts those same reads. A read during a rollout can fail, and [what a client sees](#what-a-client-sees-during-a-rollout) counts those. The driver read through the Service and through all five pods, except in the two 30 MB rows, which read through the Service only. The ten-rollout row is 30,000 reads of keys only a handoff could keep. The rewritten keys came back at their acknowledged value or newer, and every delete stayed deleted through its own rollout and each one after it. In every row but `Recreate` no drain relaxed or abandoned a shard, and in every row no pod restarted.
+
+The `Recreate` row is there to show the driver can fail. It lost all 500 keys written once, and 502 of the 509 rewritten keys. The other 7 were probably written after the new pods came up (inferred). The rows are not a like-for-like match for the Olric table, which ran in one process on localhost, but they ask the same question at the same scale.
+
+### What limits a rollout
+
+Five pods at `maxSurge: 2` took a median of 8.6s to roll, from 5.5s to 12.7s over 10 rollouts, and every old pod had gone a median of 11.4s after the restart ([`design.log`](runs/p6/design.log)). The design's budget is the gap between images, at least 5 minutes, so the slowest rollout used under 5% of it.
+
+Kubernetes limits this and the cache does not. The driver walks each rollout's critical path, from the last pod to go ready back through the ready that let Kubernetes create it, so the parts sum to the rollout.
+
+| Part of the critical path | Share of rollout time |
+| --- | --- |
+| Kubernetes creates a pod and starts its container | 52.6% |
+| The probe sees that the pod is ready | 16.1% |
+| `Open` and sync | 13.3% |
+| The rest of Kubernetes: a ready pod to the next pod created, the restart to the first pod, and the last ready to `rollout status` | 18.0% |
+
+Each of the 10 rollouts crossed 3 pods in a row, which is 5 pods at 2 a wave rounded up, at a median of 2.4s a pod from created to ready. R=1 at `maxSurge: 1` crossed 5 and took a median of 10.0s ([`r1.log`](runs/p6/r1.log)), so a rollout lasts about as many pod starts as it has waves. At 20 pods and `maxSurge: 2` that is 10 waves, or about 29s on this VM (derived). Most of the time goes to the kubelet and the container runtime on a VM with no CPU to spare, and these runs do not show how long they take on a quiet one.
+
+Data adds to the sync and not much else. With about 30 MB a pod at R=3, `Open` to `Serving` went from a median of 216ms to 707ms, and a rollout from 8.6s to 11.6s ([`size-r3.log`](runs/p6/size-r3.log)). At R=1 it took 608ms and 14.0s, with one rollout at 22.2s ([`size-r1.log`](runs/p6/size-r1.log)).
+
+### What limits a drain
+
+| Step | The design's estimate | Measured median | Range | Drains | Log |
+| --- | --- | --- | --- | --- | --- |
+| Gate open, R=3, 500-key table | | 29ms | 9ms to 776ms | 50 | [`design.log`](runs/p6/design.log) |
+| Gate open, R=3, about 30 MB a pod | under 10ms, simulated | 23ms | 12ms to 318ms | 15 | [`size-r3.log`](runs/p6/size-r3.log) |
+| Gate open, R=1, about 30 MB a pod | 0.9s, simulated | 478ms | 378ms to 710ms | 15 | [`size-r1.log`](runs/p6/size-r1.log) |
+| The leave at N=5, R=3 | about 600ms, derived | 882ms | 266ms to 1.32s | 50 | [`design.log`](runs/p6/design.log) |
+| The whole drain, R=3, SIGTERM to `Shutdown` returning | 989ms, measured on loopback | 920ms | 337ms to 1.77s | 50 | [`design.log`](runs/p6/design.log) |
+| The whole drain, `Recreate`, nobody to hand off to | 25s and up to 3s more | 26.0s | 13.0s to 27.0s | 5 | [`recreate.log`](runs/p6/recreate.log) |
+
+The leave limits a small pod's drain, and the data does not. The gate took 3% of the median drain at R=3, and the leave took the rest. Why the leave runs above its derived 600ms I did not trace. It took 508ms and 510ms in the two 30 MB runs, which wrote 20 keys a second and not 100, and that may be the reason (a guess).
+
+At R=1 the data does count. A surge pod had already taken its share, so a drain sent about 5/6 of the 30 MB it held, which is about 52 MB/s at the median and 35 to 66 MB/s over the range (derived). That is close to the 50 MB/s the design guessed. It measures the whole exchange on a starved VM over a virtual network, so it is no measure of your network.
+
+The pod lasted a median of 1.7s more once `Shutdown` returned, while the kubelet removed it, and 2.5s in all. In the `Recreate` run every pod drained at once, so a drain had nobody to hand off to. Three gates gave up at 25.0s, `Shutdown` returned by 27.0s, and the last pod had gone by 28.2s, inside the 30s grace period ([`recreate.log`](runs/p6/recreate.log)). So the budget in [drain and handoff](#drain-and-handoff) holds. The other two pods left when the first half of the budget ended, at 12.5s, with 133 and 160 shards relaxed.
+
+### What a client sees during a rollout
+
+| Run | Reads through the Service during rollouts | Failed | Older | Miss | Writes not acknowledged | Log |
+| --- | --- | --- | --- | --- | --- | --- |
+| R=3, `WriteAcks: 2` | 4,706 | 258 | 0 | 0 | 279 of 11,868 | [`design.log`](runs/p6/design.log) |
+| The same, each drain held open 10s | 4,543 | 0 | 0 | 0 | 0 of 10,361 | [`hold.log`](runs/p6/hold.log) |
+| The same, a 5s `preStop` sleep | 3,218 | 0 | 0 | 0 | 0 of 7,631 | [`prestop.log`](runs/p6/prestop.log) |
+
+So 5.5% of reads through the Service failed during a rollout at the design's settings. Of the 473 reads that failed for any reason in that run, 470 were refused connections, and no read missed or came back older. `Shutdown` stops the HTTP server a median of 17ms after SIGTERM, and the Service sends new connections to the pod for a moment longer. That last part is inferred: keeping the listener open for 5s or 10s removed every failure. A failed read or write was never acknowledged, so it loses nothing and a retry works.
+
+A `preStop` sleep costs little. It took a rollout's median to 7.1s, which is inside the noise of these runs, and every old pod had gone 13.7s after the restart and not 11.4s ([`prestop.log`](runs/p6/prestop.log)). Safety does not need it, and a client that retries does not need it either.
+
+### What a read right after a write sees on Kubernetes
+
+The driver reads each key back as soon as its write is acknowledged. This table counts reads that returned the older state, out of those that answered. Read through a pod means that pod's IP, and a Service read can land on any ready pod. The columns come from [`control.log`](runs/p6/control.log), [`design.log`](runs/p6/design.log), and [`acks3.log`](runs/p6/acks3.log), and [the table for three local nodes](#what-a-get-sees-right-after-a-write) has the reasons.
+
+| Written through, read through | `WriteAcks: 2`, no rollout | `WriteAcks: 2`, during rollouts | `WriteAcks: 3`, during rollouts |
+| --- | --- | --- | --- |
+| `Set`, a pod, the same pod | 0 of 3,251 | 1 of 4,923 | 0 of 1,980 |
+| `Set`, a pod, another pod | 45 of 3,251 | 134 of 4,923 | 1 of 1,980 |
+| `Set`, the Service, the Service | 13 of 3,302 | 34 of 4,508 | 0 of 1,774 |
+| `Delete`, a pod, the same pod | 0 of 75 | 0 of 254 | 0 of 127 |
+| `Delete`, a pod, another pod | 3 of 75 | 5 of 254 | 0 of 127 |
+| `Delete`, the Service, the Service | 1 of 75 | 1 of 235 | 0 of 115 |
+
+Both rules hold on a real Deployment. A caller who reads through the pod it wrote through read its write 4,922 times of 4,923 during rollouts, at `WriteAcks: 2`. A caller who reads through any pod needs `WriteAcks` equal to R. At R=3 and `WriteAcks: 2`, a read through another pod returned the older state about 1.4% of the time with no rollout and 2.7% during one, because the third owner may not have applied the write when the read reaches it. `WriteAcks: 3` took that to 1 read in 1,980, and the design says why one can remain: a rollout can put a node still pulling at the front of the read order. These rates depend on how far the third owner lags, so they will differ on a quiet machine. The rule will not.
+
+A delete behaves as a `Set` does. At the end of every rollout the driver read all deleted keys through the Service and each pod, and every read was a miss at the first pass, 13,750 of them through pods in the ten-rollout run. No key lagged at the first read in any R=3 rolling update.
+
+### The R=1 window on Kubernetes
+
+R=1 cannot follow `maxSurge` at most R-1, because a Deployment needs `maxSurge` or `maxUnavailable` above zero, so this run used `maxSurge: 1`. It kept every key, and the window in [what real processes add](#what-real-processes-add) showed up. In 1 rollout of 5, 9 keys written once read as a miss through the Service and through all five pods at the first read, and all 9 were back on every route within 2.6s of the start of that read. Nobody had written those keys since before the first rollout, so no outbox held them. That points at the first of the two reasons, a carrier the read order leaves out (inferred). During those 5 rollouts a read through the Service missed 1 time in 2,642 and returned the older value 16 times, and 26 reads of all kinds failed with `ErrNoAnswer`, which no R=3 run did ([`r1.log`](runs/p6/r1.log)).
+
+A read right after a default write at R=1 returned the older state far more often, in 294 of 481 reads through the same pod with no rollout under way, because the write waits for the next flush unless that pod owns the key.
 
 ## How this design was chosen
 

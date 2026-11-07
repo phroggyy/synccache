@@ -1,0 +1,58 @@
+2026-11-07T19:02:13Z
+19:02  up 161 days, 54 mins, 9 users, load averages: 4.40 7.11 7.39
+synccache-worker2 9.18% 138.1MiB / 7.817GiB
+synccache-worker 27.03% 212.9MiB / 7.817GiB
+synccache-control-plane 13.97% 482.6MiB / 7.817GiB
+syncc-gc-23403 46.92% 32.96MiB / 7.817GiB
+o11y-b252-test 47.25% 149.1MiB / 7.817GiB
+o11y-b236-test 47.52% 1.063GiB / 2GiB
+o11y-land-197 46.93% 1.786GiB / 7.817GiB
+o11y-b295-test 58.28% 484.4MiB / 7.817GiB
+o11y-land-pg 0.59% 13.58MiB / 7.817GiB
+
+2026-11-07T19:02:45Z
+19:02  up 161 days, 55 mins, 9 users, load averages: 3.99 6.75 7.25
+synccache-worker2 14.77% 140MiB / 7.817GiB
+synccache-worker 23.63% 253.8MiB / 7.817GiB
+synccache-control-plane 11.72% 506.5MiB / 7.817GiB
+syncc-gc-23403 28.88% 47.88MiB / 7.817GiB
+o11y-b252-test 32.74% 201MiB / 7.817GiB
+o11y-b236-test 31.37% 1.063GiB / 2GiB
+o11y-land-197 44.02% 1.63GiB / 7.817GiB
+o11y-b295-test 43.44% 1.168GiB / 7.817GiB
+o11y-land-pg 0.52% 15.14MiB / 7.817GiB
+
+2026-11-07T19:03:18Z
+19:03  up 161 days, 55 mins, 9 users, load averages: 4.05 6.46 7.12
+synccache-worker2 25.06% 160.1MiB / 7.817GiB
+synccache-worker 24.51% 273.3MiB / 7.817GiB
+synccache-control-plane 21.63% 557.2MiB / 7.817GiB
+syncc-gc-23403 27.17% 37.57MiB / 7.817GiB
+o11y-b252-test 66.67% 244MiB / 7.817GiB
+o11y-b236-test 30.59% 1.159GiB / 2GiB
+o11y-land-197 36.69% 1.648GiB / 7.817GiB
+o11y-b295-test 22.95% 1.599GiB / 7.817GiB
+o11y-land-pg 1.10% 15.94MiB / 7.817GiB
+
+2026-11-07T19:03:50Z
+19:03  up 161 days, 56 mins, 9 users, load averages: 4.60 6.34 7.05
+synccache-worker2 23.59% 174.8MiB / 7.817GiB
+synccache-worker 28.74% 293.7MiB / 7.817GiB
+synccache-control-plane 13.89% 597.2MiB / 7.817GiB
+syncc-gc-23403 24.73% 41.91MiB / 7.817GiB
+o11y-b252-test 63.70% 369.4MiB / 7.817GiB
+o11y-b236-test 42.75% 1.013GiB / 2GiB
+o11y-land-197 47.44% 2.551GiB / 7.817GiB
+o11y-b295-test 20.03% 191.2MiB / 7.817GiB
+o11y-land-pg 29.89% 91.59MiB / 7.817GiB
+
+2026-11-07T19:04:23Z
+19:04  up 161 days, 56 mins, 9 users, load averages: 4.60 6.13 6.95
+synccache-worker2 8.56% 165.7MiB / 7.817GiB
+synccache-worker 22.42% 258.3MiB / 7.817GiB
+synccache-control-plane 18.22% 604.9MiB / 7.817GiB
+syncc-gc-23403 47.76% 28.7MiB / 7.817GiB
+o11y-b252-test 104.91% 270.6MiB / 7.817GiB
+o11y-b236-test 48.83% 1.116GiB / 2GiB
+o11y-land-197 42.94% 3.543GiB / 7.817GiB
+o11y-land-pg 0.76% 18.07MiB / 7.817GiB

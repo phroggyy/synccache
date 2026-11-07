@@ -107,8 +107,7 @@ const writtenOncePrefix = "f"
 
 func isWrittenOnce(key string) bool { return strings.HasPrefix(key, writtenOncePrefix) }
 
-// tally counts answers, which the report prints as found, stale, missing, and failed for a live
-// key, and as gone, back, and failed for a deleted one.
+// tally counts answers by kind.
 type tally [answers]int
 
 func (t tally) String() string {
@@ -183,8 +182,8 @@ func (s *sheet) summarize(keep func(route string) bool) summary {
 	return out
 }
 
-// lost counts live keys no route could return at their acknowledged seq, though a route did
-// answer. resurrected counts deleted keys some route still returned.
+// lost lists live keys no route could return at their acknowledged seq, though a route did
+// answer. resurrected lists deleted keys some route still returned.
 func (s *sheet) lost() (lost []promise, resurrected []promise) {
 	for p, row := range s.answers {
 		if p.deleted {

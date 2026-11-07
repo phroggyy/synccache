@@ -1,0 +1,40 @@
+commit d1a03726a43eff2196e55dafc6e9f8766ae79b5a, cluster of the rollout trial
+Server Version: v1.36.1
+$ kubectl explain deployment.status.replicas
+GROUP:      apps
+KIND:       Deployment
+VERSION:    v1
+
+FIELD: replicas <integer>
+
+
+DESCRIPTION:
+    Total number of non-terminating pods targeted by this deployment (their
+    labels match the selector).
+    
+
+$ kubectl explain deployment.status.terminatingReplicas
+GROUP:      apps
+KIND:       Deployment
+VERSION:    v1
+
+FIELD: terminatingReplicas <integer>
+
+
+DESCRIPTION:
+    Total number of terminating pods targeted by this deployment. Terminating
+    pods have a non-null .metadata.deletionTimestamp and have not yet reached
+    the Failed or Succeeded .status.phase.
+    
+    This is a beta field and requires enabling
+    DeploymentReplicaSetTerminatingReplicas feature (enabled by default).
+    
+
+$ kubectl explain deployment.spec.podReplacementPolicy
+GROUP:      apps
+KIND:       Deployment
+VERSION:    v1
+
+error: field "podReplacementPolicy" does not exist
+$ kubectl get --raw /metrics | grep kubernetes_feature_enabled | grep -E "Deployment|Terminating"
+kubernetes_feature_enabled{name="DeploymentReplicaSetTerminatingReplicas",stage="BETA"} 1

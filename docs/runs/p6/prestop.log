@@ -1,0 +1,236 @@
+date 2026-11-07T19:13:48Z
+commit d1a03726a43eff2196e55dafc6e9f8766ae79b5a
+strategy {"rollingUpdate":{"maxSurge":2,"maxUnavailable":0},"type":"RollingUpdate"}
+grace 30
+args ["serve","-name=$(POD_NAME)","-bind=$(POD_IP)","-advertise=$(POD_IP)","-dns=synccache-headless.default.svc.cluster.local","-replicas=3","-write-acks=2","-ttl=2h","-drain=25s","-hold=0s"]
+kubernetes Client Version: v1.33.9
+kubernetes Kustomize Version: v5.6.0
+kubernetes Server Version: v1.36.1
+kind kind v0.32.0 go1.26.3 darwin/arm64
+node synccache-control-plane   Ready   control-plane   12m   v1.36.1
+node synccache-worker          Ready   <none>          12m   v1.36.1
+node synccache-worker2         Ready   <none>          12m   v1.36.1
+job SuccessCriteriaMet Complete
+job started 2026-11-07T19:12:07Z
+driver ended Completed 2026-11-07T19:13:45Z
+vm oom 2026-11-07T19:00:48Z   System OOM encountered, victim process: coredns, pid: 564514
+vm oom 2026-11-07T19:00:48Z   System OOM encountered, victim process: coredns, pid: 674673
+vm oom 2026-11-07T19:00:48Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T19:00:48Z   System OOM encountered, victim process: synccache-demo, pid: 675080
+vm oom 2026-11-07T19:01:06Z   System OOM encountered, victim process: coredns, pid: 564514
+vm oom 2026-11-07T19:01:06Z   System OOM encountered, victim process: coredns, pid: 674673
+vm oom 2026-11-07T19:01:06Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T19:01:06Z   System OOM encountered, victim process: synccache-demo, pid: 674991
+vm oom 2026-11-07T19:01:06Z   System OOM encountered, victim process: synccache-demo, pid: 675080
+trial shape=prestop commit=d1a03726a43e pods=5 rounds=5 keys=500 fill=500 deletes=50 value=64 writers=4 write-rate=100 read-rate=50 settle=45s restart=true pod-reads=true expect-loss=false cpus=3 load="16.52 17.10 18.20"
+image synccache-demo:d1a03726a43e
+pod synccache-55b49c648f-tfzdl: {"event":"opened","took":"26ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-tfzdl: {"event":"serving","took":"231ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-94n89: {"event":"opened","took":"129ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-94n89: {"event":"serving","took":"440ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-cgslr: {"event":"opened","took":"49ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-cgslr: {"event":"serving","took":"259ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-j4rzs: {"event":"opened","took":"186ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-j4rzs: {"event":"serving","took":"408ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-9jp7t: {"event":"opened","took":"32ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-9jp7t: {"event":"serving","took":"248ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+filled keys=500 took=196ms
+held round=1 pod=synccache-55b49c648f-94n89 bytes=156611 err=<nil>
+held round=1 pod=synccache-55b49c648f-9jp7t bytes=162043 err=<nil>
+held round=1 pod=synccache-55b49c648f-cgslr bytes=157811 err=<nil>
+held round=1 pod=synccache-55b49c648f-j4rzs bytes=153648 err=<nil>
+held round=1 pod=synccache-55b49c648f-tfzdl bytes=150376 err=<nil>
+pod synccache-5b849d9645-qbzk9: {"event":"opened","took":"36ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-qbzk9: {"event":"serving","took":"359ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-5rhb6: {"event":"opened","took":"19ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-5rhb6: {"event":"serving","took":"233ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-69k2s: {"event":"opened","took":"26ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-69k2s: {"event":"serving","took":"232ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-6s7zh: {"event":"opened","took":"51ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-6s7zh: {"event":"serving","took":"265ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-kkxvm: {"event":"opened","took":"45ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-kkxvm: {"event":"serving","took":"252ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-tfzdl: {"event":"exited","took":"1.001s","gate":"10ms","quiesce":"5ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-94n89: {"event":"exited","took":"995ms","gate":"17ms","quiesce":"13ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-cgslr: {"event":"exited","took":"956ms","gate":"16ms","quiesce":"10ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-9jp7t: {"event":"exited","took":"951ms","gate":"20ms","quiesce":"14ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-55b49c648f-j4rzs: {"event":"exited","took":"856ms","gate":"29ms","quiesce":"17ms","relaxed":0,"abandoned":0,"writes":0}
+round {"Round":1,"Rollout":7127340335,"Drained":13613423889,"Replaced":5,"Acked":1464,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":500,"DeletedKeys":50,"FirstService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[50,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[250,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[50,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[250,0,0,0]},"Lagged":0,"Settle":2003021281,"Lost":0,"Resurrected":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":5,"Created":3,"Waves":4,"DrainWaves":2},"Path":{"Hops":3,"Lead":492460676,"Tail":274232111,"Start":3832155683,"Open":90000000,"Sync":627000000,"Probe":1280893250,"Gaps":530598615},"LoadBefore":"16.52 17.10 18.20","LoadAfter":"18.90 17.58 18.34","BusyCPUs":3,"Problems":null}
+life round=1 pod=synccache-55b49c648f-94n89 node=synccache-worker start=0s open=129ms sync=311ms ready=0s terminate=6.708s drain=995ms gate=17ms quiesce=13ms relaxed=0 abandoned=0 writes=0 err=""
+life round=1 pod=synccache-55b49c648f-9jp7t node=synccache-worker start=0s open=32ms sync=216ms ready=0s terminate=7.146s drain=951ms gate=20ms quiesce=14ms relaxed=0 abandoned=0 writes=0 err=""
+life round=1 pod=synccache-55b49c648f-cgslr node=synccache-worker2 start=0s open=49ms sync=210ms ready=0s terminate=6.931s drain=956ms gate=16ms quiesce=10ms relaxed=0 abandoned=0 writes=0 err=""
+life round=1 pod=synccache-55b49c648f-j4rzs node=synccache-worker2 start=0s open=186ms sync=222ms ready=0s terminate=6.618s drain=856ms gate=29ms quiesce=17ms relaxed=0 abandoned=0 writes=0 err=""
+life round=1 pod=synccache-55b49c648f-tfzdl node=synccache-worker2 start=0s open=26ms sync=205ms ready=0s terminate=6.983s drain=1.001s gate=10ms quiesce=5ms relaxed=0 abandoned=0 writes=0 err=""
+life round=1 pod=synccache-5b849d9645-5rhb6 node=synccache-worker2 start=1.57s open=19ms sync=214ms ready=1.963s
+life round=1 pod=synccache-5b849d9645-69k2s node=synccache-worker start=1.22s open=26ms sync=206ms ready=2.071s
+life round=1 pod=synccache-5b849d9645-6s7zh node=synccache-worker2 start=1.491s open=51ms sync=214ms ready=2.293s
+life round=1 pod=synccache-5b849d9645-kkxvm node=synccache-worker start=1.042s open=45ms sync=207ms ready=1.796s
+life round=1 pod=synccache-5b849d9645-qbzk9 node=synccache-worker start=1.29s open=36ms sync=323ms ready=2.316s
+held round=2 pod=synccache-5b849d9645-5rhb6 bytes=158429 err=<nil>
+held round=2 pod=synccache-5b849d9645-69k2s bytes=162309 err=<nil>
+held round=2 pod=synccache-5b849d9645-6s7zh bytes=155377 err=<nil>
+held round=2 pod=synccache-5b849d9645-kkxvm bytes=164055 err=<nil>
+held round=2 pod=synccache-5b849d9645-qbzk9 bytes=166863 err=<nil>
+pod synccache-77b78f9cfc-9vd5l: {"event":"opened","took":"119ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-9vd5l: {"event":"serving","took":"321ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-57fvq: {"event":"opened","took":"71ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-57fvq: {"event":"serving","took":"279ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-fq6xp: {"event":"opened","took":"39ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-fq6xp: {"event":"serving","took":"245ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-ws2gx: {"event":"opened","took":"55ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-ws2gx: {"event":"serving","took":"270ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-c5zgd: {"event":"opened","took":"38ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-c5zgd: {"event":"serving","took":"269ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-kkxvm: {"event":"exited","took":"897ms","gate":"16ms","quiesce":"7ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-69k2s: {"event":"exited","took":"895ms","gate":"7ms","quiesce":"1ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-5rhb6: {"event":"exited","took":"990ms","gate":"21ms","quiesce":"16ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-qbzk9: {"event":"exited","took":"952ms","gate":"7ms","quiesce":"2ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-5b849d9645-6s7zh: {"event":"exited","took":"982ms","gate":"13ms","quiesce":"6ms","relaxed":0,"abandoned":0,"writes":0}
+round {"Round":2,"Rollout":6679100675,"Drained":13735376999,"Replaced":5,"Acked":1550,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":500,"DeletedKeys":100,"FirstService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[100,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[500,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[100,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[500,0,0,0]},"Lagged":0,"Settle":1713834414,"Lost":0,"Resurrected":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":5,"Created":3,"Waves":4,"DrainWaves":2},"Path":{"Hops":3,"Lead":300818688,"Tail":628631831,"Start":3338703958,"Open":148000000,"Sync":645000000,"Probe":1046875465,"Gaps":571070733},"LoadBefore":"20.27 17.89 18.44","LoadAfter":"19.38 17.80 18.40","BusyCPUs":2.999361022364217,"Problems":null}
+life round=2 pod=synccache-5b849d9645-5rhb6 node=synccache-worker2 start=1.57s open=19ms sync=214ms ready=1.963s terminate=6.614s drain=990ms gate=21ms quiesce=16ms relaxed=0 abandoned=0 writes=0 err=""
+life round=2 pod=synccache-5b849d9645-69k2s node=synccache-worker start=1.22s open=26ms sync=206ms ready=2.071s terminate=6.853s drain=895ms gate=7ms quiesce=1ms relaxed=0 abandoned=0 writes=0 err=""
+life round=2 pod=synccache-5b849d9645-6s7zh node=synccache-worker2 start=1.491s open=51ms sync=214ms ready=2.293s terminate=7.255s drain=982ms gate=13ms quiesce=6ms relaxed=0 abandoned=0 writes=0 err=""
+life round=2 pod=synccache-5b849d9645-kkxvm node=synccache-worker start=1.042s open=45ms sync=207ms ready=1.796s terminate=7.263s drain=897ms gate=16ms quiesce=7ms relaxed=0 abandoned=0 writes=0 err=""
+life round=2 pod=synccache-5b849d9645-qbzk9 node=synccache-worker start=1.29s open=36ms sync=323ms ready=2.316s terminate=7.162s drain=952ms gate=7ms quiesce=2ms relaxed=0 abandoned=0 writes=0 err=""
+life round=2 pod=synccache-77b78f9cfc-57fvq node=synccache-worker2 start=1.085s open=71ms sync=208ms ready=1.355s
+life round=2 pod=synccache-77b78f9cfc-9vd5l node=synccache-worker start=1.049s open=119ms sync=202ms ready=1.618s
+life round=2 pod=synccache-77b78f9cfc-c5zgd node=synccache-worker start=1.161s open=38ms sync=231ms ready=1.831s
+life round=2 pod=synccache-77b78f9cfc-fq6xp node=synccache-worker start=1.093s open=39ms sync=206ms ready=1.992s
+life round=2 pod=synccache-77b78f9cfc-ws2gx node=synccache-worker2 start=1.241s open=55ms sync=215ms ready=2.304s
+held round=3 pod=synccache-77b78f9cfc-57fvq bytes=169386 err=<nil>
+held round=3 pod=synccache-77b78f9cfc-9vd5l bytes=155515 err=<nil>
+held round=3 pod=synccache-77b78f9cfc-c5zgd bytes=163198 err=<nil>
+held round=3 pod=synccache-77b78f9cfc-fq6xp bytes=173732 err=<nil>
+held round=3 pod=synccache-77b78f9cfc-ws2gx bytes=169922 err=<nil>
+pod synccache-74bd75cb69-fjqnr: {"event":"opened","took":"59ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-fjqnr: {"event":"serving","took":"259ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-lp2ng: {"event":"opened","took":"90ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-lp2ng: {"event":"serving","took":"304ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-dd48z: {"event":"opened","took":"104ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-dd48z: {"event":"serving","took":"339ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-f6frq: {"event":"opened","took":"80ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-f6frq: {"event":"serving","took":"391ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-254xw: {"event":"opened","took":"100ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-254xw: {"event":"serving","took":"307ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-c5zgd: {"event":"exited","took":"991ms","gate":"20ms","quiesce":"17ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-fq6xp: {"event":"exited","took":"905ms","gate":"17ms","quiesce":"12ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-ws2gx: {"event":"exited","took":"873ms","gate":"15ms","quiesce":"10ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-9vd5l: {"event":"exited","took":"860ms","gate":"70ms","quiesce":"29ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-77b78f9cfc-57fvq: {"event":"exited","took":"813ms","gate":"12ms","quiesce":"6ms","relaxed":0,"abandoned":0,"writes":0}
+round {"Round":3,"Rollout":7738802896,"Drained":14057799901,"Replaced":5,"Acked":1553,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":500,"DeletedKeys":150,"FirstService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[150,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[750,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[150,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[750,0,0,0]},"Lagged":0,"Settle":2214225846,"Lost":0,"Resurrected":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":5,"Created":3,"Waves":4,"DrainWaves":2},"Path":{"Hops":3,"Lead":290656544,"Tail":374153047,"Start":4268625563,"Open":239000000,"Sync":718000000,"Probe":1319454388,"Gaps":528913354},"LoadBefore":"19.38 17.80 18.40","LoadAfter":"17.80 17.55 18.30","BusyCPUs":3,"Problems":null}
+life round=3 pod=synccache-74bd75cb69-254xw node=synccache-worker start=1.458s open=100ms sync=207ms ready=2.347s
+life round=3 pod=synccache-74bd75cb69-dd48z node=synccache-worker2 start=1.17s open=104ms sync=235ms ready=2.301s
+life round=3 pod=synccache-74bd75cb69-f6frq node=synccache-worker start=1.545s open=80ms sync=311ms ready=2.494s
+life round=3 pod=synccache-74bd75cb69-fjqnr node=synccache-worker2 start=1.265s open=59ms sync=200ms ready=1.704s
+life round=3 pod=synccache-74bd75cb69-lp2ng node=synccache-worker start=1.132s open=90ms sync=214ms ready=2.152s
+life round=3 pod=synccache-77b78f9cfc-57fvq node=synccache-worker2 start=1.085s open=71ms sync=208ms ready=1.355s terminate=6.476s drain=813ms gate=12ms quiesce=6ms relaxed=0 abandoned=0 writes=0 err=""
+life round=3 pod=synccache-77b78f9cfc-9vd5l node=synccache-worker start=1.049s open=119ms sync=202ms ready=1.618s terminate=7.164s drain=860ms gate=70ms quiesce=29ms relaxed=0 abandoned=0 writes=0 err=""
+life round=3 pod=synccache-77b78f9cfc-c5zgd node=synccache-worker start=1.161s open=38ms sync=231ms ready=1.831s terminate=7.23s drain=991ms gate=20ms quiesce=17ms relaxed=0 abandoned=0 writes=0 err=""
+life round=3 pod=synccache-77b78f9cfc-fq6xp node=synccache-worker start=1.093s open=39ms sync=206ms ready=1.992s terminate=6.781s drain=905ms gate=17ms quiesce=12ms relaxed=0 abandoned=0 writes=0 err=""
+life round=3 pod=synccache-77b78f9cfc-ws2gx node=synccache-worker2 start=1.241s open=55ms sync=215ms ready=2.304s terminate=7.171s drain=873ms gate=15ms quiesce=10ms relaxed=0 abandoned=0 writes=0 err=""
+held round=4 pod=synccache-74bd75cb69-254xw bytes=157226 err=<nil>
+held round=4 pod=synccache-74bd75cb69-dd48z bytes=169627 err=<nil>
+held round=4 pod=synccache-74bd75cb69-f6frq bytes=171462 err=<nil>
+held round=4 pod=synccache-74bd75cb69-fjqnr bytes=170787 err=<nil>
+held round=4 pod=synccache-74bd75cb69-lp2ng bytes=187371 err=<nil>
+pod synccache-6d8b7479f7-mldrm: {"event":"opened","took":"24ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-mldrm: {"event":"serving","took":"231ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-cpqhn: {"event":"opened","took":"61ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-cpqhn: {"event":"serving","took":"267ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-qrfnd: {"event":"opened","took":"51ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-qrfnd: {"event":"serving","took":"253ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-nrc8t: {"event":"opened","took":"19ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-nrc8t: {"event":"serving","took":"344ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-ssr4k: {"event":"opened","took":"38ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-ssr4k: {"event":"serving","took":"247ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-f6frq: {"event":"exited","took":"891ms","gate":"15ms","quiesce":"11ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-254xw: {"event":"exited","took":"900ms","gate":"10ms","quiesce":"5ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-dd48z: {"event":"exited","took":"868ms","gate":"29ms","quiesce":"18ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-lp2ng: {"event":"exited","took":"941ms","gate":"11ms","quiesce":"3ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-74bd75cb69-fjqnr: {"event":"exited","took":"882ms","gate":"33ms","quiesce":"11ms","relaxed":0,"abandoned":0,"writes":0}
+round {"Round":4,"Rollout":6177230340,"Drained":12659245341,"Replaced":5,"Acked":1394,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":500,"DeletedKeys":200,"FirstService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[200,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[1000,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[200,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[1000,0,0,0]},"Lagged":0,"Settle":2839840278,"Lost":0,"Resurrected":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":5,"Created":3,"Waves":4,"DrainWaves":2},"Path":{"Hops":3,"Lead":371147820,"Tail":235934699,"Start":3645361035,"Open":81000000,"Sync":741000000,"Probe":555335699,"Gaps":547451087},"LoadBefore":"17.80 17.55 18.30","LoadAfter":"18.18 17.64 18.32","BusyCPUs":3,"Problems":null}
+life round=4 pod=synccache-6d8b7479f7-cpqhn node=synccache-worker2 start=1.402s open=61ms sync=206ms ready=2.22s
+life round=4 pod=synccache-6d8b7479f7-mldrm node=synccache-worker start=1.244s open=24ms sync=207ms ready=1.564s
+life round=4 pod=synccache-6d8b7479f7-nrc8t node=synccache-worker start=1.035s open=19ms sync=325ms ready=1.667s
+life round=4 pod=synccache-6d8b7479f7-qrfnd node=synccache-worker2 start=1.129s open=51ms sync=202ms ready=1.95s
+life round=4 pod=synccache-6d8b7479f7-ssr4k node=synccache-worker start=1.366s open=38ms sync=209ms ready=1.793s
+life round=4 pod=synccache-74bd75cb69-254xw node=synccache-worker start=1.458s open=100ms sync=207ms ready=2.347s terminate=7.441s drain=900ms gate=10ms quiesce=5ms relaxed=0 abandoned=0 writes=0 err=""
+life round=4 pod=synccache-74bd75cb69-dd48z node=synccache-worker2 start=1.17s open=104ms sync=235ms ready=2.301s terminate=6.61s drain=868ms gate=29ms quiesce=18ms relaxed=0 abandoned=0 writes=0 err=""
+life round=4 pod=synccache-74bd75cb69-f6frq node=synccache-worker start=1.545s open=80ms sync=311ms ready=2.494s terminate=7.056s drain=891ms gate=15ms quiesce=11ms relaxed=0 abandoned=0 writes=0 err=""
+life round=4 pod=synccache-74bd75cb69-fjqnr node=synccache-worker2 start=1.265s open=59ms sync=200ms ready=1.704s terminate=6.648s drain=882ms gate=33ms quiesce=11ms relaxed=0 abandoned=0 writes=0 err=""
+life round=4 pod=synccache-74bd75cb69-lp2ng node=synccache-worker start=1.132s open=90ms sync=214ms ready=2.152s terminate=7.359s drain=941ms gate=11ms quiesce=3ms relaxed=0 abandoned=0 writes=0 err=""
+held round=5 pod=synccache-6d8b7479f7-cpqhn bytes=172016 err=<nil>
+held round=5 pod=synccache-6d8b7479f7-mldrm bytes=180764 err=<nil>
+held round=5 pod=synccache-6d8b7479f7-nrc8t bytes=174159 err=<nil>
+held round=5 pod=synccache-6d8b7479f7-qrfnd bytes=178570 err=<nil>
+held round=5 pod=synccache-6d8b7479f7-ssr4k bytes=175684 err=<nil>
+pod synccache-754c4bbcdf-2269v: {"event":"opened","took":"108ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-2269v: {"event":"serving","took":"315ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-d8nqv: {"event":"opened","took":"51ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-d8nqv: {"event":"serving","took":"256ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-zw6ls: {"event":"opened","took":"151ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-zw6ls: {"event":"serving","took":"362ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-shpjg: {"event":"opened","took":"57ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-shpjg: {"event":"serving","took":"389ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-jm6cc: {"event":"opened","took":"81ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-754c4bbcdf-jm6cc: {"event":"serving","took":"323ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-ssr4k: {"event":"exited","took":"948ms","gate":"29ms","quiesce":"23ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-nrc8t: {"event":"exited","took":"920ms","gate":"47ms","quiesce":"9ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-qrfnd: {"event":"exited","took":"869ms","gate":"15ms","quiesce":"12ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-mldrm: {"event":"exited","took":"885ms","gate":"32ms","quiesce":"15ms","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-6d8b7479f7-cpqhn: {"event":"exited","took":"844ms","gate":"22ms","quiesce":"15ms","relaxed":0,"abandoned":0,"writes":0}
+round {"Round":5,"Rollout":9833765310,"Drained":16311718044,"Replaced":5,"Acked":1670,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":500,"DeletedKeys":250,"FirstService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[250,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[1250,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[500,0,0,0],"Deleted":[250,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[2500,0,0,0],"Deleted":[1250,0,0,0]},"Lagged":0,"Settle":2660048270,"Lost":0,"Resurrected":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":5,"Created":3,"Waves":4,"DrainWaves":2},"Path":{"Hops":3,"Lead":1091959877,"Tail":416863530,"Start":5087079541,"Open":283000000,"Sync":658000000,"Probe":1668293713,"Gaps":628568649},"LoadBefore":"19.21 17.86 18.39","LoadAfter":"20.19 18.16 18.48","BusyCPUs":3,"Problems":null}
+life round=5 pod=synccache-6d8b7479f7-cpqhn node=synccache-worker2 start=1.402s open=61ms sync=206ms ready=2.22s terminate=6.724s drain=844ms gate=22ms quiesce=15ms relaxed=0 abandoned=0 writes=0 err=""
+life round=5 pod=synccache-6d8b7479f7-mldrm node=synccache-worker start=1.244s open=24ms sync=207ms ready=1.564s terminate=7.375s drain=885ms gate=32ms quiesce=15ms relaxed=0 abandoned=0 writes=0 err=""
+life round=5 pod=synccache-6d8b7479f7-nrc8t node=synccache-worker start=1.035s open=19ms sync=325ms ready=1.667s terminate=7.292s drain=920ms gate=47ms quiesce=9ms relaxed=0 abandoned=0 writes=0 err=""
+life round=5 pod=synccache-6d8b7479f7-qrfnd node=synccache-worker2 start=1.129s open=51ms sync=202ms ready=1.95s terminate=7.435s drain=869ms gate=15ms quiesce=12ms relaxed=0 abandoned=0 writes=0 err=""
+life round=5 pod=synccache-6d8b7479f7-ssr4k node=synccache-worker start=1.366s open=38ms sync=209ms ready=1.793s terminate=6.97s drain=948ms gate=29ms quiesce=23ms relaxed=0 abandoned=0 writes=0 err=""
+life round=5 pod=synccache-754c4bbcdf-2269v node=synccache-worker2 start=2.211s open=108ms sync=207ms ready=2.873s
+life round=5 pod=synccache-754c4bbcdf-d8nqv node=synccache-worker start=1.848s open=51ms sync=205ms ready=2.335s
+life round=5 pod=synccache-754c4bbcdf-jm6cc node=synccache-worker start=1.4s open=81ms sync=242ms ready=2.604s
+life round=5 pod=synccache-754c4bbcdf-shpjg node=synccache-worker2 start=1.87s open=57ms sync=332ms ready=2.644s
+life round=5 pod=synccache-754c4bbcdf-zw6ls node=synccache-worker start=1.839s open=151ms sync=211ms ready=2.757s
+| Round | Rollout | Every old pod gone | Keys written once found | Missing | Failed | Rewritten keys found | Stale | Missing | Failed | Deletes acked | Deleted keys back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 7.127s | 13.613s | 500 | 0 | 0 | 500 | 0 | 0 | 0 | 50 | 0 | 0 | 2.003s | 1464 | 0 | 5 | 16.52 17.10 18.20 | 3.00 |
+| 2 | 6.679s | 13.735s | 500 | 0 | 0 | 500 | 0 | 0 | 0 | 50 | 0 | 0 | 1.714s | 1550 | 0 | 5 | 20.27 17.89 18.44 | 3.00 |
+| 3 | 7.739s | 14.058s | 500 | 0 | 0 | 500 | 0 | 0 | 0 | 50 | 0 | 0 | 2.214s | 1553 | 0 | 5 | 19.38 17.80 18.40 | 3.00 |
+| 4 | 6.177s | 12.659s | 500 | 0 | 0 | 500 | 0 | 0 | 0 | 50 | 0 | 0 | 2.84s | 1394 | 0 | 5 | 17.80 17.55 18.30 | 3.00 |
+| 5 | 9.834s | 16.312s | 500 | 0 | 0 | 500 | 0 | 0 | 0 | 50 | 0 | 0 | 2.66s | 1670 | 0 | 5 | 19.21 17.86 18.39 | 3.00 |
+timing rollout, restart to rollout status: median 7.127s, range 6.177s to 9.834s, n=5
+timing every old pod gone, from restart: median 13.735s, range 12.659s to 16.312s, n=5
+timing first read to settled: median 2.214s, range 1.714s to 2.84s, n=5
+timing pod created to container running: median 1.265s, range 1.035s to 2.211s, n=25
+timing process start to Open returned: median 55ms, range 19ms to 151ms, n=25
+timing Open returned to Serving: median 209ms, range 200ms to 332ms, n=25
+timing pod created to Ready: median 2.152s, range 1.355s to 2.873s, n=25
+timing drain, SIGTERM to Shutdown returned: median 900ms, range 813ms to 1.001s, n=25
+timing drain, SIGTERM to gate open: median 17ms, range 7ms to 70ms, n=25
+timing drain, SIGTERM to HTTP server stopped: median 11ms, range 1ms to 29ms, n=25
+timing drain, gate open to Shutdown returned: median 888ms, range 790ms to 991ms, n=25
+timing pod terminating to pod gone: median 7.056s, range 6.476s to 7.441s, n=25
+timing Shutdown returned to pod gone: median 6.165s, range 5.624s to 6.566s, n=25
+timing critical path, restart to first pod created: median 371ms, range 291ms to 1.092s, n=5
+timing critical path, pods created to container running: median 3.832s, range 3.339s to 5.087s, n=5
+timing critical path, process start to Open returned: median 148ms, range 81ms to 283ms, n=5
+timing critical path, Open returned to Serving: median 658ms, range 627ms to 741ms, n=5
+timing critical path, Serving to pod Ready: median 1.281s, range 555ms to 1.668s, n=5
+timing critical path, pod Ready to next pod created: median 547ms, range 529ms to 629ms, n=5
+timing critical path, last Ready to rollout status: median 374ms, range 236ms to 629ms, n=5
+first read through the Service: keys written once correct=2500 behind=0 missing=0 failed=0; rewritten keys correct=2500 behind=0 missing=0 failed=0; deleted keys correct=750 behind=0 missing=0 failed=0
+first read through each pod: keys written once correct=12500 behind=0 missing=0 failed=0; rewritten keys correct=12500 behind=0 missing=0 failed=0; deleted keys correct=3750 behind=0 missing=0 failed=0
+last read through the Service: keys written once correct=2500 behind=0 missing=0 failed=0; rewritten keys correct=2500 behind=0 missing=0 failed=0; deleted keys correct=750 behind=0 missing=0 failed=0
+last read through each pod: keys written once correct=12500 behind=0 missing=0 failed=0; rewritten keys correct=12500 behind=0 missing=0 failed=0; deleted keys correct=3750 behind=0 missing=0 failed=0
+overlap peak-terminating=5 created-while-terminating=15 began-terminating-during-an-earlier-wave=20 began-terminating-during-an-earlier-drain=10
+read right after an acknowledged write: Delete through a pod, read through another pod, during a rollout: correct=124 behind=1 missing=0 failed=0
+read right after an acknowledged write: Delete through a pod, read through that pod, during a rollout: correct=125 behind=0 missing=0 failed=0
+read right after an acknowledged write: Delete through the Service, read through the Service, during a rollout: correct=122 behind=3 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through another pod, between rollouts: correct=465 behind=13 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through another pod, during a rollout: correct=3252 behind=53 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through that pod, between rollouts: correct=478 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through that pod, during a rollout: correct=3305 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through the Service, read through the Service, between rollouts: correct=496 behind=4 missing=0 failed=0
+read right after an acknowledged write: Set through the Service, read through the Service, during a rollout: correct=3322 behind=26 missing=0 failed=0
+background read through the Service: between rollouts: correct=491 behind=0 missing=0 failed=0
+background read through the Service: during a rollout: correct=3218 behind=0 missing=0 failed=0
+every round kept every acknowledged key
