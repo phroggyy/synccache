@@ -1,0 +1,195 @@
+verify-drain proof. prove.py and a clean check.sh from .claude/skills/verify-drain.
+The tree's covered files match 44c4eee and 85284bf: git diff 44c4eee 85284bf -- the files in check.sh's covered list is empty.
+code stages ran in a 2-CPU Linux container on the shared VM, and the model stage on the 10-core Mac host.
+
+#### python3 .claude/skills/verify-drain/prove.py model
+== the spec lets a sealed node take writes (model/Drain.tla)
+[FAIL] model in 175s, exit 1, log /var/folders/j9/8h27q3ls1l13f8cg33n_hvvc0000gn/T/tmp.LJFWeK4VPd/model.log
+    [UNEXPECTED] design-two-writes: NoLoss violated, 1828 states
+    [UNEXPECTED] design-eviction: NoLoss violated, 2809 states
+    [UNEXPECTED] design-eviction-rollout: NoLoss violated, 2106 states
+    [UNEXPECTED] design-delete-eviction: NoDeleteLoss violated, 6578 states
+    [UNEXPECTED] design-delete-eviction: NoLoss violated, 5126 states
+    [UNEXPECTED] design-delete-rollout: NoDeleteLoss violated, 2474 states
+verify-drain: FAILED
+== CAUGHT: the spec lets a sealed node take writes
+
+== the spec lets a sealed node acknowledge (model/Drain.tla)
+[FAIL] model in 112s, exit 1, log /var/folders/j9/8h27q3ls1l13f8cg33n_hvvc0000gn/T/tmp.W0vwBRD1UN/model.log
+    [UNEXPECTED] design-no-joins: NoLoss violated, 2130 states
+    [UNEXPECTED] design-four-nodes: NoLoss violated, 11219 states
+    [UNEXPECTED] design-two-writes: NoLoss violated, 9090 states
+    [UNEXPECTED] design-two-partitions: NoLoss violated, 21598 states
+    [UNEXPECTED] design-rollout: NoLoss violated, 2124 states
+    [UNEXPECTED] design-crash-two-acks: NoLoss violated, 142171 states
+    [UNEXPECTED] design-eviction: NoLoss violated, 24594 states
+    [UNEXPECTED] design-eviction-rollout: NoLoss violated, 7136 states
+    [UNEXPECTED] design-delete-eviction: NoDeleteLoss violated, 35575 states
+    [UNEXPECTED] design-delete-eviction: NoLoss violated, 44865 states
+    [UNEXPECTED] design-delete-rollout: NoDeleteLoss violated, 18197 states
+verify-drain: FAILED
+== CAUGHT: the spec lets a sealed node acknowledge
+
+2 of 2 changes caught
+rc=0
+
+#### python3 .claude/skills/verify-drain/prove.py code, then bash .claude/skills/verify-drain/check.sh code
+tree internal and model at 44c4eee
+== a sealed shard takes inbound data (internal/store/shard.go)
+[FAIL] store in 4s, exit 1, log /tmp/tmp.8bV0UyemTS/store.log
+    --- FAIL: TestReceiveChecksAdmitAndTheSealBeforeItMerges (0.00s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/store	0.059s
+    FAIL
+[pass] version in 1s
+[FAIL] protocol in 4s, exit 1, log /tmp/tmp.8bV0UyemTS/protocol.log
+    --- FAIL: TestReleaseUnsealsOnATimeoutAndTakesWritesAgain (0.01s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/protocol	2.260s
+    FAIL
+[FAIL] simulation in 317s, exit 1, log /tmp/tmp.8bV0UyemTS/simulation.log
+    --- FAIL: TestRollout (287.42s)
+        --- FAIL: TestRollout/graceful (94.55s)
+            rollout_test.go:81: seed 8: step 721 at 1.020644855s: nobody holds {promiseKey:{table:t key:key-33591 delete:false} version:{Stamp:117964800019857408 Origin:13504011799106491743} holder:<nil>}
+            rollout_test.go:81: seed 29: step 2124 at 2.195202241s: nobody holds {promiseKey:{table:t key:key-8810 delete:false} version:{Stamp:117964800142671872 Origin:6471873013332295870} holder:<nil>}
+            rollout_test.go:81: seed 45: step 2056 at 2.559320949s: nobody holds {promiseKey:{table:t key:key-16981 delete:false} version:{Stamp:117964800210632706 Origin:16388444517512326503} holder:<nil>}
+            rollout_test.go:81: seed 46: step 3507 at 3.200058102s: nobody holds {promiseKey:{table:t key:key-16920 delete:false} version:{Stamp:117964800242548736 Origin:17255388599845355894} holder:<nil>}
+            rollout_test.go:81: seed 133: step 446 at 979.400302ms: nobody holds {promiseKey:{table:t key:key-1466 delete:false} version:{Stamp:117964800086376448 Origin:15348400700204499555} holder:<nil>}
+            rollout_test.go:81: seed 151: step 218 at 364.912932ms: nobody holds {promiseKey:{table:u key:key-1555 delete:false} version:{Stamp:117964800075268103 Origin:7163429387338215990} holder:<nil>}
+            rollout_test.go:81: seed 193: step 1094 at 2.619361718s: nobody holds {promiseKey:{table:t key:key-5321 delete:false} version:{Stamp:117964800164626432 Origin:8199016114781113685} holder:<nil>}
+            rollout_test.go:81: seed 272: step 173 at 387.85009ms: nobody holds {promiseKey:{table:t key:key-5231 delete:false} version:{Stamp:117964800024576000 Origin:2178787285332103115} holder:<nil>}
+            rollout_test.go:81: seed 342: step 68 at 336.245396ms: nobody holds {promiseKey:{table:t key:key-4901 delete:false} version:{Stamp:117964800019922944 Origin:17710370206197233830} holder:<nil>}
+            rollout_test.go:81: seed 379: step 2698 at 3.386150745s: nobody holds {promiseKey:{table:t key:key-9896 delete:false} version:{Stamp:117964800220921856 Origin:4801288904733484476} holder:<nil>}
+            rollout_test.go:81: seed 445: step 615 at 1.048145438s: nobody holds {promiseKey:{table:t key:key-20699 delete:false} version:{Stamp:117964800063700992 Origin:3277755593975004942} holder:<nil>}
+            rollout_test.go:81: seed 457: step 1607 at 1.588157763s: nobody holds {promiseKey:{table:t key:key-1466 delete:false} version:{Stamp:117964800103710720 Origin:16248156643596845415} holder:<nil>}
+            rollout_test.go:81: seed 596: step 882 at 1.048872738s: nobody holds {promiseKey:{table:t key:key-5231 delete:false} version:{Stamp:117964800068419584 Origin:494763760678579344} holder:<nil>}
+            rollout_test.go:81: seed 635: step 2109 at 2.418576834s: nobody holds {promiseKey:{table:t key:key-1574 delete:false} version:{Stamp:117964800152043520 Origin:7134419058113240686} holder:<nil>}
+            rollout_test.go:81: seed 638: step 505 at 685.369846ms: nobody holds {promiseKey:{table:t key:key-448 delete:false} version:{Stamp:117964800044138496 Origin:5055486995026914325} holder:<nil>}
+            rollout_test.go:81: seed 715: step 377 at 568.421881ms: nobody holds {promiseKey:{table:t key:key-10076 delete:false} version:{Stamp:117964800036732928 Origin:15427205781840165170} holder:<nil>}
+            rollout_test.go:81: seed 721: step 3279 at 2.651818864s: nobody holds {promiseKey:{table:t key:key-105 delete:false} version:{Stamp:117964800186187776 Origin:14049231855235512562} holder:<nil>}
+            rollout_test.go:81: seed 777: step 874 at 1.043476545s: nobody holds {promiseKey:{table:t key:key-5231 delete:false} version:{Stamp:117964800067436544 Origin:11378298193278085670} holder:<nil>}
+verify-drain: FAILED
+== CAUGHT: a sealed shard takes inbound data
+
+== a sealed shard still acknowledges a matching digest (internal/store/shard.go)
+[FAIL] store in 6s, exit 1, log /tmp/tmp.VkGtpptyVX/store.log
+    --- FAIL: TestCompareRefusesASealAndAFailedAdmit (0.01s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/store	0.061s
+    FAIL
+[pass] version in 1s
+[FAIL] protocol in 5s, exit 1, log /tmp/tmp.VkGtpptyVX/protocol.log
+    --- FAIL: TestReceiverActsOnlyWhileItsPhaseAndSealAllowAnAck (0.01s)
+        --- FAIL: TestReceiverActsOnlyWhileItsPhaseAndSealAllowAnAck/a_seal_refuses (0.01s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/protocol	2.583s
+    FAIL
+[FAIL] simulation in 365s, exit 1, log /tmp/tmp.VkGtpptyVX/simulation.log
+    --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck (6.24s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1019918 (1.58s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1022912 (2.74s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1027305 (1.92s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/simcluster	362.615s
+    FAIL
+verify-drain: FAILED
+== CAUGHT: a sealed shard still acknowledges a matching digest
+
+== a release takes custody and leaves the shard unsealed (internal/protocol/node.go)
+[pass] store in 4s
+[pass] version in 1s
+[FAIL] protocol in 6s, exit 1, log /tmp/tmp.i8Ej6KzpVu/protocol.log
+    --- FAIL: TestReceiverRefusesToAckAShardItFreedAfterComparing (0.01s)
+    --- FAIL: TestSealingFreesOnlyOnAcksEarnedUnderThatSeal (0.01s)
+    --- FAIL: TestSealEndsExchangesOpenedBeforeIt (0.01s)
+    --- FAIL: TestReleaseFreesOnlyWhenBothAcksAreInHand (0.00s)
+    --- FAIL: TestReleaseUnsealsOnATimeoutAndTakesWritesAgain (0.00s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/protocol	3.016s
+    FAIL
+[FAIL] simulation in 333s, exit 1, log /tmp/tmp.i8Ej6KzpVu/simulation.log
+    --- FAIL: TestRollout (285.21s)
+        --- FAIL: TestRollout/graceful (76.98s)
+        --- FAIL: TestRollout/one_crash_at_R=2_with_two-ack_writes (75.13s)
+        --- FAIL: TestRollout/faster_than_sync (54.75s)
+        --- FAIL: TestRollout/a_false_ack_after_a_free (78.34s)
+    --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck (5.54s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1019918 (1.32s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1022912 (1.66s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1027305 (2.55s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/simcluster	330.202s
+    FAIL
+verify-drain: FAILED
+== CAUGHT: a release takes custody and leaves the shard unsealed
+
+== a seal leaves earlier exchanges running (internal/protocol/node.go)
+[pass] store in 3s
+[pass] version in 1s
+[FAIL] protocol in 5s, exit 1, log /tmp/tmp.aFMrAIS8UR/protocol.log
+    --- FAIL: TestSealEndsExchangesOpenedBeforeIt (0.00s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/protocol	2.454s
+    FAIL
+[FAIL] simulation in 369s, exit 1, log /tmp/tmp.aFMrAIS8UR/simulation.log
+    --- FAIL: TestRollout (331.74s)
+        --- FAIL: TestRollout/graceful (83.32s)
+            rollout_test.go:81: seed 879: step 270 at 405.972146ms: nobody holds {promiseKey:{table:t key:key-8810 delete:false} version:{Stamp:117964800014942208 Origin:13268713968090917096} holder:<nil>}
+        --- FAIL: TestRollout/faster_than_sync (70.12s)
+            rollout_test.go:81: seed 879: step 277 at 405.972146ms: nobody holds {promiseKey:{table:t key:key-8810 delete:false} version:{Stamp:117964800014942208 Origin:13268713968090917096} holder:<nil>}
+    --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck (6.55s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1019918 (1.85s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1022912 (2.13s)
+        --- FAIL: TestADrainOfAStaleShardEarnsItsSecondAck/1027305 (2.57s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/simcluster	366.624s
+    FAIL
+verify-drain: FAILED
+== CAUGHT: a seal leaves earlier exchanges running
+
+== a drain seals nothing (internal/protocol/node.go)
+[pass] store in 4s
+[pass] version in 0s
+[FAIL] protocol in 5s, exit 1, log /tmp/tmp.QBrMEd1Anq/protocol.log
+    --- FAIL: TestADrainKeepsExpiredEntriesItHasSealed (0.00s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/protocol	1.700s
+    FAIL
+[pass] simulation in 320s
+verify-drain: FAILED
+== CAUGHT: a drain seals nothing
+
+== a delete stamps as a write and can lose its own millisecond (internal/protocol/writes.go)
+[pass] store in 3s
+[pass] version in 1s
+[FAIL] protocol in 5s, exit 1, log /tmp/tmp.JEqZkywoc7/protocol.log
+    --- FAIL: TestAReceiverHoldingADeleteAcksTheSetItBeatInTheSameMillisecond (0.01s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/protocol	2.645s
+    FAIL
+[FAIL] simulation in 321s, exit 1, log /tmp/tmp.JEqZkywoc7/simulation.log
+    --- FAIL: TestADeleteBeatsASetInItsOwnMillisecond (0.11s)
+        --- FAIL: TestADeleteBeatsASetInItsOwnMillisecond/the_Set_arrives_second (0.02s)
+        --- FAIL: TestADeleteBeatsASetInItsOwnMillisecond/the_Delete_arrives_second (0.02s)
+        --- FAIL: TestADeleteBeatsASetInItsOwnMillisecond/each_owner_applies_its_own_first (0.02s)
+        --- FAIL: TestADeleteBeatsASetInItsOwnMillisecond/both_travel (0.02s)
+        --- FAIL: TestADeleteBeatsASetInItsOwnMillisecond/the_writer_ticked_first_in_that_millisecond (0.02s)
+    --- FAIL: TestAnAcknowledgedSetADeleteBeatIsCoveredWhileTheDeleteIsHeld (0.03s)
+        --- FAIL: TestAnAcknowledgedSetADeleteBeatIsCoveredWhileTheDeleteIsHeld/one_promise_a_key (0.02s)
+        --- FAIL: TestAnAcknowledgedSetADeleteBeatIsCoveredWhileTheDeleteIsHeld/one_promise_a_class (0.02s)
+    FAIL
+    FAIL	github.com/phroggyy/synccache/internal/simcluster	316.384s
+    FAIL
+verify-drain: FAILED
+== CAUGHT: a delete stamps as a write and can lose its own millisecond
+
+6 of 6 changes caught
+prove rc=0
+== clean tree
+[info] coverage: no git here, so nothing compares this tree with sync commit 44c4eee
+[pass] store in 2s
+[pass] version in 0s
+[pass] protocol in 3s
+[pass] simulation in 155s
+verify-drain: every stage passed
+clean rc=0
