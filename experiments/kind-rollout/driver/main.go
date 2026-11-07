@@ -31,6 +31,7 @@ type options struct {
 	writers, writeRate, readRate, deleteRate, pairRate int
 
 	settle, idle, lead, rolloutLimit time.Duration
+	pairGap                          time.Duration
 	restart, podReads, expectLoss    bool
 	tolerateUndonePairs              bool
 }
@@ -50,6 +51,7 @@ func parse() options {
 	flag.IntVar(&o.deletes, "deletes", 50, "keys to delete during each round")
 	flag.IntVar(&o.pairs, "pairs", 50, "keys to Set through one pod and Delete through another during each round")
 	flag.IntVar(&o.pairRate, "pair-rate", 10, "pairs a second")
+	flag.DurationVar(&o.pairGap, "pair-gap", 0, "how long a pair waits between its first write's answer and its second write")
 	flag.IntVar(&o.value, "value", 64, "bytes in each value")
 	flag.IntVar(&o.writers, "writers", 4, "concurrent writers")
 	flag.IntVar(&o.writeRate, "write-rate", 100, "writes a second, across all writers")
@@ -372,6 +374,7 @@ func (d *driver) setThenDelete(first, second route, key string) {
 		d.writeFailed(status, text, err)
 		return
 	}
+	time.Sleep(d.o.pairGap)
 	status, text, err = second.send(http.MethodDelete, key, nil)
 	window := time.Since(sent)
 	if err != nil || status != http.StatusOK {
@@ -395,6 +398,7 @@ func (d *driver) deleteThenSet(first, second route, key string) {
 		d.writeFailed(status, "delete: "+text, err)
 		return
 	}
+	time.Sleep(d.o.pairGap)
 	status, text, err = second.send(http.MethodPut, key, body)
 	window := time.Since(sent)
 	if err != nil || status != http.StatusOK {
@@ -862,8 +866,8 @@ func (r *roundReport) fill(d *driver, v verification, old []life, began time.Tim
 }
 
 func (d *driver) run(ctx context.Context) error {
-	fmt.Printf("trial shape=%s commit=%s pods=%d rounds=%d keys=%d fill=%d deletes=%d value=%d writers=%d write-rate=%d read-rate=%d settle=%s restart=%v pod-reads=%v expect-loss=%v cpus=%d load=%q\n",
-		d.o.shape, d.o.commit, d.o.pods, d.o.rounds, d.o.keys, d.o.fill, d.o.deletes, d.o.value, d.o.writers, d.o.writeRate, d.o.readRate, d.o.settle, d.o.restart, d.o.podReads, d.o.expectLoss, runtime.NumCPU(), readLoadavg())
+	fmt.Printf("trial shape=%s commit=%s pods=%d rounds=%d keys=%d fill=%d deletes=%d pairs=%d pair-rate=%d pair-gap=%s tolerate-undone-pairs=%v value=%d writers=%d write-rate=%d read-rate=%d settle=%s restart=%v pod-reads=%v expect-loss=%v cpus=%d load=%q\n",
+		d.o.shape, d.o.commit, d.o.pods, d.o.rounds, d.o.keys, d.o.fill, d.o.deletes, d.o.pairs, d.o.pairRate, d.o.pairGap, d.o.tolerateUndonePairs, d.o.value, d.o.writers, d.o.writeRate, d.o.readRate, d.o.settle, d.o.restart, d.o.podReads, d.o.expectLoss, runtime.NumCPU(), readLoadavg())
 	if err := d.pods.await(ctx, 120*time.Second, func([]life) bool { return len(d.pods.serving()) == d.o.pods }); err != nil {
 		return fmt.Errorf("pods never became ready: %w", err)
 	}

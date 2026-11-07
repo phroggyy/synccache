@@ -50,6 +50,7 @@ shape() {
     recreate) strategy=Recreate; args='"-rounds=1","-expect-loss"' ;;
     tie) edits='s/-write-acks=2/-write-acks=0/'; args='"-rounds=3","-pairs=1000","-pair-rate=100"' ;;
     tie-steady) edits='s/-write-acks=2/-write-acks=0/'; args='"-rounds=3","-restart=false","-idle=12s","-pairs=1000","-pair-rate=100"' ;;
+    gap) args='"-rounds=10","-pairs=200","-pair-rate=20","-pair-gap=3ms","-tolerate-undone-pairs=false"' ;;
     acks3) edits='s/-write-acks=2/-write-acks=3/'; args='"-rounds=5"' ;;
     prestop) lifecycle='{"preStop":{"sleep":{"seconds":5}}}'; args='"-rounds=5"' ;;
     hold) edits='s/-hold=0s/-hold=10s/'; args='"-rounds=5"' ;;
@@ -75,7 +76,7 @@ start() {
       "[{\"op\":\"add\",\"path\":\"/spec/template/spec/containers/0/lifecycle\",\"value\":$lifecycle}]"
   fi
   kubectl rollout status deployment/synccache --timeout=180s
-  args="$args,\"-tolerate-undone-pairs\"${DRIVER_ARGS:+,$DRIVER_ARGS}"
+  args="\"-tolerate-undone-pairs\",$args${DRIVER_ARGS:+,$DRIVER_ARGS}"
   sed -e "s|@IMAGE@|$image|" -e "s|@ARGS@|[\"-shape=$1\",\"-commit=$commit\",$args]|" "$here/driver.yaml" | kubectl apply -f -
   nohup bash "$0" sample "$1" >/dev/null 2>&1 &
 }

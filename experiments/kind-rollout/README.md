@@ -36,6 +36,7 @@ bash experiments/kind-rollout/run.sh down
 | `recreate` | The same, with a `Recreate` strategy | 1 | That the driver can see a loss. It must lose keys |
 | `tie` | R=3, no `WriteAcks`, 1,000 pairs a round | 3 | Whether a `Delete` right after a `Set` through another pod can lose. A `Set` must return fast for the two stamps to share a millisecond, and a shared clock allows nothing wider. |
 | `tie-steady` | The same | 3, with no restart | The same with no rollout |
+| `gap` | The same as `design`, with 200 pairs a round and 3ms between a pair's two writes | 10 | Whether a pair loses for any reason but a shared millisecond. Every pod reads one clock, so the gap puts the second write in a later millisecond, and this shape fails on any pair that loses |
 | `acks3` | R=3, `WriteAcks: 3` | 5 | What a read right after a write sees when `WriteAcks` equals R |
 | `hold` | The same as `design`, with each drain held open for 10s | 5 | What Kubernetes does while pods terminate |
 | `prestop` | The same as `design`, with a 5s `preStop` sleep | 5 | What a client sees when a pod leaves the Service before it stops listening |
