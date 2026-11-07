@@ -88,6 +88,8 @@ func Defaults(seed uint64) Options {
 		Tables: []TableSpec{{Name: "t", R: 2, Config: store.Config{
 			TTL: time.Hour,
 		}}},
+		// Seeds are pinned to this, whatever a real network's default becomes.
+		Protocol: protocol.Config{StepTimeout: time.Second},
 	}
 }
 

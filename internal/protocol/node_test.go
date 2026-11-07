@@ -77,7 +77,7 @@ func newFixture(t *testing.T, cfg store.Config, r int, broken Broken, view ...pl
 		t.Fatal(err)
 	}
 	f.store = s
-	f.node = New(Config{ID: "self", Origin: 1, Clock: clock, Tables: []Table{{Name: "t", R: r, Store: s}}, Cluster: f.wire, Broken: broken}, view)
+	f.node = New(Config{ID: "self", Origin: 1, Clock: clock, Tables: []Table{{Name: "t", R: r, Store: s}}, Cluster: f.wire, StepTimeout: time.Second, Broken: broken}, view)
 	return f
 }
 
@@ -537,6 +537,109 @@ func TestAWriteNoNodeCouldEverTakeIsRefusedAtTheCall(t *testing.T) {
 				t.Fatalf("%d refused writes stayed queued", got)
 			}
 		})
+	}
+}
+
+func TestAnEntryTooLargeForAFrameFailsAtTheCall(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	key := notMine(t, f, 1)
+	w := f.node.Set("t", key, make([]byte, MaxEntryBytes), 0)
+	<-w.Done()
+	if !errors.Is(w.Err(), ErrTooLarge) {
+		t.Fatalf("err %v", w.Err())
+	}
+	if got := f.node.Queued(); got != 0 {
+		t.Fatalf("%d queued for a write that can never leave", got)
+	}
+	if w := f.node.Set("t", key, make([]byte, MaxEntryBytes-len(key)), 0); w.Err() != nil {
+		t.Fatalf("the largest entry was refused: %v", w.Err())
+	}
+}
+
+// A frame has a limit and a backlog does not, so a flush must not put a whole backlog into
+// one message. The peer would refuse the frame, and the queue would never empty.
+func TestAFlushSendsABacklogInBatches(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	value := make([]byte, 64<<10)
+	const writes = 80
+	keys := make(map[string]bool)
+	for i := 0; len(keys) < writes; i++ {
+		key := "backlog-" + strconv.Itoa(i)
+		if !f.node.place.InWriteSet(partitionOf(key), 1, "self") {
+			f.node.Set("t", key, value, 0)
+			keys[key] = true
+		}
+	}
+	f.node.Flush()
+	sent := f.wire.take()
+	if len(sent) < 2 {
+		t.Fatalf("%d batches for 5 MiB of writes", len(sent))
+	}
+	for _, s := range sent {
+		size := 0
+		for _, it := range s.m.(Writes).Items {
+			size += len(it.Entry.Key) + len(it.Entry.Value)
+			delete(keys, it.Entry.Key)
+		}
+		if size >= maxChunkBytes+len(value)+64 {
+			t.Fatalf("a batch of %d bytes", size)
+		}
+	}
+	if len(keys) != 0 {
+		t.Fatalf("%d writes never left", len(keys))
+	}
+}
+
+func TestAFlushOfManyTinyWritesStaysInsideABatch(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	queued := 0
+	for i := 0; queued < MaxBatch+10; i++ {
+		key := strconv.Itoa(i)
+		if !f.node.place.InWriteSet(partitionOf(key), 1, "self") {
+			f.node.Set("t", key, nil, 0)
+			queued++
+		}
+	}
+	f.node.Flush()
+	sent, total := f.wire.take(), 0
+	for _, s := range sent {
+		items := len(s.m.(Writes).Items)
+		if items > MaxBatch {
+			t.Fatalf("a batch of %d", items)
+		}
+		total += items
+	}
+	if total != queued {
+		t.Fatalf("%d of %d writes left", total, queued)
+	}
+}
+
+// A Pull costs a peer four bytes a shard, and a session outlives it by a StepTimeout.
+func TestAFloodOfPullsCannotOpenSessionsWithoutEnd(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	part := placement.Partition(5)
+	if _, err := f.store.Apply(entry(keyInPart(part), "v", stamp(f))); err != nil {
+		t.Fatal(err)
+	}
+	f.node.mu.Lock()
+	for i := range maxSessions {
+		f.node.sessions[Session(1<<32+i)] = &session{}
+	}
+	f.node.mu.Unlock()
+	f.node.Handle("a", Pull{Shards: []ShardID{{"t", part}}})
+	if got := only[Offer](t, f.wire); len(got.Items) != 0 {
+		t.Fatalf("offer %+v", got)
+	}
+	f.node.mu.Lock()
+	clear(f.node.sessions)
+	f.node.mu.Unlock()
+	f.node.Handle("a", Pull{Shards: []ShardID{{"t", part}}})
+	if got := only[Offer](t, f.wire); len(got.Items) != 1 {
+		t.Fatalf("a Pull got nothing with room to spare: %+v", got)
 	}
 }
 

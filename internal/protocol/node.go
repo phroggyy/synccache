@@ -27,12 +27,17 @@ var (
 	// ErrTooFewAcks means some targets hold a write, but fewer than it asked for.
 	ErrTooFewAcks = errors.New("protocol: fewer nodes than asked acknowledged the write")
 	ErrNoTable    = errors.New("protocol: no such table")
+	// ErrTooLarge means the key and value pass MaxEntryBytes.
+	ErrTooLarge = errors.New("protocol: entry is too large to cross the wire")
 )
 
 // Cluster is the seam to a transport and a membership layer. Send may lose, delay,
 // reorder, or repeat a message, and the exchange and the outbox cope with all of them.
 // Publish spreads this node's phase, and Publish(phase.Gone) is the leave. A driver feeds
 // the node through Handle, SetView, Tick, and Flush.
+//
+// Both methods run under the node's lock, so neither may wait on a socket. A message never
+// changes after Send, so an implementation may encode it later on another goroutine.
 type Cluster interface {
 	Send(to NodeID, m Message)
 	Publish(p phase.Phase)
@@ -54,9 +59,8 @@ type Config struct {
 	// Place defaults to placement.Place.
 	Place func(placement.View) *placement.Placement
 
-	// StepTimeout ends an exchange whose peer has gone quiet. It must sit far above
-	// what a healthy peer takes: a listing is about 290µs at 1M keys and a shard
-	// rebuild holds the lock for up to 7.4ms at 262k entries.
+	// StepTimeout ends an exchange whose peer has gone quiet. It must sit far above what a
+	// healthy peer takes on a real network, and docs/design.md derives the 2s default.
 	StepTimeout time.Duration
 	// RestAfter keeps a peer that failed a shard from being offered it again at once.
 	RestAfter time.Duration
@@ -75,7 +79,8 @@ type Config struct {
 	// shard lock. 1024 entries hold it for under 0.4ms (measured, BenchmarkReceive).
 	ChunkEntries int
 
-	// Observe, if set, sees what the node did. It runs under the node's lock.
+	// Observe, if set, sees what the node did. It runs under the node's lock, so it must
+	// not wait on anything.
 	Observe func(Event)
 	Broken  Broken
 }
@@ -84,14 +89,14 @@ func (c Config) withDefaults() Config {
 	if c.Place == nil {
 		c.Place = placement.Place
 	}
-	c.StepTimeout = cmp.Or(c.StepTimeout, time.Second)
+	c.StepTimeout = cmp.Or(c.StepTimeout, 2*time.Second)
 	c.RestAfter = cmp.Or(c.RestAfter, 200*time.Millisecond)
 	c.RetryEvery = cmp.Or(c.RetryEvery, 100*time.Millisecond)
 	c.SyncEvery = cmp.Or(c.SyncEvery, 30*time.Second)
 	c.WriteTimeout = cmp.Or(c.WriteTimeout, time.Second)
 	c.MaxListings = cmp.Or(c.MaxListings, 16)
 	c.MaxReleases = cmp.Or(c.MaxReleases, 64)
-	c.ChunkEntries = cmp.Or(c.ChunkEntries, 1024)
+	c.ChunkEntries = min(cmp.Or(c.ChunkEntries, 1024), MaxBatch)
 	return c
 }
 
@@ -402,10 +407,14 @@ func (n *Node) execute(actions []Action, now time.Time) {
 		}
 	}
 	for _, peer := range slices.Sorted(maps.Keys(pulls)) {
-		n.cfg.Cluster.Send(peer, Pull{Shards: pulls[peer]})
+		for shards := range slices.Chunk(pulls[peer], MaxBatch) {
+			n.cfg.Cluster.Send(peer, Pull{Shards: shards})
+		}
 	}
 	for _, peer := range slices.Sorted(maps.Keys(offers)) {
-		n.cfg.Cluster.Send(peer, Offer{Items: offers[peer]})
+		for items := range slices.Chunk(offers[peer], MaxBatch) {
+			n.cfg.Cluster.Send(peer, Offer{Items: items})
+		}
 	}
 }
 

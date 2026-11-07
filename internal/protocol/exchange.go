@@ -11,8 +11,23 @@ import (
 	"github.com/phroggyy/synccache/internal/store"
 )
 
-// maxChunkBytes bounds one frame.
+// maxChunkBytes closes a chunk or a batch of writes, which ends on the entry that passes it.
 const maxChunkBytes = 1 << 20
+
+// MaxBatch is the most items any message but a listing carries. A sender splits at this,
+// and a decoder refuses past it, so that a short frame cannot make a node do a shard's work
+// millions of times: one comparison costs 12 bytes to ask for and 512 to answer.
+const MaxBatch = 1 << 14
+
+// maxSessions caps the exchanges a peer's Pull can open, because each one lasts a
+// StepTimeout. It is far past what a node needs, which is a few per shard it holds, and a
+// Pull past it is one the puller retries.
+const maxSessions = 1 << 18
+
+// MaxEntryBytes is the largest key and value a node takes, so that one entry past a full
+// chunk still fits the 64 MiB frame limit in internal/peer. A write past it could never
+// reach another node, and it would wait in the outbox for good.
+const MaxEntryBytes = 62 << 20
 
 // session is the sender's side of one exchange. The receiver keeps nothing.
 type session struct {
@@ -130,7 +145,7 @@ func (n *Node) onPull(from NodeID, m Pull) {
 		case t == nil:
 		case t.Store.Shard(id.Part).Empty():
 			offer.Empty = append(offer.Empty, id)
-		default:
+		case len(n.sessions) < maxSessions:
 			offer.Items = append(offer.Items, n.open(id, from, now))
 		}
 	}

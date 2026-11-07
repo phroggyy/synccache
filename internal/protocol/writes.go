@@ -173,6 +173,9 @@ func (n *Node) write(table string, e store.Entry, acks int) *Write {
 	case !t.Store.Fits(e):
 		w.finish(store.ErrFull)
 		return w
+	case len(e.Key)+len(e.Value) > MaxEntryBytes:
+		w.finish(ErrTooLarge)
+		return w
 	}
 	now := n.now()
 	if n.phase == phase.Draining && !n.broken.WriteDuringDrain {
@@ -284,6 +287,7 @@ func (n *Node) Flush() {
 	now := n.now()
 	for _, peer := range slices.Sorted(maps.Keys(n.out.peers)) {
 		var items []WriteItem
+		size := 0
 		queue := n.out.peers[peer]
 		for _, s := range slices.SortedFunc(maps.Keys(queue), compareSlots) {
 			q := queue[s]
@@ -296,6 +300,11 @@ func (n *Node) Flush() {
 				continue
 			}
 			items = append(items, WriteItem{Table: q.table, Entry: q.entry})
+			size += len(q.entry.Key) + len(q.entry.Value)
+			if size >= maxChunkBytes || len(items) >= MaxBatch {
+				n.cfg.Cluster.Send(peer, Writes{Items: items})
+				items, size = nil, 0
+			}
 		}
 		if len(items) > 0 {
 			n.cfg.Cluster.Send(peer, Writes{Items: items})
