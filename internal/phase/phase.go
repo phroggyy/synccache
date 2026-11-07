@@ -62,4 +62,9 @@ var rules = [...]Rule{
 	Gone:     {},
 }
 
+// Rule panics on a phase outside the table, so a phase from the wire must pass Valid
+// before anything inside the node sees it.
 func (p Phase) Rule() Rule { return rules[p] }
+
+// Valid reports whether a member can be in p.
+func (p Phase) Valid() bool { return p >= Joining && p <= Gone }

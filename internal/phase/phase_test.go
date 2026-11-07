@@ -118,3 +118,12 @@ func TestRules(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAPhaseWithARuleIsValid(t *testing.T) {
+	for p := range 256 {
+		want := p >= int(Joining) && p <= int(Gone)
+		if got := Phase(p).Valid(); got != want {
+			t.Fatalf("Phase(%d).Valid() = %v", p, got)
+		}
+	}
+}
