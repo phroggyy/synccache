@@ -1,0 +1,53 @@
+2026-11-07T22:06:08Z
+22:06  up 161 days,  3:58, 9 users, load averages: 5.26 9.21 9.20
+o11y-b297-test 45.26% 120.1MiB / 7.817GiB
+synccache-worker 45.01% 336.1MiB / 7.817GiB
+synccache-control-plane 14.57% 603MiB / 7.817GiB
+o11y-land-298 47.87% 14.5MiB / 7.817GiB
+o11y-b301-test 56.11% 2.197GiB / 7.817GiB
+o11y-b307-test 73.66% 905.1MiB / 7.817GiB
+o11y-land-pg 26.80% 145.6MiB / 7.817GiB
+
+2026-11-07T22:06:40Z
+22:06  up 161 days,  3:59, 9 users, load averages: 5.48 8.82 9.06
+o11y-b297-test 52.82% 249.9MiB / 7.817GiB
+synccache-worker 51.87% 465.1MiB / 7.817GiB
+synccache-control-plane 34.50% 553.3MiB / 7.817GiB
+o11y-land-298 61.70% 23.36MiB / 7.817GiB
+o11y-b301-test 46.87% 606.7MiB / 7.817GiB
+o11y-b307-test 51.48% 914.3MiB / 7.817GiB
+o11y-land-pg 0.32% 151.8MiB / 7.817GiB
+
+2026-11-07T22:07:12Z
+22:07  up 161 days,  3:59, 9 users, load averages: 5.23 8.44 8.91
+syncc-gc-50376 36.83% 92.41MiB / 7.817GiB
+o11y-b297-test 33.91% 140.2MiB / 7.817GiB
+synccache-worker 29.59% 515.9MiB / 7.817GiB
+synccache-control-plane 10.68% 558.9MiB / 7.817GiB
+o11y-land-298 30.19% 39.54MiB / 7.817GiB
+o11y-b301-test 49.97% 1.94GiB / 7.817GiB
+o11y-b307-test 73.71% 916.1MiB / 7.817GiB
+o11y-land-pg 22.00% 168.3MiB / 7.817GiB
+
+2026-11-07T22:07:44Z
+22:07  up 161 days, 4 hrs, 9 users, load averages: 5.28 8.14 8.79
+syncc-gc-50376 39.03% 144.8MiB / 7.817GiB
+o11y-b297-test 40.70% 217.5MiB / 7.817GiB
+synccache-worker 29.03% 329.5MiB / 7.817GiB
+synccache-control-plane 9.09% 561.9MiB / 7.817GiB
+o11y-land-298 48.89% 279.8MiB / 7.817GiB
+o11y-b301-test 49.16% 1.768GiB / 7.817GiB
+o11y-b307-test 49.32% 818.6MiB / 7.817GiB
+o11y-land-pg 9.20% 154.5MiB / 7.817GiB
+
+2026-11-07T22:08:17Z
+22:08  up 161 days, 4 hrs, 9 users, load averages: 6.07 8.02 8.71
+o11y-b302-test 36.87% 204.9MiB / 7.817GiB
+syncc-gc-50376 45.39% 421.3MiB / 7.817GiB
+o11y-b297-test 37.87% 140.6MiB / 7.817GiB
+synccache-worker 36.10% 328.8MiB / 7.817GiB
+synccache-control-plane 9.91% 644.9MiB / 7.817GiB
+o11y-land-298 6.06% 40.75MiB / 7.817GiB
+o11y-b301-test 37.07% 920.5MiB / 7.817GiB
+o11y-b307-test 65.87% 434.3MiB / 7.817GiB
+o11y-land-pg 25.77% 151.7MiB / 7.817GiB

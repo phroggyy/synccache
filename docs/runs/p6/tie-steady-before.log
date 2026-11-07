@@ -1,0 +1,231 @@
+date 2026-11-07T21:55:34Z
+commit 081bdcf39f8f9543d3394a943fd9fc1a2dbe8884
+strategy {"rollingUpdate":{"maxSurge":2,"maxUnavailable":0},"type":"RollingUpdate"}
+grace 30
+args ["serve","-name=$(POD_NAME)","-bind=$(POD_IP)","-advertise=$(POD_IP)","-dns=synccache-headless.default.svc.cluster.local","-replicas=3","-write-acks=0","-ttl=2h","-drain=25s","-hold=0s"]
+kubernetes Client Version: v1.33.9
+kubernetes Kustomize Version: v5.6.0
+kubernetes Server Version: v1.36.1
+kind kind v0.32.0 go1.26.3 darwin/arm64
+node synccache-control-plane   Ready   control-plane   4m29s   v1.36.1
+node synccache-worker          Ready   <none>          4m16s   v1.36.1
+job SuccessCriteriaMet Complete
+job started 2026-11-07T21:52:04Z
+driver ended Completed 2026-11-07T21:55:14Z
+vm oom 2026-11-07T21:50:55Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T21:50:55Z   System OOM encountered, victim process: peer.test, pid: 978785
+vm oom 2026-11-07T21:51:09Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T21:51:09Z   System OOM encountered, victim process: peer.test, pid: 978785
+trial shape=tie-steady commit=081bdcf39f8f pods=5 rounds=3 keys=500 fill=500 deletes=50 value=64 writers=4 write-rate=100 read-rate=50 settle=45s restart=false pod-reads=true expect-loss=false cpus=3 load="14.98 9.13 7.69"
+image synccache-demo:081bdcf39f8f
+pod synccache-66c8f9d9f5-qjgng: {"event":"opened","took":"73ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-qjgng: {"event":"serving","took":"386ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-42g74: {"event":"opened","took":"272ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-42g74: {"event":"serving","took":"702ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-lx8pg: {"event":"opened","took":"252ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-lx8pg: {"event":"serving","took":"664ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-vhfmf: {"event":"opened","took":"94ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-vhfmf: {"event":"serving","took":"297ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-mjwqt: {"event":"opened","took":"82ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-66c8f9d9f5-mjwqt: {"event":"serving","took":"301ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+filled keys=500 took=192ms
+held round=1 pod=synccache-66c8f9d9f5-42g74 bytes=320728 err=<nil>
+held round=1 pod=synccache-66c8f9d9f5-lx8pg bytes=302950 err=<nil>
+held round=1 pod=synccache-66c8f9d9f5-mjwqt bytes=290896 err=<nil>
+held round=1 pod=synccache-66c8f9d9f5-qjgng bytes=313135 err=<nil>
+held round=1 pod=synccache-66c8f9d9f5-vhfmf bytes=305450 err=<nil>
+BEATEN round=1 live q1-640 seq=4569 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-109 seq=2712 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-514 seq=4164 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-362 seq=3664 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-684 seq=4703 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-157 seq=2904 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-527 seq=4207 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-670 seq=4659 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-488 seq=4085 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-716 seq=4797 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-379 seq=3720 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-290 seq=3432 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-226 seq=3152 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-579 seq=4364 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-350 seq=3616 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-733 seq=4847 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-89 seq=2640 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-562 seq=4313 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-660 seq=4630 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-594 seq=4409 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-163 seq=2920 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-703 seq=4761 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-211 seq=3089 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-383 seq=3733 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+BEATEN round=1 live q1-171 seq=2944 service=missing synccache-66c8f9d9f5-42g74=missing synccache-66c8f9d9f5-lx8pg=missing synccache-66c8f9d9f5-mjwqt=missing synccache-66c8f9d9f5-qjgng=missing synccache-66c8f9d9f5-vhfmf=missing
+UNDONE round=1 deleted p1-395 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-215 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-730 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-509 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-206 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-377 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-358 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-624 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-384 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-453 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-311 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-684 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-475 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-226 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-492 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-736 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-98 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-154 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-768 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-298 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-682 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-625 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-337 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-4 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+UNDONE round=1 deleted p1-688 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-1 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-107 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-109 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-115 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-12 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-122 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-123 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-13 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-133 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-135 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-139 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-142 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-147 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-148 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-152 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-154 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-158 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-169 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-17 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-171 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-173 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-177 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-182 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-187 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=1 deleted p1-197 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+round {"Round":1,"Rollout":0,"Drained":0,"Replaced":0,"Acked":1329,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":1349,"DeletedKeys":657,"FirstService":{"Still":[500,0,0,0],"Live":[1349,0,0,0],"Deleted":[657,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[6745,0,0,0],"Deleted":[3285,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[1349,0,0,0],"Deleted":[657,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[6745,0,0,0],"Deleted":[3285,0,0,0]},"Lagged":319,"Settle":46033772152,"Lost":0,"Resurrected":0,"PairsUndone":168,"SetsBeaten":151,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":0,"Created":0,"Waves":0,"DrainWaves":0},"Path":{"Hops":0,"Lead":0,"Tail":0,"Start":0,"Open":0,"Sync":0,"Probe":0,"Gaps":0},"LoadBefore":"15.22 9.28 7.75","LoadAfter":"16.46 9.75 7.92","BusyCPUs":2.9992821249102657,"Problems":null}
+life round=1 pod=synccache-66c8f9d9f5-42g74 node=synccache-worker start=0s open=272ms sync=430ms ready=0s
+life round=1 pod=synccache-66c8f9d9f5-lx8pg node=synccache-worker start=0s open=252ms sync=412ms ready=0s
+life round=1 pod=synccache-66c8f9d9f5-mjwqt node=synccache-worker start=0s open=82ms sync=219ms ready=0s
+life round=1 pod=synccache-66c8f9d9f5-qjgng node=synccache-worker start=0s open=73ms sync=313ms ready=0s
+life round=1 pod=synccache-66c8f9d9f5-vhfmf node=synccache-worker start=0s open=94ms sync=203ms ready=0s
+held round=2 pod=synccache-66c8f9d9f5-42g74 bytes=566606 err=<nil>
+held round=2 pod=synccache-66c8f9d9f5-lx8pg bytes=532079 err=<nil>
+held round=2 pod=synccache-66c8f9d9f5-mjwqt bytes=529541 err=<nil>
+held round=2 pod=synccache-66c8f9d9f5-qjgng bytes=539083 err=<nil>
+held round=2 pod=synccache-66c8f9d9f5-vhfmf bytes=534015 err=<nil>
+lagged round=2 deleted p2-101 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-102 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-107 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-114 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-115 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-116 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-117 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-121 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-123 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-129 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-130 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-137 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-138 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-15 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-150 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-157 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-167 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-17 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-170 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-182 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-184 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-185 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-188 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-191 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=2 deleted p2-194 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+round {"Round":2,"Rollout":0,"Drained":0,"Replaced":0,"Acked":1330,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":2230,"DeletedKeys":1242,"FirstService":{"Still":[500,0,0,0],"Live":[2230,0,0,0],"Deleted":[1242,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[11150,0,0,0],"Deleted":[6210,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[2230,0,0,0],"Deleted":[1242,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[11150,0,0,0],"Deleted":[6210,0,0,0]},"Lagged":258,"Settle":45821530525,"Lost":0,"Resurrected":0,"PairsUndone":139,"SetsBeaten":119,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":0,"Created":0,"Waves":0,"DrainWaves":0},"Path":{"Hops":0,"Lead":0,"Tail":0,"Start":0,"Open":0,"Sync":0,"Probe":0,"Gaps":0},"LoadBefore":"18.47 11.30 8.54","LoadAfter":"17.80 11.52 8.66","BusyCPUs":3,"Problems":null}
+life round=2 pod=synccache-66c8f9d9f5-42g74 node=synccache-worker start=0s open=272ms sync=430ms ready=0s
+life round=2 pod=synccache-66c8f9d9f5-lx8pg node=synccache-worker start=0s open=252ms sync=412ms ready=0s
+life round=2 pod=synccache-66c8f9d9f5-mjwqt node=synccache-worker start=0s open=82ms sync=219ms ready=0s
+life round=2 pod=synccache-66c8f9d9f5-qjgng node=synccache-worker start=0s open=73ms sync=313ms ready=0s
+life round=2 pod=synccache-66c8f9d9f5-vhfmf node=synccache-worker start=0s open=94ms sync=203ms ready=0s
+held round=3 pod=synccache-66c8f9d9f5-42g74 bytes=795323 err=<nil>
+held round=3 pod=synccache-66c8f9d9f5-lx8pg bytes=753678 err=<nil>
+held round=3 pod=synccache-66c8f9d9f5-mjwqt bytes=746705 err=<nil>
+held round=3 pod=synccache-66c8f9d9f5-qjgng bytes=766236 err=<nil>
+held round=3 pod=synccache-66c8f9d9f5-vhfmf bytes=757696 err=<nil>
+lagged round=3 deleted p3-110 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-121 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-130 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-131 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-14 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-141 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-142 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-143 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-145 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-148 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-152 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-154 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-16 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-162 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-172 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-173 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-177 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-181 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-188 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-211 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-214 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-216 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-218 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-224 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+lagged round=3 deleted p3-225 seq=0 service=behind synccache-66c8f9d9f5-42g74=behind synccache-66c8f9d9f5-lx8pg=behind synccache-66c8f9d9f5-mjwqt=behind synccache-66c8f9d9f5-qjgng=behind synccache-66c8f9d9f5-vhfmf=behind
+round {"Round":3,"Rollout":0,"Drained":0,"Replaced":0,"Acked":1372,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":3067,"DeletedKeys":1966,"FirstService":{"Still":[500,0,0,0],"Live":[3067,0,0,0],"Deleted":[1966,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[15335,0,0,0],"Deleted":[9830,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[3067,0,0,0],"Deleted":[1966,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[15335,0,0,0],"Deleted":[9830,0,0,0]},"Lagged":321,"Settle":45122647381,"Lost":0,"Resurrected":0,"PairsUndone":158,"SetsBeaten":163,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":0,"Created":0,"Waves":0,"DrainWaves":0},"Path":{"Hops":0,"Lead":0,"Tail":0,"Start":0,"Open":0,"Sync":0,"Probe":0,"Gaps":0},"LoadBefore":"17.60 12.32 9.06","LoadAfter":"16.48 12.32 9.12","BusyCPUs":2.9992511233150276,"Problems":null}
+life round=3 pod=synccache-66c8f9d9f5-42g74 node=synccache-worker start=0s open=272ms sync=430ms ready=0s
+life round=3 pod=synccache-66c8f9d9f5-lx8pg node=synccache-worker start=0s open=252ms sync=412ms ready=0s
+life round=3 pod=synccache-66c8f9d9f5-mjwqt node=synccache-worker start=0s open=82ms sync=219ms ready=0s
+life round=3 pod=synccache-66c8f9d9f5-qjgng node=synccache-worker start=0s open=73ms sync=313ms ready=0s
+life round=3 pod=synccache-66c8f9d9f5-vhfmf node=synccache-worker start=0s open=94ms sync=203ms ready=0s
+| Round | Rollout | Every old pod gone | Keys written once found | Missing | Failed | Rewritten keys found | Stale | Missing | Failed | Deletes acked | Deleted keys back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0s | 0s | 500 | 0 | 0 | 1349 | 0 | 0 | 0 | 50 | 0 | 319 | 46.034s | 1329 | 0 | 0 | 15.22 9.28 7.75 | 3.00 |
+| 2 | 0s | 0s | 500 | 0 | 0 | 2230 | 0 | 0 | 0 | 50 | 0 | 258 | 45.822s | 1330 | 0 | 0 | 18.47 11.30 8.54 | 3.00 |
+| 3 | 0s | 0s | 500 | 0 | 0 | 3067 | 0 | 0 | 0 | 50 | 0 | 321 | 45.123s | 1372 | 0 | 0 | 17.60 12.32 9.06 | 3.00 |
+timing rollout, restart to rollout status: median 0s, range 0s to 0s, n=3
+timing every old pod gone, from restart: median 0s, range 0s to 0s, n=3
+timing first read to settled: median 45.822s, range 45.123s to 46.034s, n=3
+timing pod created to container running: none
+timing process start to Open returned: none
+timing Open returned to Serving: none
+timing pod created to Ready: none
+timing drain, SIGTERM to Shutdown returned: none
+timing drain, SIGTERM to gate open: none
+timing drain, SIGTERM to HTTP server stopped: none
+timing drain, gate open to Shutdown returned: none
+timing pod terminating to pod gone: none
+timing Shutdown returned to pod gone: none
+timing critical path, restart to first pod created: median 0s, range 0s to 0s, n=3
+timing critical path, pods created to container running: median 0s, range 0s to 0s, n=3
+timing critical path, process start to Open returned: median 0s, range 0s to 0s, n=3
+timing critical path, Open returned to Serving: median 0s, range 0s to 0s, n=3
+timing critical path, Serving to pod Ready: median 0s, range 0s to 0s, n=3
+timing critical path, pod Ready to next pod created: median 0s, range 0s to 0s, n=3
+timing critical path, last Ready to rollout status: median 0s, range 0s to 0s, n=3
+first read through the Service: keys written once correct=1500 behind=0 missing=0 failed=0; rewritten keys correct=6646 behind=0 missing=0 failed=0; deleted keys correct=3865 behind=0 missing=0 failed=0
+first read through each pod: keys written once correct=7500 behind=0 missing=0 failed=0; rewritten keys correct=33230 behind=0 missing=0 failed=0; deleted keys correct=19325 behind=0 missing=0 failed=0
+last read through the Service: keys written once correct=1500 behind=0 missing=0 failed=0; rewritten keys correct=6646 behind=0 missing=0 failed=0; deleted keys correct=3865 behind=0 missing=0 failed=0
+last read through each pod: keys written once correct=7500 behind=0 missing=0 failed=0; rewritten keys correct=33230 behind=0 missing=0 failed=0; deleted keys correct=19325 behind=0 missing=0 failed=0
+overlap peak-terminating=0 created-while-terminating=0 began-terminating-during-an-earlier-wave=0 began-terminating-during-an-earlier-drain=0
+pair Set then Delete: pairs=2281 under-1ms=871 under-2ms=1276 under-5ms=1811 deletes-undone-after-settle=465 window median 2ms, range 0s to 81ms, n=2281
+pair Delete then Set: pairs=2280 under-1ms=752 under-2ms=1193 under-5ms=1793 sets-beaten-after-settle=433 window median 2ms, range 0s to 77ms, n=2280
+read right after an acknowledged write: Delete then Set through two pods, read through every pod, between rollouts: correct=6926 behind=1911 missing=2563 failed=0
+read right after an acknowledged write: Delete through a pod, read through another pod, between rollouts: correct=52 behind=23 missing=0 failed=0
+read right after an acknowledged write: Delete through a pod, read through that pod, between rollouts: correct=60 behind=15 missing=0 failed=0
+read right after an acknowledged write: Delete through the Service, read through the Service, between rollouts: correct=63 behind=12 missing=0 failed=0
+read right after an acknowledged write: Set then Delete through two pods, read through every pod, between rollouts: correct=7326 behind=4079 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through another pod, between rollouts: correct=1368 behind=632 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through that pod, between rollouts: correct=1547 behind=453 missing=0 failed=0
+read right after an acknowledged write: Set through the Service, read through the Service, between rollouts: correct=1728 behind=303 missing=0 failed=0
+background read through the Service: between rollouts: correct=1896 behind=0 missing=0 failed=0
+every round kept every acknowledged key

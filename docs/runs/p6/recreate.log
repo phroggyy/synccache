@@ -1,0 +1,200 @@
+date 2026-11-07T22:05:33Z
+commit 0d49ec887e2a21a9588cfda62f5bfde475798267
+strategy {"type":"Recreate"}
+grace 30
+args ["serve","-name=$(POD_NAME)","-bind=$(POD_IP)","-advertise=$(POD_IP)","-dns=synccache-headless.default.svc.cluster.local","-replicas=3","-write-acks=2","-ttl=2h","-drain=25s","-hold=0s"]
+kubernetes Client Version: v1.33.9
+kubernetes Kustomize Version: v5.6.0
+kubernetes Server Version: v1.36.1
+kind kind v0.32.0 go1.26.3 darwin/arm64
+node synccache-control-plane   Ready   control-plane   14m   v1.36.1
+node synccache-worker          Ready   <none>          14m   v1.36.1
+job SuccessCriteriaMet Complete
+job started 2026-11-07T22:04:05Z
+driver ended Completed 2026-11-07T22:05:30Z
+vm oom 2026-11-07T21:50:55Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T21:50:55Z   System OOM encountered, victim process: peer.test, pid: 978785
+vm oom 2026-11-07T21:51:09Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T21:51:09Z   System OOM encountered, victim process: peer.test, pid: 978785
+trial shape=recreate commit=0d49ec887e2a pods=5 rounds=1 keys=500 fill=500 deletes=50 value=64 writers=4 write-rate=100 read-rate=50 settle=45s restart=true pod-reads=true expect-loss=true cpus=3 load="12.85 15.15 12.43"
+image synccache-demo:0d49ec887e2a
+pod synccache-69f6dd9767-lvk5z: {"event":"opened","took":"359ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-lvk5z: {"event":"serving","took":"567ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-jmwkz: {"event":"opened","took":"56ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-jmwkz: {"event":"serving","took":"270ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-vrxbq: {"event":"opened","took":"66ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-vrxbq: {"event":"serving","took":"271ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-7zdct: {"event":"opened","took":"131ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-7zdct: {"event":"serving","took":"337ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-z4kvv: {"event":"opened","took":"389ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-z4kvv: {"event":"serving","took":"611ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+filled keys=500 took=192ms
+held round=1 pod=synccache-69f6dd9767-7zdct bytes=160862 err=<nil>
+held round=1 pod=synccache-69f6dd9767-jmwkz bytes=157633 err=<nil>
+held round=1 pod=synccache-69f6dd9767-lvk5z bytes=164335 err=<nil>
+held round=1 pod=synccache-69f6dd9767-vrxbq bytes=169812 err=<nil>
+held round=1 pod=synccache-69f6dd9767-z4kvv bytes=165067 err=<nil>
+pod synccache-69f6dd9767-vrxbq: {"event":"exited","took":"13.095s","gate":"12.545s","quiesce":"32ms","relaxed":220,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-jmwkz: FAIL: synccache: drain ended with data not handed off
+pod synccache-69f6dd9767-jmwkz: {"event":"exited","took":"25.001s","gate":"25.006s","quiesce":"106ms","relaxed":0,"abandoned":401,"writes":0,"err":"synccache: drain ended with data not handed off"}
+pod synccache-69f6dd9767-z4kvv: {"event":"exited","took":"25.537s","gate":"25.006s","quiesce":"2.256s","relaxed":279,"abandoned":71,"writes":0,"err":"synccache: drain ended with data not handed off"}
+pod synccache-69f6dd9767-z4kvv: FAIL: synccache: drain ended with data not handed off
+pod synccache-69f6dd9767-lvk5z: FAIL: synccache: drain ended with data not handed off
+pod synccache-69f6dd9767-lvk5z: {"event":"exited","took":"25.63s","gate":"25.004s","quiesce":"1.177s","relaxed":0,"abandoned":412,"writes":2,"err":"synccache: drain ended with data not handed off"}
+pod synccache-69f6dd9767-7zdct: {"event":"exited","took":"26.135s","gate":"25.009s","quiesce":"29ms","relaxed":272,"abandoned":71,"writes":0,"err":"synccache: drain ended with data not handed off"}
+pod synccache-69f6dd9767-7zdct: FAIL: synccache: drain ended with data not handed off
+pod synccache-769454fdcd-lrrkr: {"event":"opened","took":"241ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-lrrkr: {"event":"serving","took":"548ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-tzpkb: {"event":"opened","took":"503ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-tzpkb: {"event":"serving","took":"721ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-24w79: {"event":"opened","took":"49ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-24w79: {"event":"serving","took":"259ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-845b2: {"event":"opened","took":"83ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-845b2: {"event":"serving","took":"388ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-f8fhh: {"event":"opened","took":"72ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-769454fdcd-f8fhh: {"event":"serving","took":"294ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+LOST round=1 live k122 seq=123 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k53 seq=1316 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f123 seq=631 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k487 seq=488 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f124 seq=632 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f359 seq=851 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f391 seq=883 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f425 seq=926 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f145 seq=647 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f43 seq=546 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f83 seq=586 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k135 seq=1144 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k138 seq=1153 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k310 seq=1346 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-39 seq=1090 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f422 seq=924 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f147 seq=646 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f181 seq=682 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f32 seq=533 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f337 seq=838 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f53 seq=554 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k79 seq=80 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f196 seq=693 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live f203 seq=708 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k347 seq=348 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+LOST round=1 live k464 seq=465 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-33 seq=1084 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-14 seq=1065 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-21 seq=1072 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-27 seq=1078 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-46 seq=1097 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-16 seq=1067 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-35 seq=1086 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-40 seq=1091 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-30 seq=1081 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-48 seq=1099 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-43 seq=1094 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-3 seq=1345 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-10 seq=1061 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-13 seq=1064 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-36 seq=1087 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-20 seq=1071 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-45 seq=1096 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-2 seq=1330 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-8 seq=1059 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-49 seq=1100 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-44 seq=1095 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-0 seq=1307 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-11 seq=1062 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+BEATEN round=1 live q1-15 seq=1066 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+dirty round=1 pod=synccache-69f6dd9767-7zdct {Event:exited Took:26.135s Gate:25.009s Quiesce:29ms Relaxed:272 Abandoned:71 Writes:0 Err:synccache: drain ended with data not handed off}
+dirty round=1 pod=synccache-69f6dd9767-jmwkz {Event:exited Took:25.001s Gate:25.006s Quiesce:106ms Relaxed:0 Abandoned:401 Writes:0 Err:synccache: drain ended with data not handed off}
+dirty round=1 pod=synccache-69f6dd9767-lvk5z {Event:exited Took:25.63s Gate:25.004s Quiesce:1.177s Relaxed:0 Abandoned:412 Writes:2 Err:synccache: drain ended with data not handed off}
+dirty round=1 pod=synccache-69f6dd9767-vrxbq {Event:exited Took:13.095s Gate:12.545s Quiesce:32ms Relaxed:220 Abandoned:0 Writes:0 Err:}
+dirty round=1 pod=synccache-69f6dd9767-z4kvv {Event:exited Took:25.537s Gate:25.006s Quiesce:2.256s Relaxed:279 Abandoned:71 Writes:0 Err:synccache: drain ended with data not handed off}
+lagged round=1 live d1-41 seq=1042 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-42 seq=1043 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-43 seq=1044 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-44 seq=1045 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-45 seq=1046 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-46 seq=1047 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-47 seq=1048 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-48 seq=1049 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live d1-49 seq=1050 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f0 seq=501 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f1 seq=504 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f10 seq=508 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f100 seq=601 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f101 seq=610 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f102 seq=612 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f103 seq=614 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f104 seq=615 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f105 seq=613 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f106 seq=616 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f107 seq=602 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f108 seq=603 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f109 seq=605 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f11 seq=509 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f110 seq=606 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+lagged round=1 live f111 seq=607 service=missing synccache-769454fdcd-24w79=missing synccache-769454fdcd-845b2=missing synccache-769454fdcd-f8fhh=missing synccache-769454fdcd-lrrkr=missing synccache-769454fdcd-tzpkb=missing
+round {"Round":1,"Rollout":31132718168,"Drained":31132758459,"Replaced":5,"Acked":298,"Unacked":402,"DeletesAcked":8,"DeletesRetried":33,"KeysWrittenOnce":500,"Keys":558,"DeletedKeys":12,"FirstService":{"Still":[0,0,500,0],"Live":[55,0,503,0],"Deleted":[12,0,0,0]},"FirstPods":{"Still":[0,0,2500,0],"Live":[275,0,2515,0],"Deleted":[60,0,0,0]},"FinalService":{"Still":[0,0,500,0],"Live":[55,0,503,0],"Deleted":[12,0,0,0]},"FinalPods":{"Still":[0,0,2500,0],"Live":[275,0,2515,0],"Deleted":[60,0,0,0]},"Lagged":1003,"Settle":46818186912,"Lost":1003,"Resurrected":0,"PairsUndone":0,"SetsBeaten":49,"Dirty":5,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":5,"Created":5,"Waves":0,"DrainWaves":0},"Path":{"Hops":1,"Lead":27205360941,"Tail":87989138,"Start":2596647755,"Open":49000000,"Sync":210000000,"Probe":983720334,"Gaps":0},"LoadBefore":"12.30 15.00 12.39","LoadAfter":"11.19 14.43 12.28","BusyCPUs":2.9996964791582355,"Problems":null}
+life round=1 pod=synccache-69f6dd9767-7zdct node=synccache-worker start=0s open=131ms sync=206ms ready=0s terminate=26.99s drain=26.135s gate=25.009s quiesce=29ms relaxed=272 abandoned=71 writes=0 err="synccache: drain ended with data not handed off"
+life round=1 pod=synccache-69f6dd9767-jmwkz node=synccache-worker start=0s open=56ms sync=214ms ready=0s terminate=27.095s drain=25.001s gate=25.006s quiesce=106ms relaxed=0 abandoned=401 writes=0 err="synccache: drain ended with data not handed off"
+life round=1 pod=synccache-69f6dd9767-lvk5z node=synccache-worker start=0s open=359ms sync=208ms ready=0s terminate=26.859s drain=25.63s gate=25.004s quiesce=1.177s relaxed=0 abandoned=412 writes=2 err="synccache: drain ended with data not handed off"
+life round=1 pod=synccache-69f6dd9767-vrxbq node=synccache-worker start=0s open=66ms sync=205ms ready=0s terminate=15.061s drain=13.095s gate=12.545s quiesce=32ms relaxed=220 abandoned=0 writes=0 err=""
+life round=1 pod=synccache-69f6dd9767-z4kvv node=synccache-worker start=0s open=389ms sync=222ms ready=0s terminate=27.28s drain=25.537s gate=25.006s quiesce=2.256s relaxed=279 abandoned=71 writes=0 err="synccache: drain ended with data not handed off"
+life round=1 pod=synccache-769454fdcd-24w79 node=synccache-worker start=2.597s open=49ms sync=210ms ready=3.839s
+life round=1 pod=synccache-769454fdcd-845b2 node=synccache-worker start=2.27s open=83ms sync=305ms ready=2.584s
+life round=1 pod=synccache-769454fdcd-f8fhh node=synccache-worker start=2.633s open=72ms sync=222ms ready=3.783s
+life round=1 pod=synccache-769454fdcd-lrrkr node=synccache-worker start=2.231s open=241ms sync=307ms ready=3.698s
+life round=1 pod=synccache-769454fdcd-tzpkb node=synccache-worker start=1.989s open=503ms sync=218ms ready=3.65s
+| Round | Rollout | Every old pod gone | Keys written once found | Missing | Failed | Rewritten keys found | Stale | Missing | Failed | Deletes acked | Deleted keys back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 31.133s | 31.133s | 0 | 500 | 0 | 55 | 0 | 503 | 0 | 8 | 0 | 1003 | 46.818s | 298 | 402 | 5 | 12.30 15.00 12.39 | 3.00 |
+timing rollout, restart to rollout status: median 31.133s, range 31.133s to 31.133s, n=1
+timing every old pod gone, from restart: median 31.133s, range 31.133s to 31.133s, n=1
+timing first read to settled: median 46.818s, range 46.818s to 46.818s, n=1
+timing pod created to container running: median 2.27s, range 1.989s to 2.633s, n=5
+timing process start to Open returned: median 83ms, range 49ms to 503ms, n=5
+timing Open returned to Serving: median 222ms, range 210ms to 307ms, n=5
+timing pod created to Ready: median 3.698s, range 2.584s to 3.839s, n=5
+timing drain, SIGTERM to Shutdown returned: median 25.537s, range 13.095s to 26.135s, n=5
+timing drain, SIGTERM to gate open: median 25.006s, range 12.545s to 25.009s, n=5
+timing drain, SIGTERM to HTTP server stopped: median 106ms, range 29ms to 2.256s, n=5
+timing drain, gate open to Shutdown returned: median 550ms, range -5ms to 1.126s, n=5
+timing pod terminating to pod gone: median 26.99s, range 15.061s to 27.28s, n=5
+timing Shutdown returned to pod gone: median 1.743s, range 855ms to 2.094s, n=5
+timing critical path, restart to first pod created: median 27.205s, range 27.205s to 27.205s, n=1
+timing critical path, pods created to container running: median 2.597s, range 2.597s to 2.597s, n=1
+timing critical path, process start to Open returned: median 49ms, range 49ms to 49ms, n=1
+timing critical path, Open returned to Serving: median 210ms, range 210ms to 210ms, n=1
+timing critical path, Serving to pod Ready: median 984ms, range 984ms to 984ms, n=1
+timing critical path, pod Ready to next pod created: median 0s, range 0s to 0s, n=1
+timing critical path, last Ready to rollout status: median 88ms, range 88ms to 88ms, n=1
+first read through the Service: keys written once correct=0 behind=0 missing=500 failed=0; rewritten keys correct=55 behind=0 missing=503 failed=0; deleted keys correct=12 behind=0 missing=0 failed=0
+first read through each pod: keys written once correct=0 behind=0 missing=2500 failed=0; rewritten keys correct=275 behind=0 missing=2515 failed=0; deleted keys correct=60 behind=0 missing=0 failed=0
+last read through the Service: keys written once correct=0 behind=0 missing=500 failed=0; rewritten keys correct=55 behind=0 missing=503 failed=0; deleted keys correct=12 behind=0 missing=0 failed=0
+last read through each pod: keys written once correct=0 behind=0 missing=2500 failed=0; rewritten keys correct=275 behind=0 missing=2515 failed=0; deleted keys correct=60 behind=0 missing=0 failed=0
+overlap peak-terminating=5 created-while-terminating=5 began-terminating-during-an-earlier-wave=0 began-terminating-during-an-earlier-drain=0
+pair Set then Delete: pairs=4 under-1ms=0 under-2ms=0 under-5ms=1 deletes-undone-after-settle=0 window median 15ms, range 5ms to 31ms, n=4
+pair Delete then Set: pairs=4 under-1ms=0 under-2ms=0 under-5ms=0 sets-beaten-after-settle=49 window median 20ms, range 11ms to 28ms, n=4
+read right after an acknowledged write: Delete then Set through two pods, read through every pod, during a rollout: correct=18 behind=0 missing=0 failed=0
+read right after an acknowledged write: Delete through a pod, read through another pod, during a rollout: correct=3 behind=0 missing=0 failed=0
+read right after an acknowledged write: Delete through a pod, read through that pod, during a rollout: correct=3 behind=0 missing=0 failed=0
+read right after an acknowledged write: Delete through the Service, read through the Service, between rollouts: correct=1 behind=0 missing=0 failed=0
+read right after an acknowledged write: Delete through the Service, read through the Service, during a rollout: correct=4 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set then Delete through two pods, read through every pod, during a rollout: correct=18 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through another pod, between rollouts: correct=96 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through another pod, during a rollout: correct=43 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through that pod, between rollouts: correct=96 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through that pod, during a rollout: correct=49 behind=0 missing=0 failed=1
+read right after an acknowledged write: Set through the Service, read through the Service, between rollouts: correct=95 behind=2 missing=0 failed=0
+read right after an acknowledged write: Set through the Service, read through the Service, during a rollout: correct=52 behind=0 missing=0 failed=3
+background read through the Service: between rollouts: correct=96 behind=0 missing=0 failed=0
+background read through the Service: during a rollout: correct=26 behind=0 missing=23 failed=152
+unacknowledged 1 x 503 delete: synccache: no node acknowledged the write
+unacknowledged 1 x 503 synccache: no node acknowledged the write
+unacknowledged 1 x connection closed
+unacknowledged 358 x connection refused
+unacknowledged 1 x connection reset
+unacknowledged 40 x timed out
+read failed 1 x during a rollout: connection closed
+read failed 148 x during a rollout: connection refused
+read failed 7 x during a rollout: timed out
+as expected, this run lost 1003 keys

@@ -1,0 +1,32 @@
+2026-11-07T22:14:23Z
+22:14  up 161 days,  4:06, 9 users, load averages: 5.67 6.28 7.62
+o11y-b302-test 77.29% 366.9MiB / 7.817GiB
+syncc-gc-50376 40.54% 126.9MiB / 7.817GiB
+o11y-b297-test 60.48% 143.5MiB / 7.817GiB
+synccache-worker 47.17% 288.6MiB / 7.817GiB
+synccache-control-plane 10.81% 642.3MiB / 7.817GiB
+o11y-b301-test 22.58% 129.6MiB / 7.817GiB
+o11y-b307-test 60.63% 1.886GiB / 7.817GiB
+o11y-land-pg 35.22% 167.7MiB / 7.817GiB
+
+2026-11-07T22:14:55Z
+22:14  up 161 days,  4:07, 9 users, load averages: 6.27 6.35 7.60
+o11y-land-245-313 65.48% 482.1MiB / 7.817GiB
+o11y-b302-test 33.69% 79.48MiB / 7.817GiB
+syncc-gc-50376 53.67% 119.1MiB / 7.817GiB
+o11y-b297-test 48.46% 203.7MiB / 7.817GiB
+synccache-worker 8.21% 335.3MiB / 7.817GiB
+synccache-control-plane 6.50% 641.1MiB / 7.817GiB
+o11y-b307-test 82.60% 521.1MiB / 7.817GiB
+o11y-land-pg 1.79% 151.6MiB / 7.817GiB
+
+2026-11-07T22:15:27Z
+22:15  up 161 days,  4:07, 9 users, load averages: 6.65 6.40 7.56
+o11y-land-245-313 67.77% 392.3MiB / 7.817GiB
+o11y-b302-test 63.89% 136.7MiB / 7.817GiB
+syncc-gc-50376 46.62% 80.43MiB / 7.817GiB
+o11y-b297-test 56.14% 400.4MiB / 7.817GiB
+synccache-worker 6.89% 334.8MiB / 7.817GiB
+synccache-control-plane 3.94% 644.6MiB / 7.817GiB
+o11y-b307-test 53.74% 602.3MiB / 7.817GiB
+o11y-land-pg 1.13% 151.8MiB / 7.817GiB
