@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gofmt:
     runs-on: ubuntu-latest
@@ -50,6 +54,44 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./internal/simcluster -schedules=5000 -timeout=25m
+
+  # Real processes on real sockets, and the numbers docs/design.md quotes from them. Spread
+  # runs at three gossip intervals, because a spread that follows the interval is limited by
+  # gossip rounds and not by this machine.
+  live:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          go build -race -o "$RUNNER_TEMP/livecheck-race" ./internal/peer/livecheck
+          go build -o "$RUNNER_TEMP/livecheck" ./internal/peer/livecheck
+      - name: Three processes converge, and a killed one is declared dead
+        run: |
+          "$RUNNER_TEMP/livecheck-race" -scenario=converge -nodes=3
+          "$RUNNER_TEMP/livecheck" -scenario=converge -nodes=20
+      - name: A drain's phase reaches peers, and its data outlives it
+        run: |
+          "$RUNNER_TEMP/livecheck-race" -scenario=drain -nodes=3 -keys=500
+          "$RUNNER_TEMP/livecheck-race" -scenario=drain -nodes=5 -keys=2000 -secret
+          "$RUNNER_TEMP/livecheck" -scenario=drain -nodes=5 -keys=60000 -value=512 -secret
+      - name: Phase spread at 20 nodes
+        run: |
+          nproc
+          for round in 1 2 3 4 5; do
+            for gossip in 200ms 100ms 400ms; do
+              "$RUNNER_TEMP/livecheck" -scenario=spread -nodes=20 -trials=12 -gossip=$gossip
+            done
+          done
+      - name: One step on a real socket
+        run: go test ./internal/peer -run '^$' -bench=RoundTrip -benchtime=2s -count=3
+      - name: Fuzz the wire boundary
+        run: go test ./internal/peer -run '^$' -fuzz=FuzzDecode -fuzztime=60s
 
   model:
     runs-on: ubuntu-latest
