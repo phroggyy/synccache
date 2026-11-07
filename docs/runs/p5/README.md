@@ -12,8 +12,9 @@ Every log ran on Go 1.26.4, linux/arm64, in a throwaway Docker container limited
 | --- | --- | --- |
 | `rollout.log` | `a3993d6` | The rollout steps of the `rollout` job, with the R=1 round, and one more R=1 round at `WriteAcks: 1` |
 | `read-your-writes.log` | `a3993d6` | `go test . -run '^TestReadYourWrites$' -v -count=1` |
-| `delete-options.log` | `6ef9802` with `delprobe.patch`, and with `delete-option-a.patch` or the rule itself | `demo delprobe` and `demo mirrorprobe` on three builds: the old tie, a tombstone that wins an equal stamp, and the upper half. Its first section's `exit=` lines give `cut`'s status and prove nothing. The `sweep` lines are the evidence |
+| `delete-options.log` | `6ef9802` with `delprobe.patch`, which applies with an offset there, and with `delete-option-a.patch` or the rule itself | `demo delprobe` and `demo mirrorprobe` on three builds: the old tie, a tombstone that wins an equal stamp, and the upper half. Its first section's `exit=` lines give `cut`'s status and prove nothing. The `sweep` lines are the evidence |
 | `delete-measured.log` | `a3993d6` with `delprobe.patch` | The same probes on this PR's code, then deletes during rollouts at R=2 and R=1. A probe exits 1 when a delete stays undone, which is what its limit runs report |
+| `joiner-ack.log` | `a3993d6` with the test it prints | One node holds a key at R=2 with a joiner in the write set, and `WriteAcks` of 2 returns nil on its own copy and the joiner's ack, with the other owner silent |
 | `handshake.log` | `6ef9802` and `a3993d6` | `TestAHandshakeThatFailsSaysWhy` with `-race -count=100`, three times, beside three busy loops in a 2-CPU container |
 | `r1-lag.log` | `82bbc14` with `r1-lag.patch`, before the delete rule, which its writers never reach because they do not delete | `demo rollout -rounds=12 -replicas=1 -base-port=24000`. The patch adds a debug endpoint so the driver can print who holds a lagged key. It samples 12 keys a round |
 | `get-profile.log` | `82bbc14` | A CPU profile of `BenchmarkGetLocal` with `GOMAXPROCS=1` |

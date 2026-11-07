@@ -1,0 +1,48 @@
+### joiner ack probe at 2026-11-07T21:44:30Z: a3993d6 with the test below added as internal/protocol/joiner_probe_test.go
+=== RUN   TestProbeRAcksCanLeaveAnOwnerOut
+    joiner_probe_test.go:35: WriteAcks=R=2 returned <nil> with owner a never acking: roles {Owners:[a self] Incoming:[j] Outgoing:[]}
+--- PASS: TestProbeRAcksCanLeaveAnOwnerOut (0.00s)
+PASS
+ok  	github.com/phroggyy/synccache/internal/protocol	0.004s
+### exit=0
+
+### the test, internal/protocol/joiner_probe_test.go
+package protocol
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/phroggyy/synccache/internal/phase"
+	"github.com/phroggyy/synccache/internal/placement"
+	"github.com/phroggyy/synccache/internal/store"
+)
+
+
+func TestProbeRAcksCanLeaveAnOwnerOut(t *testing.T) {
+	f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving), member("j", phase.Joining))
+	f.synced()
+	var part placement.Partition
+	found := false
+	for p := range placement.Partition(placement.Partitions) {
+		roles := f.node.place.Roles(p, 2)
+		if len(roles.Owners) == 2 && slices.Contains(roles.Owners, "self") && slices.Contains(roles.Owners, "a") && slices.Contains(roles.Incoming, "j") {
+			part, found = p, true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("no partition with a joiner ranked above the second owner")
+	}
+	key := keyInPart(part)
+	w := f.node.Set("t", key, []byte("v"), 2)
+	f.node.Flush()
+	f.wire.take()
+	f.node.Handle("j", Written{Phase: phase.Joining, Items: []WriteResult{{Table: "t", Key: key, Kind: store.Write, Version: w.Version, Outcome: Applied}}})
+	select {
+	case <-w.Done():
+		t.Logf("WriteAcks=R=2 returned %v with owner a never acking: roles %+v", w.Err(), f.node.place.Roles(part, 2))
+	default:
+		t.Log("still waiting for owner a")
+	}
+}
