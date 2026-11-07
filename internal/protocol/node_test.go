@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"strconv"
 	"sync"
@@ -227,6 +228,29 @@ func TestReceiverAcksWhatItHoldsNewerWithoutAskingForIt(t *testing.T) {
 	f.node.Handle("a", offered)
 	if got := only[Outcome](t, f.wire); got.Verdict != Acked {
 		t.Fatalf("outcome %+v", got)
+	}
+}
+
+// A sealed shard that holds the Set offers it to a receiver that holds the delete. A receiver
+// that wants what it has already beaten never acks, and the drain stalls on it.
+func TestAReceiverHoldingADeleteAcksTheSetItBeatInTheSameMillisecond(t *testing.T) {
+	f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.synced()
+	key := keysHere(t, f, 2, 1)[0]
+	f.now = f.now.Add(time.Millisecond)
+	f.node.Delete("t", key, 0)
+	f.wire.take()
+	set := store.Entry{Key: key, Value: []byte("v"), Version: version.Version{Stamp: stamp(f), Origin: math.MaxUint64}}
+	id := ShardID{"t", partitionOf(key)}
+
+	held := compared(t, f, id)
+	f.node.Handle("a", Refs{Session: 1, Shard: id, Held: held, Refs: listing(t, f, set)})
+	if got := only[Outcome](t, f.wire); got.Verdict != Acked {
+		t.Fatalf("outcome %+v", got)
+	}
+	f.node.Handle("a", Writes{Items: []WriteItem{{Table: "t", Entry: set}}})
+	if value, hit, remote, err := f.node.Get("t", key); err != nil || remote != nil || hit {
+		t.Fatalf("the Set came back: %q %v %v %v", value, hit, remote, err)
 	}
 }
 
