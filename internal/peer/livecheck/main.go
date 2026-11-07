@@ -63,10 +63,10 @@ type options struct {
 	pushPull   time.Duration
 	secret     bool
 
-	child    bool
-	name     string
-	seed     string
-	secret64 string
+	child  bool
+	name   string
+	seed   string
+	keyHex string
 }
 
 func main() {
@@ -83,7 +83,7 @@ func main() {
 	flag.BoolVar(&o.child, "child", false, "run as one member, for the parent's use")
 	flag.StringVar(&o.name, "name", "", "child: this member's name")
 	flag.StringVar(&o.seed, "seed", "", "child: a gossip address to join")
-	flag.StringVar(&o.secret64, "key", "", "child: the SecretKey in hex")
+	flag.StringVar(&o.keyHex, "key", "", "child: the SecretKey in hex")
 	flag.Parse()
 
 	var err error
@@ -153,7 +153,7 @@ func member(o options) error {
 		}
 		out.Encode(e)
 	}
-	key, err := hex.DecodeString(o.secret64)
+	key, err := hex.DecodeString(o.keyHex)
 	if err != nil {
 		return err
 	}
@@ -209,10 +209,6 @@ func member(o options) error {
 	p.Attach(node)
 	emit(event{Event: "ready", Gossip: p.GossipAddr()})
 
-	report := func(name string) {
-		stats := p.Stats()
-		emit(event{Event: name, CPU: cpuTime(), Uptime: time.Since(began), Stats: &stats})
-	}
 	in := json.NewDecoder(os.Stdin)
 	for {
 		var c command
@@ -268,7 +264,8 @@ func member(o options) error {
 			})
 			return nil
 		case "stats":
-			report("stats")
+			stats := p.Stats()
+			emit(event{Event: "stats", Stats: &stats})
 		}
 	}
 }
@@ -301,7 +298,7 @@ type cluster struct {
 	serial   int
 }
 
-func newCluster(o options) (*cluster, error) {
+func newCluster(o options) *cluster {
 	c := &cluster{
 		o:        o,
 		events:   make(chan event, 1024),
@@ -319,7 +316,7 @@ func newCluster(o options) (*cluster, error) {
 		rand.Read(key)
 		c.secret = hex.EncodeToString(key)
 	}
-	return c, nil
+	return c
 }
 
 // spawn starts one process and waits for it to say it is ready.
@@ -478,10 +475,7 @@ func (c *cluster) checkBoundary() error {
 }
 
 func converge(o options) error {
-	c, err := newCluster(o)
-	if err != nil {
-		return err
-	}
+	c := newCluster(o)
 	defer c.stop()
 	began := time.Now()
 	if err := c.start(o.nodes); err != nil {
@@ -520,10 +514,7 @@ func converge(o options) error {
 }
 
 func drain(o options) error {
-	c, err := newCluster(o)
-	if err != nil {
-		return err
-	}
+	c := newCluster(o)
 	defer c.stop()
 	if err := c.start(o.nodes); err != nil {
 		return err
@@ -626,10 +617,7 @@ func drain(o options) error {
 // gate shut, so the phase stays visible, times every observer's Node adopting it, and then
 // lets the member exit and replaces it. That is one step of a rollout at full size.
 func spread(o options) error {
-	c, err := newCluster(o)
-	if err != nil {
-		return err
-	}
+	c := newCluster(o)
 	defer c.stop()
 	if err := c.start(o.nodes); err != nil {
 		return err

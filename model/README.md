@@ -30,7 +30,7 @@ Two tools check the same rules from different sides. TLC searches every interlea
 | `DropMarker(n, p)` | `evictions.add` when its ring wraps | |
 | `Exit(n)` | `Input.gate` returns `Exit`, then `Node.exit` | The deadline's `Abandon` is `SIGKILL` handled gracefully, and the spec's `Crash` covers what follows |
 | `Crash(n)` | `simcluster.Cluster.Crash` | No code runs in a crash |
-| `Next` | `Node.Tick`, `Node.Handle`, `Node.Flush`, `Node.SetView`, `Node.Drain` | One lock per call, so one call is one atomic step |
+| `Next` | `Node.Tick`, `Node.Handle`, `Node.Flush`, `Node.SetView`, `Node.Drain` | One lock per call, so one call is one atomic step. `peer.Peer` drives all but `Drain` on real sockets, and every store mutation still goes through one of these |
 | `DrainTransfer` and fairness | `Node.Handle` replans after every message while draining, `Node.Tick` retries a peer after `RestAfter`, and `Node.expireSessions` ends all of a silent peer's exchanges at once | Without that last rule a crashed peer starves the rest of the drain, which the spec's fairness assumes cannot happen. `Broken.ExchangesExpireAlone` shows it |
 
 ## Properties and witnesses
@@ -83,5 +83,6 @@ The rows that must hold are `TestRollout`, with `graceful-*` and `design-*` as i
 8. **Chunks can repeat.** A transfer past `ChunkEntries` is several `Entries` messages. Each `More` names its chunk, so a repeated one cannot let `Last` overtake a chunk the receiver never merged. Without that rule the code acks a transfer that has not happened, which breaks the spec's atomic `Transfer`, so the rule restores what the spec assumes and changes no ack the spec allows. `Broken.RepeatAdvancesChunks` shows the loss.
 9. **A shard holds many keys.** The spec has one version per partition. The gate and the seal work per shard, and `NoLoss` is checked per key.
 10. **A stamp can be refused.** `Store.Receive` skips an entry stamped more than 5s ahead and the receiver refuses to ack the batch, though the rest landed. A drain holding such an entry ends with `ErrDrainIncomplete`, which is outside the spec's total order of versions.
+11. **A message can die at the boundary.** `peer.decode` refuses a frame no honest peer sends, a full queue drops a message, and a listing past `peer.MaxFrame` never leaves its sender. Each acts as a lost message, which the spec's `Transfer` can already not take. None can earn an ack. A listing past the limit means that exchange never finishes, so that drain ends with `ErrDrainIncomplete`.
 
 The model has no network partition, TTL, or clock, and `simcluster` covers those with `TestFailure*`.

@@ -113,7 +113,7 @@ The public API is `Define`, `Open`, `DNSSeeds`, `Table.Get`, `Table.Set`, `Table
 
 > A membership view decides where a node sends data. Only an acknowledgement that is true at this moment decides when a node may discard data.
 
-Membership views differ between nodes for about a second after every change (derived, 0.6s gossip spread at N=20). A design that trusts them must be wrong some of the time. In this design a wrong view costs an extra copy or a stale read. It cannot cost the last copy.
+Membership views differ between nodes for about half a second after every change ([measured](#how-fast-a-phase-spreads) at N=20). A design that trusts them must be wrong some of the time. In this design a wrong view costs an extra copy or a stale read. It cannot cost the last copy.
 
 The phrase "at this moment" is the part that is easy to get wrong. An earlier draft kept receipts and spent them later, and TLC showed that loses data with no crash involved. [The rejected receipt book](#stored-receipts-lose-data) has the trace.
 
@@ -248,7 +248,7 @@ no carrier in view  the gate stays closed and the node waits for ctx
 
 A draining node acknowledges nothing, so two drainers cannot satisfy each other. TLC finds that exact loss when a draining peer may acknowledge.
 
-A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for a second ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, then leaves on one acknowledgement, and that can be the dead target's. A queued write holds the gate until each target applies it, the view drops that target, or one of the answers in [Writes and reads](#writes-and-reads) ends its place. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
+A drain starts every shard with no acknowledgements, even one that a release had sealed, so the gate counts only what this drain earned. An exchange that goes silent for `StepTimeout` ends every exchange with that peer, so a crashed target costs one timeout and not one per shard. Otherwise a drain of many shards spends its first half waiting, then leaves on one acknowledgement, and that can be the dead target's. A queued write holds the gate until each target applies it, the view drops that target, or one of the answers in [Writes and reads](#writes-and-reads) ends its place. A crash that goes unnoticed past `ctx` therefore ends the drain with `ErrDrainIncomplete`, though another target may hold the write.
 
 One acknowledgement is enough when nothing crashes. It is not enough during a rollout with crashes, even with two copies of every write. A node exits on an ack from a peer that already held the data, the copy count falls to one, and that peer crashes. Waiting for two acknowledgements closes this at R=2, and only for writes made with `WriteAcks: 2` (TLC, one crash). A default async write can still die with its one holder before any handoff starts.
 
@@ -315,7 +315,7 @@ groupcache cannot sit underneath. `golang/groupcache` has only `Get`, filling on
 
 ## Membership: gossip for membership, direct TCP for data
 
-Use `hashicorp/memberlist` for membership and phases, and one persistent TCP stream per peer for data.
+Use `hashicorp/memberlist` for membership and phases, and persistent TCP streams between peers for data.
 
 | Option | Verdict | Why |
 | --- | --- | --- |
@@ -323,13 +323,131 @@ Use `hashicorp/memberlist` for membership and phases, and one persistent TCP str
 | Direct connections | rejected | With no coordinator, each node needs N-1 heartbeats and a hand-rolled failure detector, which is hand-rolled gossip without its proofs. |
 | EndpointSlice watch | rejected | It needs RBAC, ties the library to Kubernetes, and cannot carry `Joining` or `Draining`. |
 
-Gossip stops being complex once you use a library for it. `Phase` rides in `NodeMeta`, and `UpdateNode` spreads it, so peers drop a draining node from placement in about 0.6s (derived, 200ms rounds, fan-out 3, N=20). Cache data never rides gossip.
+Gossip stops being complex once you use a library for it. `Phase` rides in `NodeMeta`, and `UpdateNode` spreads it, so peers drop a draining node from placement in about 0.4s at N=20 ([measured](#how-fast-a-phase-spreads)). Cache data never rides gossip.
 
-memberlist leaves two jobs to this library. A rejoin goroutine resolves seeds every 5s and calls `Join` on unknown addresses, because memberlist forgets dead nodes and a healed partition would stay split. `NodeID` adds a boot nonce, because memberlist defaults `Name` to the hostname.
+memberlist leaves two jobs to this library. A rejoin goroutine resolves seeds every 5s and calls `Join` on up to three unknown addresses, because memberlist forgets dead nodes and a healed partition would stay split. Any one answer merges the two sides, so a pass needs few, and a seed list full of dead addresses stays cheap. `NodeID` adds a boot nonce, because memberlist defaults `Name` to the hostname.
+
+`NodeMeta` is four bytes: a format version, the phase, and the data port. Gossip is a boundary, so a meta that does not parse changes nothing, and the update is counted. Without that check a phase with no rule would panic in `Place` on every node that heard it.
+
+The view merges each member's phase forward, so a stale update cannot revive a draining node. A member memberlist drops keeps its phase for 10 minutes in case a false death brings it back. memberlist calls in with its node lock held, so its callbacks only record the news. One view goroutine then calls `SetView`, which folds a burst of updates into one `Place`.
+
+`Publish` runs under the node's lock, and memberlist can wait on a broadcast for seconds. So `Publish` only records the phase, and a goroutine of its own calls `UpdateNode` or `Leave`.
+
+### How fast a phase spreads
+
+A phase change reached every peer's `Node` in a median of 380ms at N=20, with a p90 of 487ms and a worst of 721ms in 60 trials, against 0.6s derived from three 200ms rounds. That is CI run 42328716833 on 2 cores, as 5 alternating runs of 12 trials per interval, and the five medians at 200ms ran from 358ms to 400ms. The clock starts before `Node.Drain` and stops when each peer's `SetView` returns, so it includes the seal, `Place`, and the view goroutine. To rerun it, use `go run ./internal/peer/livecheck -scenario=spread -nodes=20 -trials=12 -gossip=200ms`.
+
+Gossip rounds limit this, and the machine does not. The time follows the interval, and it fits about 50ms plus 1.6 rounds, while the 20 processes used 0.32 of 2 cores. The derivation runs a third high because it charges a full round per hop, and a node passes news on at its next tick, which is on average half a round away. These runs were on loopback, so treat them as a floor for a real network.
+
+| Gossip interval | Every peer, p50 | Every peer, p90 | Worst of 60 trials | p50 in rounds |
+| --- | --- | --- | --- | --- |
+| 100ms | 208ms | 256ms | 429ms | 2.1 |
+| 200ms | 380ms | 487ms | 721ms | 1.9 |
+| 400ms | 681ms | 800ms | 1,409ms | 1.7 |
+
+memberlist stops sending an update after `RetransmitMult` times `ceil(log10(N+1))` sends per node, and a peer those sends miss hears it at the next push/pull. A node takes part in about two of those every 30s, so that wait averages 15s. With L sends per node, an epidemic misses about e^-L of its peers (derived, from `x = 1 - e^(-Lx)`). At memberlist's default of 4 that is 8 sends at N=20, so about one phase change in 150 misses a peer, and a rollout of 20 pods has several phase changes per pod. I set it to 8, and the model held at every level I could measure.
+
+| `RetransmitMult` | Sends per node at N=20 | Miss rate, derived | Measured |
+| --- | --- | --- | --- |
+| 1 | 2 | 20% | 47 of 380 observers past 2s, or 18.5% once corrected for the misses a 10s push/pull healed sooner |
+| 2 | 4 | 2% | 9 of 760 past 2s, or 1.8% with the same correction |
+| 4, memberlist's default | 8 | 0.034% | 0 of 1520 observers in 80 trials, and one replacement took 40.2s to be seen. An earlier run had a 16.4s miss in 10 trials |
+| 8, this library's | 16 | 1 in 10 million | 0 of 1520 observers in 80 trials, and the slowest replacement took 949ms |
+
+The `RetransmitMult` rows come from CI run 42327321928 on 2 cores, with `livecheck -scenario=spread -nodes=20 -trials=T -retransmit=M`, and `-pushpull=10s` for the first two. The median stayed at 380ms to 391ms between 4 and 8, and each process used about 1.4% of a core in both. A miss costs a stale view and not data, and a refusal corrects a writer on its next try.
+
+Crash detection took 5.6s at N=3 and 7.2s to 7.5s at N=20 (measured on CI, `livecheck -scenario=converge`), against about 7s derived.
+
+## The data stream
+
+Each node dials a peer to send to it, and reads what peers dial in with. A pair of nodes has two TCP connections, each carrying one direction. No connection has two owners, and two nodes that dial each other at once have nothing to settle.
+
+The first frame names who the dialer wants, so a pod on a dead pod's address refuses its mail. It also says where the dialer listens, for as long as its stream lasts. A joiner's first `Pull` usually beats gossip to a peer, and with no address to answer it the joiner sat out a whole `StepTimeout`. Three processes took 2.47s to agree with all of them `Serving` before this and 464ms after it, on CI (runs 42326013458 and 42326410765).
+
+A frame is a 4-byte length and a payload. The encoding is hand written, because every field needs a check at this boundary, and a general decoder would allocate before it could refuse.
+
+### A socket never blocks the node
+
+`Send` runs under the node's lock. It puts the message on the peer's queue and returns, and the link's own goroutine does the encoding and the socket write. A message aliases nothing the node changes, so it can wait in the queue as it is.
+
+A queue holds 16 MiB by the size of what it would encode to. A full queue drops the message, which `Cluster` allows, because the exchange and the outbox cope with any lost message. A slow peer therefore costs its own exchanges a timeout and costs nobody else anything. `MaxListings` exchanges can each have a 1 MiB chunk in flight to one peer, so a lower limit would drop messages from a healthy drain.
+
+No store mutation leaves the node's lock in this design. Every frame reaches the store through `Node.Handle`, and `Shard.Lacks` relies on that: it proves "holds" under a read lock separate from the ack's write lock. A path that changed a shard outside the node's lock, such as a timer that sweeps expired entries, would have to fuse `Lacks` with the empty receive or bump the generation.
+
+### A peer cannot make a node allocate without bound
+
+| Limit | Value | What it stops |
+| --- | --- | --- |
+| A frame before the handshake ends | 1 KiB | A stranger making a node read more than a hello |
+| A frame | 64 MiB, refused from its length alone | A length that claims more than a listing can need |
+| Inbound frames held at once, over all connections | 64 MiB | Every peer holding a full frame at the same moment |
+| Items in a list | 16,384, and 2^21 for a listing and what a receiver wants from it, and never more than the bytes left can hold | A short frame that claims a billion items, or asks for a 512-byte answer in 12 bytes, a million times over |
+| Sessions a `Pull` can open | 262,144 | A flood of `Pull`s, each of which lasts a `StepTimeout` |
+| Connections | 1024 | Strangers holding goroutines |
+| The handshake | 2s | A stranger who says nothing |
+| One frame on the socket | 5s | A peer that sends half a frame and stops |
+
+A listing is the one message that cannot be split, so it sets the frame limit. A ref takes 34 bytes and its key on the wire, and the store charges 160 bytes and the key for the entry behind it. A listing therefore cannot pass the bytes its table charges, wherever the keys fall. Any table of up to 62 MiB lists in one frame even if every key lands in one shard, and with evenly spread keys a table would need 62 GiB (derived). A full shard of 1024 entries with 64-byte keys lists in 100 KB, and one of 262,144 entries in 25.7 MB (derived, and `TestAFullShardListingFitsAFrame` encodes that one).
+
+A listing past the limit never leaves its sender. `Stats.Oversize` counts it, its exchange times out, and a drain that needed it ends with `ErrDrainIncomplete`. That is a stall and not a false ack. `Set` fails with `ErrTooLarge` past 62 MiB, so that one entry past a full chunk still fits a frame. A flush splits a backlog at 1 MiB or 16,384 writes, so a queue of any size can leave, and a tick splits its offers at 16,384 shards, so a node can hold any number of tables.
+
+Decoding copies what it keeps, because the store keeps what it is given and one small value must not pin a whole frame. A frame at the limit therefore costs up to 180 MB of heap while it is handled (derived: the frame, and 2^21 refs of 56 bytes). The budget means only one such frame exists at a time. A peer that sends one is either a member or on a network with no `SecretKey`, so a pod sized by [the formula below](#size-a-pod-from-maxbytes) can be run out of memory by a member that means harm. See [the trust model](#who-the-cluster-trusts). In normal traffic a frame is at most about one chunk, and the stream adds about 256 KiB of buffers per peer (derived), or 5 MB at N=20.
+
+### Refused at the boundary
+
+The decoder is the one place bytes from the network become typed values. A frame that breaks a rule ends its stream and counts as `BadFrames`, and whatever it meant to say is a lost message. Nothing past it checks again.
+
+| Field | Rule | What happens without it |
+| --- | --- | --- |
+| A phase | One with a rule | `Place` panics |
+| A partition | Below 1024 | `Store.Shard` panics |
+| `Held` on `Refs`, `Entries`, and a difference | Not `AnyGeneration` | A peer skips the check that the receiver has not freed the shard |
+| A difference | Has its buckets | `list` panics on a nil pointer |
+| A verdict | One that message can carry | A sender treats a stray value as a refusal |
+| A ref | Its key hashes to its key hash, in this shard | The receiver compares the wrong entry |
+| An entry in a transfer | In this shard, and not an eviction | The receiver keeps a record no `Get` can find, or evicts what the eviction never saw |
+| A count | Fits the bytes left | One short frame allocates gigabytes |
+
+### Timeouts on a real network
+
+The simulation's timeouts suit a clock it controls. These are the defaults for real sockets.
+
+| Setting | Default | Why |
+| --- | --- | --- |
+| `StepTimeout` | 2s | One step can cross a full queue, 320ms at a guessed 50 MB/s. It can lose a segment, 200ms, or dial through a lost SYN, 1s (Linux defaults, not measured here). A throttled pod can stall for a 100ms CFS period, and the shard rebuild lock takes 7.4ms at 262k entries. That sums to 1.6s (derived), and 2s is 270 times the lock. A healthy step on loopback took 43µs for a small message and 1.7ms for a sealed 1 MiB chunk, with a worst of 4.6ms (measured, `BenchmarkRoundTrip`, CI run 42328716833). A false timeout costs one shard a retry after `RestAfter`. A crashed target costs a drain one `StepTimeout`, out of a first half of 12.5s at the design's 25s |
+| `RestAfter` | 200ms | Long enough that a sealed peer has moved on, and short next to a drain's budget |
+| `RetryEvery` | 100ms | TCP loses nothing inside a stream, so a retry only follows a refusal or a broken stream. A refusal usually ends within a few milliseconds, and a repeat is idempotent |
+| `WriteTimeout` | 1s | This is what a `WriteAcks` caller waits at most. It fails with an honest error, the write stays queued, and a caller can pick its own bound |
+| Dial | 2s | Outlasts one lost SYN |
+| Handshake | 2s | The same, for a peer that has accepted and gone quiet |
+| One frame | 5s | A full frame takes 1.3s at a guessed 50 MB/s, so a peer must fall to a quarter of that to lose its stream |
+| memberlist TCP | 2s, not 10s | A push/pull takes milliseconds on a LAN, and a black-holed seed must not hold a rejoin pass past its 5s period |
 
 ## Secure traffic between nodes
 
-Security is optional, so a private network can run without it. `Config.SecretKey` encrypts gossip through memberlist. `Config.TLS` enables TLS on the data stream with a shared cluster secret. Every node in a cluster must use the same settings.
+Security is optional, so a private network can run without it. Every node in a cluster must use the same settings, and a node that differs is refused.
+
+`Config.SecretKey` is 16, 24, or 32 random bytes. It encrypts gossip through memberlist. On the data stream each end proves it holds the key with an HMAC over the hello and a nonce from each side, so an old proof is no use. Every frame after that is sealed with AES-GCM under a key of its own, derived with HKDF from the key and both nonces. The frame counter is the GCM nonce, and the length is associated data, so a changed, repeated, dropped, or reordered frame fails to open and ends the stream.
+
+`Config.TLS` wraps the stream in TLS 1.3 with a certificate you supply, which all nodes share. Go has no pre-shared-key TLS, so the certificate is the shared secret. TLS proves the listener to the dialer and says nothing about the dialer, so it hides traffic from a wiretap and does not stop a stranger sending frames. `SecretKey` does that. The two are independent layers, so a cluster can run either or both, and with both the frames are encrypted twice. Sealing cut 1 MiB frames on loopback from 970 MB/s to 630 MB/s (measured, `BenchmarkRoundTrip`), which is still 13 times a guessed 50 MB/s of usable bandwidth, so I kept one rule over saving that.
+
+### Who the cluster trusts
+
+A cluster has one level of trust. A member can do anything, so what matters is who can become one.
+
+| Who | What they can do |
+| --- | --- |
+| A holder of `SecretKey` | Anything. It is a member. It can send `Acked` for data it never took, which frees a last copy, and it can claim any `NodeID` on the data stream |
+| Anyone else, in a cluster with `SecretKey` | Cannot join gossip or finish a handshake. On the path it can drop or delay traffic, which the protocol treats as a lost message. It cannot read, change, repeat, or forge a frame |
+| Anyone who can reach the ports of a cluster with no `SecretKey` | The same as a member. TLS alone does not change this. Use it only on a network you trust |
+| A client of your application | Only what your application lets it do. It chooses keys and values, and no node takes a stamp or an origin from it |
+
+`Digest` is an XOR of 64-bit hashes, and it is not collision-resistant. FNV-1a is not keyed, and with about 64 entries of known hashes, Gaussian elimination over GF(2) finds a subset with any XOR you want. A matching digest earns an acknowledgement, so a forged match is a false ack. I judged that against each row above, and I kept the digest:
+
+- A holder of the key gains nothing from a forged match, because it can send `Acked` directly. No hash defends against a member.
+- A peer without the key never reaches the comparison, because it cannot finish a handshake or change a frame. In a cluster with no key, anyone can send `Acked` too, so the digest again adds nothing to what they can already do.
+- A client of your application would need the hashes of its own entries, and each hash covers the entry's stamp and origin. The origin is a 64-bit boot nonce drawn from `crypto/rand`, and with `SecretKey` it crosses the network only in sealed frames.
+- That leaves accidents. Two different shards match with a chance of 2^-64 per comparison, taking the hash as uniform. Anti-entropy at N=20 and R=3 makes about 205 comparisons a second per table, so that is about one match in 3 billion years (derived). A rollout adds a few thousand comparisons.
 
 ## Run it on Kubernetes
 
@@ -347,7 +465,7 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 `maxSurge` at most R-1 limits how many owners one wave can contain, so a SIGKILL of a whole wave leaves an owner of every partition alive. This holds only if each drain finishes before the next wave starts. Terminating pods can overlap later waves, and that Kubernetes behavior is from memory and not verified here, so treat this as a strong default and not a guarantee. The drain gate still holds either way.
 
-The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
+The grace period must cover the drain. With a guessed 50 MB/s of usable bandwidth, a 30 MB pod at R=1 sent all of it and took 0.9s, and one at R=3 sent about 40 KB of digests and took under 10ms (simulated, `TestDrainMoves`). The new owner at R=3 then pulls its copy from the other owners, and the drain does not wait for that. At R=2 a pod sent about half, because new owners pull from the other owner as soon as the view spreads. Listing costs about 120ms of CPU at most on top (derived). Over real sockets, five processes holding 60,000 keys of 512 bytes at R=2 with a `SecretKey` drained one in 699ms, phase spread included (measured, one run on CI, loopback). Size `terminationGracePeriodSeconds` to your data, and check `ErrDrainIncomplete` in your logs.
 
 Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes), and not from `MaxBytes`. A process holding one full 30 MB table reached 73 MB of RSS (measured), so a limit equal to `MaxBytes` gets the pod OOM-killed.
 
@@ -355,7 +473,7 @@ Set the pod's memory limit from [the measured bound](#size-a-pod-from-maxbytes),
 
 | Failure | What happens | Data outcome |
 | --- | --- | --- |
-| Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived). New owners pull from survivors | R>=2: only unflushed writes on that node, and a default `Set` held only there because its other targets were full. R=1: its shards are gone |
+| Crash, OOM kill, eviction | Peers detect it in about 7s typical, 33s worst (derived), and 7.2s to 7.5s at N=20 ([measured](#how-fast-a-phase-spreads)). New owners pull from survivors | R>=2: only unflushed writes on that node, and a default `Set` held only there because its other targets were full. R=1: its shards are gone |
 | SIGKILL mid-drain | Same as a crash | R>=2: none unless every owner was draining. R=1: unacknowledged shards are gone |
 | Drain relaxes to one ack, then that peer crashes | The last copy goes with it. The report warned of the relaxed exit | That shard is lost, even at R=3 |
 | Network partition | Both sides declare the other dead, re-replicate, and accept writes. Each finds the other within 5s of healing, and shards merge within a second of that (simulated) | No shard loss. One side's concurrent writes lose under last-writer-wins, and merge tables keep both |
@@ -462,7 +580,7 @@ The exploration also rejected three other ideas. Raft over membership fails beca
 | Stalled sync | `ReadyTimeout` defaults to 60s, then `Ready` returns nil so a deploy can continue. Zero blocks instead. |
 | Memory limit | Set per table. See [memory limits](#memory-limits). |
 | Value encoding changes between images | A decode failure counts as a miss, and `Stats` counts it. You version your own value types. |
-| Security between nodes | Optional shared key for gossip, and TLS with a shared cluster secret on the data stream. Mutual TLS is on the roadmap. |
+| Security between nodes | An optional shared key encrypts gossip, authenticates both ends of the data stream, and seals its frames. Optional TLS with a shared certificate wraps the stream. Mutual TLS is on the roadmap. |
 
 ## Memory limits
 
@@ -543,6 +661,7 @@ The outbox is outside this formula. It usually holds a few milliseconds of write
 - Mutual TLS between nodes, which needs certificate distribution.
 - Owner aggregation for high-volume exact counting.
 - A second digest level for shards past a few million entries per node.
+- A listing in chunks, for a shard whose refs pass the 64 MiB frame limit.
 
 ## First implementation step
 

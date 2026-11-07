@@ -593,6 +593,30 @@ func TestADrainSurvivesAPeerThatDiesUnderIt(t *testing.T) {
 	})
 }
 
+// A Peer with no Node reads one frame and then waits for ever, so it is a peer that has
+// stopped reading. Set takes the real node lock, and so does the driver's Flush that fills the
+// stalled socket, so a send that blocked would show here as a Set that blocked.
+func TestAStalledPeerNeverHoldsUpTheNodeLock(t *testing.T) {
+	stalled := start(t, nil, nil)
+	p := start(t, []string{stalled.GossipAddr()}, nil)
+	eventually(t, "one view", func() bool { return sees(p, stalled.ID(), p.ID()) })
+	n, _ := attachNode(t, p, 1)
+	value := make([]byte, 64<<10)
+	var slowest time.Duration
+	for i := 0; p.Stats().Dropped == 0; i++ {
+		if i == 20000 {
+			t.Fatalf("the queue never filled: %+v", p.Stats())
+		}
+		began := time.Now()
+		n.Set("t", "key-"+strconv.Itoa(i), value, 0)
+		slowest = max(slowest, time.Since(began))
+		time.Sleep(100 * time.Microsecond)
+	}
+	if slowest > 500*time.Millisecond {
+		t.Fatalf("a Set took %s behind a stalled peer", slowest)
+	}
+}
+
 func TestAFrameThatArrivesBeforeAttachWaitsForTheNode(t *testing.T) {
 	first := start(t, nil, nil)
 	second := start(t, []string{first.GossipAddr()}, nil)
