@@ -29,11 +29,12 @@ const (
 	minBackoff = 50 * time.Millisecond
 	maxBackoff = 2 * time.Second
 
-	// queueBytes bounds one peer's backlog. MaxListings exchanges can each have a 1 MiB chunk
-	// in flight to the same peer, so anything lower would drop messages from a healthy
-	// drain. At a guessed 50 MB/s it drains in 320ms, which is inside StepTimeout, so a
-	// message that leaves a full queue still reaches an exchange that is alive.
-	queueBytes = 16 << 20
+	// queueBytes bounds one peer's backlog. MaxListings exchanges can each have a chunk in
+	// flight to the same peer, and a chunk of 1024 entries weighs about 1.1 MB, so 16 of them
+	// pass 16 MiB, and a healthy drain would lose messages. At a
+	// guessed 50 MB/s it drains in 670ms, which is inside StepTimeout, so a message that
+	// leaves a full queue still reaches an exchange that is alive.
+	queueBytes = 32 << 20
 
 	// maxInbound caps connections, proven or not, at far more than any cluster's peers.
 	maxInbound = 1024
@@ -41,6 +42,13 @@ const (
 
 type counters struct {
 	sent, received, dropped, oversize, badFrames, badHandshakes atomic.Uint64
+	dialFailures, handshakeFailures                             atomic.Uint64
+	lastDialError                                               atomic.Pointer[string]
+}
+
+type caller struct {
+	addr    string
+	streams int
 }
 
 // wire is the data stream, one TCP connection per peer and direction. A node dials a peer to
@@ -68,10 +76,10 @@ type wire struct {
 	closed bool
 	links  map[protocol.NodeID]*link
 	conns  map[net.Conn]struct{}
-	// callers has where each proven dialer listens, for as long as its stream lasts. A
-	// joiner's first request usually beats gossip to a peer, and with no address the answer
+	// callers has where each proven dialer listens, for as long as one of its streams lasts.
+	// A joiner's first request usually beats gossip to a peer, and with no address the answer
 	// would be lost and cost the joiner a whole StepTimeout.
-	callers map[protocol.NodeID]string
+	callers map[protocol.NodeID]*caller
 	writer  sync.WaitGroup
 	reader  sync.WaitGroup
 
@@ -94,7 +102,7 @@ func newWire(self protocol.NodeID, s *secret, t *tls.Config, address func(protoc
 		cancel:     cancel,
 		links:      make(map[protocol.NodeID]*link),
 		conns:      make(map[net.Conn]struct{}),
-		callers:    make(map[protocol.NodeID]string),
+		callers:    make(map[protocol.NodeID]*caller),
 	}
 }
 
@@ -119,7 +127,7 @@ func (w *wire) link(to protocol.NodeID) *link {
 	if l != nil {
 		return l
 	}
-	if _, ok := w.address(to); !ok && w.callers[to] == "" {
+	if _, ok := w.address(to); !ok && w.callers[to] == nil {
 		return nil
 	}
 	l = &link{id: to, limit: w.queueLimit, wake: make(chan struct{}, 1)}
@@ -316,25 +324,34 @@ func (w *wire) dial(to protocol.NodeID) (*stream, error) {
 	addr, ok := w.address(to)
 	if !ok {
 		w.mu.Lock()
-		addr = w.callers[to]
+		if c := w.callers[to]; c != nil {
+			addr = c.addr
+		}
 		w.mu.Unlock()
 	}
 	if addr == "" {
-		return nil, fmt.Errorf("peer: no address for %s", to)
+		return nil, w.dialFailed(&w.stats.dialFailures, fmt.Errorf("peer: no address for %s", to))
 	}
 	ctx, cancel := context.WithTimeout(w.ctx, dialTimeout)
 	defer cancel()
 	var d net.Dialer
 	raw, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, err
+		return nil, w.dialFailed(&w.stats.dialFailures, err)
 	}
 	s, err := w.greet(ctx, raw, to)
 	if err != nil {
 		raw.Close()
-		return nil, err
+		return nil, w.dialFailed(&w.stats.handshakeFailures, err)
 	}
 	return s, nil
+}
+
+func (w *wire) dialFailed(count *atomic.Uint64, err error) error {
+	count.Add(1)
+	reason := err.Error()
+	w.stats.lastDialError.Store(&reason)
+	return err
 }
 
 // greet is the dialer's half of the handshake.
@@ -418,23 +435,47 @@ func (w *wire) answer(raw net.Conn) {
 		return
 	}
 	defer w.release(raw)
-	s, caller, err := w.accept(raw)
+	s, greeting, err := w.accept(raw)
 	if err != nil {
 		w.stats.badHandshakes.Add(1)
 		return
 	}
-	w.mu.Lock()
-	w.callers[caller.from] = caller.addr
-	w.mu.Unlock()
-	w.receive(s, caller.from)
-	w.mu.Lock()
-	delete(w.callers, caller.from)
-	w.mu.Unlock()
+	w.called(greeting)
+	w.receive(s, greeting.from)
 	// Gossip ends the link to a member it knew. Nothing else would end one to a caller it
 	// never named, such as a joiner that died before anyone heard of it.
-	if _, ok := w.address(caller.from); !ok {
-		w.forget(caller.from)
+	if w.hungUp(greeting.from) {
+		if _, ok := w.address(greeting.from); !ok {
+			w.forget(greeting.from)
+		}
 	}
+}
+
+func (w *wire) called(h hello) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c := w.callers[h.from]
+	if c == nil {
+		c = &caller{}
+		w.callers[h.from] = c
+	}
+	c.addr = h.addr
+	c.streams++
+}
+
+// hungUp ends one stream of a caller, and reports whether that was its last. A dialer that
+// redials has two streams for a moment, and the old one ending must not cost the new one
+// its address or its link.
+func (w *wire) hungUp(id protocol.NodeID) (last bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c := w.callers[id]
+	c.streams--
+	if c.streams > 0 {
+		return false
+	}
+	delete(w.callers, id)
+	return true
 }
 
 // accept is the listener's half of the handshake. A dialer's first frame names who it wants,

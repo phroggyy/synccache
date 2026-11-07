@@ -25,6 +25,8 @@ const (
 	tagOutcome
 	tagWrites
 	tagWritten
+	tagLookup
+	tagFound
 )
 
 // The fewest bytes each item can take on the wire. A count from a peer is checked against
@@ -169,6 +171,17 @@ func appendMessage(b []byte, m protocol.Message) []byte {
 			b = appendVersion(b, r.Version)
 			b = append(b, byte(r.Outcome))
 		}
+	case protocol.Lookup:
+		b = append(b, tagLookup)
+		b = binary.AppendUvarint(b, m.Read)
+		b = appendString(b, m.Table)
+		b = appendString(b, m.Key)
+	case protocol.Found:
+		b = append(b, tagFound)
+		b = binary.AppendUvarint(b, m.Read)
+		b = appendBool(b, m.Hit)
+		b = binary.AppendUvarint(b, uint64(len(m.Value)))
+		b = append(b, m.Value...)
 	default:
 		panic(fmt.Sprintf("peer: no encoding for %T", m))
 	}
@@ -210,6 +223,10 @@ func weigh(m protocol.Message) int {
 		for _, r := range m.Items {
 			n += item + len(r.Table) + len(r.Key)
 		}
+	case protocol.Lookup:
+		n += item + len(m.Table) + len(m.Key)
+	case protocol.Found:
+		n += item + len(m.Value)
 	}
 	return n
 }
@@ -521,6 +538,14 @@ func (c *cursor) message() protocol.Message {
 			for i := range m.Items {
 				m.Items[i] = c.result()
 			}
+		}
+		return m
+	case tagLookup:
+		return protocol.Lookup{Read: c.uvarint(), Table: c.str(), Key: c.str()}
+	case tagFound:
+		m := protocol.Found{Read: c.uvarint(), Hit: c.flag(), Value: c.value()}
+		if !m.Hit && len(m.Value) != 0 {
+			c.fail("a miss with a value")
 		}
 		return m
 	default:

@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -505,6 +506,89 @@ func TestAPeerAnswersADialerGossipHasNotNamed(t *testing.T) {
 	})
 }
 
+// A dialer that redials has two streams for a moment. The first to end must not cost the
+// other its address, or a peer gossip has not named could no longer be answered.
+func TestAStreamThatEndsLeavesTheCallersOtherStreamItsAddress(t *testing.T) {
+	var known, strangers book
+	c := newEnd(t, "c", &strangers, settings{})
+	known.set("c", c.ln.Addr().String())
+	old := newEnd(t, "a", &known, settings{})
+	fresh := newEnd(t, "a", &known, settings{})
+
+	old.wire.send("c", protocol.Want{Session: 1})
+	c.receive(t)
+	fresh.wire.send("c", protocol.Want{Session: 2})
+	c.receive(t)
+	streams := func() int {
+		c.wire.mu.Lock()
+		defer c.wire.mu.Unlock()
+		if held := c.wire.callers["a"]; held != nil {
+			return held.streams
+		}
+		return 0
+	}
+	eventually(t, "both streams", func() bool { return streams() == 2 })
+
+	old.wire.forget("c")
+	eventually(t, "the old stream to end", func() bool { return streams() == 1 })
+	c.wire.send("a", protocol.Want{Session: 3})
+	if d := fresh.receive(t); d.m.(protocol.Want).Session != 3 {
+		t.Fatalf("got %+v", d.m)
+	}
+
+	fresh.wire.forget("c")
+	eventually(t, "the last stream to take the address with it", func() bool { return streams() == 0 })
+}
+
+func TestADialThatFailsSaysWhy(t *testing.T) {
+	var b book
+	a := newEnd(t, "a", &b, settings{})
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.set("gone", dead.Addr().String())
+	dead.Close()
+	a.wire.send("gone", protocol.Want{Session: 1})
+	eventually(t, "the failure to be counted", func() bool { return a.wire.stats.dialFailures.Load() >= 1 })
+	if reason := a.wire.stats.lastDialError.Load(); reason == nil || !strings.Contains(*reason, "connect") {
+		t.Fatalf("reason %v", reason)
+	}
+	if got := a.wire.stats.handshakeFailures.Load(); got != 0 {
+		t.Fatalf("a refused connection counted as %d failed handshakes", got)
+	}
+}
+
+func TestAHandshakeThatFailsSaysWhy(t *testing.T) {
+	serverTLS, _ := testTLS(t)
+	_, strangerTLS := testTLS(t)
+	var b book
+	newEnd(t, "c", &b, settings{tls: serverTLS})
+	a := newEnd(t, "a", &b, settings{tls: strangerTLS})
+	a.wire.send("c", protocol.Want{Session: 1})
+	eventually(t, "the failure to be counted", func() bool { return a.wire.stats.handshakeFailures.Load() >= 1 })
+	if reason := a.wire.stats.lastDialError.Load(); reason == nil || !strings.Contains(*reason, "certificate") {
+		t.Fatalf("reason %v", reason)
+	}
+}
+
+// Sixteen listing slots can each have a chunk in flight, and a chunk of 1024 entries of tiny
+// values weighs more than its bytes. The queue must take all of them and still have room.
+func TestAQueueHoldsAChunkFromEveryListingSlotWithRoomToSpare(t *testing.T) {
+	const listingSlots, chunkEntries = 16, 1024
+	entries := make([]store.Entry, chunkEntries)
+	for i := range entries {
+		entries[i] = store.Entry{Key: strconv.Itoa(i), Value: make([]byte, (1<<20)/chunkEntries)}
+	}
+	chunk := weigh(protocol.Entries{Entries: entries})
+	if chunk <= 1<<20 {
+		t.Fatalf("a chunk weighs %d, under what it carries", chunk)
+	}
+	if total := listingSlots * chunk; total > queueBytes*3/4 {
+		t.Fatalf("16 chunks weigh %d of a %d queue", total, queueBytes)
+	}
+}
+
 func TestForgettingAMemberStopsItsLink(t *testing.T) {
 	var b book
 	a, c := newEnd(t, "a", &b, settings{}), newEnd(t, "c", &b, settings{})
@@ -829,18 +913,32 @@ func TestARecordedSessionCannotBeReplayed(t *testing.T) {
 }
 
 func TestConfigRefusesWhatCouldNeverWork(t *testing.T) {
-	cert, _ := selfSigned(t, "x")
+	cert, pool := selfSigned(t, "x")
+	_, strangers := selfSigned(t, "x")
 	for name, cfg := range map[string]Config{
-		"a key of the wrong size":     {SecretKey: []byte("short")},
-		"TLS with no certificate":     {TLS: &tls.Config{ServerName: "x"}},
-		"TLS with no way to check it": {TLS: &tls.Config{Certificates: []tls.Certificate{cert}}},
-		"a name past the limit":       {Name: string(make([]byte, maxNameBytes+1))},
+		"a key of the wrong size":                    {SecretKey: []byte("short")},
+		"TLS with no certificate":                    {TLS: &tls.Config{ServerName: "x"}},
+		"TLS with no way to check it":                {TLS: &tls.Config{Certificates: []tls.Certificate{cert}}},
+		"TLS that proves nothing":                    {TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "x", RootCAs: pool, InsecureSkipVerify: true}},
+		"ServerName without RootCAs":                 {TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "x"}},
+		"RootCAs without ServerName":                 {TLS: &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: pool}},
+		"RootCAs that do not trust the certificate":  {TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "x", RootCAs: strangers}},
+		"a ServerName the certificate does not name": {TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "y", RootCAs: pool}},
+		"a name past the limit":                      {Name: string(make([]byte, maxNameBytes+1))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Start(cfg); err == nil {
 				t.Fatal("started")
 			}
 		})
+	}
+}
+
+func TestConfigTakesASharedCertificateThatTrustsItself(t *testing.T) {
+	cert, pool := selfSigned(t, "x")
+	cfg := Config{TLS: &tls.Config{Certificates: []tls.Certificate{cert}, ServerName: "x", RootCAs: pool}}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
 	}
 }
 

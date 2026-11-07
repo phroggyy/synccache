@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -45,9 +46,15 @@ const (
 	// rejoinFanout is how many unknown seeds one pass tries. Any one of them merges two
 	// sides, so a pass needs few, and a seed list full of dead addresses stays cheap.
 	rejoinFanout = 3
+	// firstNodeAfter is how long seeds must list nobody else before a node takes itself for
+	// the first of a new cluster. A headless Service takes a moment to list a new pod's peers.
+	firstNodeAfter = 3 * time.Second
+	awaitEvery     = 200 * time.Millisecond
 
 	maxNameBytes = 253
 )
+
+var ErrNoPeers = errors.New("synccache: no peer answered before ctx ended")
 
 // Config says how this process reaches the cluster.
 type Config struct {
@@ -69,8 +76,9 @@ type Config struct {
 	// SecretKey is 16, 24, or 32 random bytes. It encrypts gossip, and on the data stream it
 	// proves both ends hold it and seals every frame. docs/design.md has the trust model.
 	SecretKey []byte
-	// TLS wraps the data stream in TLS 1.3. It needs a certificate, and ServerName or
-	// InsecureSkipVerify, because peers are dialed by IP. It proves nothing about a dialer.
+	// TLS wraps the data stream in TLS 1.3 with a certificate all nodes share. It needs
+	// ServerName and RootCAs pinned to that certificate, because peers are dialed by IP, and
+	// validate proves the three agree. It proves nothing about a dialer.
 	TLS *tls.Config
 	// Log gets memberlist's log lines.
 	Log io.Writer
@@ -93,9 +101,43 @@ func (c Config) validate() error {
 		if len(t.Certificates) == 0 && t.GetCertificate == nil {
 			return errors.New("peer: TLS needs a certificate")
 		}
-		if t.ServerName == "" && !t.InsecureSkipVerify {
-			return errors.New("peer: TLS needs ServerName or InsecureSkipVerify, because peers are dialed by IP")
+		if t.InsecureSkipVerify {
+			return errors.New("synccache: TLS refuses InsecureSkipVerify, which proves nothing about the listener: set ServerName and RootCAs")
 		}
+		if t.ServerName == "" || t.RootCAs == nil {
+			return errors.New("synccache: TLS needs ServerName and RootCAs pinned to the shared certificate, because peers are dialed by IP")
+		}
+		if err := checkOwnCertificate(t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkOwnCertificate fails here what would otherwise fail every dial. All nodes share one
+// certificate, so a node can ask whether it would trust itself. A GetCertificate callback
+// has nothing to check until a peer connects.
+func checkOwnCertificate(t *tls.Config) error {
+	if len(t.Certificates) == 0 {
+		return nil
+	}
+	chain := t.Certificates[0].Certificate
+	if len(chain) == 0 {
+		return errors.New("synccache: TLS certificate is empty")
+	}
+	leaf, err := x509.ParseCertificate(chain[0])
+	if err != nil {
+		return fmt.Errorf("synccache: TLS certificate: %w", err)
+	}
+	intermediates := x509.NewCertPool()
+	for _, der := range chain[1:] {
+		if c, err := x509.ParseCertificate(der); err == nil {
+			intermediates.AddCert(c)
+		}
+	}
+	opts := x509.VerifyOptions{DNSName: t.ServerName, Roots: t.RootCAs, Intermediates: intermediates}
+	if _, err := leaf.Verify(opts); err != nil {
+		return fmt.Errorf("synccache: TLS would fail every dial: %w", err)
 	}
 	return nil
 }
@@ -115,6 +157,10 @@ type Stats struct {
 	BadHandshakes uint64
 	// BadMeta counts gossip updates refused at the boundary.
 	BadMeta uint64
+	// DialFailures counts connections to a peer that never opened, and HandshakeFailures
+	// those that opened and failed TLS or the key proof. Each also counts as Dropped.
+	DialFailures, HandshakeFailures uint64
+	LastDialError                   string
 }
 
 // Peer is one process's membership and data stream. It is the protocol.Cluster of a Node.
@@ -140,6 +186,9 @@ type Peer struct {
 	loops    sync.WaitGroup
 	closing  sync.Once
 	badMeta  atomic.Uint64
+	// joining keeps passes over the seeds apart, so a Join that has returned has merged.
+	joining sync.Mutex
+	joined  atomic.Bool
 }
 
 // newIdentity draws the boot nonce. A restart gets a new one and is a new member, because
@@ -240,15 +289,21 @@ func (p *Peer) View() placement.View { return p.view.snapshot(time.Now()) }
 
 func (p *Peer) Stats() Stats {
 	s := &p.wire.stats
-	return Stats{
-		Sent:          s.sent.Load(),
-		Received:      s.received.Load(),
-		Dropped:       s.dropped.Load(),
-		Oversize:      s.oversize.Load(),
-		BadFrames:     s.badFrames.Load(),
-		BadHandshakes: s.badHandshakes.Load(),
-		BadMeta:       p.badMeta.Load(),
+	stats := Stats{
+		Sent:              s.sent.Load(),
+		Received:          s.received.Load(),
+		Dropped:           s.dropped.Load(),
+		Oversize:          s.oversize.Load(),
+		BadFrames:         s.badFrames.Load(),
+		BadHandshakes:     s.badHandshakes.Load(),
+		BadMeta:           p.badMeta.Load(),
+		DialFailures:      s.dialFailures.Load(),
+		HandshakeFailures: s.handshakeFailures.Load(),
 	}
+	if reason := s.lastDialError.Load(); reason != nil {
+		stats.LastDialError = *reason
+	}
+	return stats
 }
 
 // Send hands m to a peer's queue and never waits, because Node calls it under its lock. A
@@ -309,18 +364,52 @@ func (p *Peer) rejoinLoop() {
 	}
 }
 
-func (p *Peer) rejoin() {
+func (p *Peer) rejoin() (sawUnknown bool) {
 	if p.cfg.Seeds == nil || phase.Phase(p.phase.Load()) == phase.Gone {
-		return
+		return false
 	}
+	p.joining.Lock()
+	defer p.joining.Unlock()
 	known := p.view.gossipAddrs()
 	unknown := slices.DeleteFunc(slices.Clone(p.cfg.Seeds()), func(addr string) bool { return known[addr] })
 	mathrand.Shuffle(len(unknown), func(i, j int) { unknown[i], unknown[j] = unknown[j], unknown[i] })
 	var joins sync.WaitGroup
 	for _, addr := range unknown[:min(rejoinFanout, len(unknown))] {
-		joins.Go(func() { p.list.Join([]string{addr}) })
+		joins.Go(func() {
+			if n, _ := p.list.Join([]string{addr}); n > 0 {
+				p.joined.Store(true)
+			}
+		})
 	}
 	joins.Wait()
+	return len(unknown) > 0
+}
+
+// Await blocks until this node knows the cluster, so that a Node never starts from a view
+// of itself alone while a cluster exists. A Join returns once memberlist has merged the whole
+// member list, so a node that returns here has that list. With no Seeds there is nobody to
+// wait for. It returns ErrNoPeers if ctx ends first.
+func (p *Peer) Await(ctx context.Context) error {
+	if p.cfg.Seeds == nil {
+		return nil
+	}
+	alone := time.Now()
+	for {
+		if p.rejoin() {
+			alone = time.Now()
+		}
+		switch {
+		case p.joined.Load() || len(p.view.gossipAddrs()) > 1:
+			return nil
+		case time.Since(alone) >= firstNodeAfter:
+			return nil
+		}
+		select {
+		case <-time.After(awaitEvery):
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %w", ErrNoPeers, ctx.Err())
+		}
+	}
 }
 
 // Attach starts feeding n. Frames that arrived before this have waited for it.

@@ -79,6 +79,10 @@ func everyMessage() []protocol.Message {
 		protocol.Written{Phase: phase.Gone, Items: []protocol.WriteResult{
 			{Table: "t", Key: "a", Kind: store.Delete, Version: v1, Outcome: protocol.WriteNever},
 		}},
+		protocol.Lookup{Read: 1 << 40, Table: "t", Key: key},
+		protocol.Found{Read: 1 << 40, Hit: true, Value: []byte("value")},
+		protocol.Found{Read: 2, Hit: true},
+		protocol.Found{Read: 3},
 	}
 }
 
@@ -108,11 +112,20 @@ func TestWireFormatIsPinned(t *testing.T) {
 		{protocol.Want{Session: 1, KeyHashes: []uint64{258}}, "05" + "01" + "01" + "0000000000000102"},
 		{protocol.Writes{Items: []protocol.WriteItem{{Table: "t", Entry: store.Entry{Key: "k", Value: []byte("v"), Version: v1, Kind: store.Delete}}}},
 			"08" + "01" + "0174" + "016b" + "0176" + "0000000000100000" + "0000000000000003" + "01"},
+		{protocol.Lookup{Read: 300, Table: "t", Key: "k"}, "0a" + "ac02" + "0174" + "016b"},
+		{protocol.Found{Read: 300, Hit: true, Value: []byte("v")}, "0b" + "ac02" + "01" + "0176"},
 	}
 	for _, tt := range tests {
 		if got := hex.EncodeToString(appendMessage(nil, tt.m)); got != tt.want {
 			t.Errorf("%T: got %s want %s", tt.m, got, tt.want)
 		}
+	}
+}
+
+func TestDecodeRefusesAMissThatCarriesAValue(t *testing.T) {
+	frame := appendMessage(nil, protocol.Found{Read: 1, Hit: false, Value: []byte("v")})
+	if _, err := decode(frame); !errors.Is(err, errMalformed) {
+		t.Fatalf("decode: %v", err)
 	}
 }
 
