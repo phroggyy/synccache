@@ -36,7 +36,8 @@ type TableConfig[T any] struct {
 	// WriteAcks is how many nodes must hold a write before Set and Delete return. Zero means
 	// a write returns once it is queued. Two survives one crash during a rollout at R=2. A node
 	// that holds the write counts itself, so it takes R for a Get on any node to see it, and
-	// during a rollout a replica that missed the write can still serve the older value.
+	// during a rollout a replica that missed the write can still serve the older value. A
+	// joining node's ack counts too, so R covers every owner only while no node is joining.
 	WriteAcks int
 }
 
