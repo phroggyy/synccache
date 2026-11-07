@@ -75,6 +75,50 @@ func (f *fixture) synced() {
 	f.wire.take()
 }
 
+// So WriteAcks of 1 promises nothing here. The node's own copy is the ack, its Get asks the read
+// order first, and the Lookup leaves before the Writes do.
+func TestANodeStillPullingAcksItsOwnWriteAndReadsPastIt(t *testing.T) {
+	f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving), member("b", phase.Serving), member("c", phase.Serving))
+	f.synced()
+	f.node.SetView([]placement.Member{member("self", phase.Serving), member("a", phase.Serving), member("b", phase.Serving)})
+	f.wire.take()
+	var inherited placement.Partition
+	found := false
+	for id := range f.node.unsynced {
+		if owners := f.node.place.Roles(id.Part, 2).Owners; len(owners) == 2 && owners[0] != "self" {
+			inherited, found = id.Part, true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("no inherited shard where another owner ranks first")
+	}
+	key := keyInPart(inherited)
+	w := f.node.Set("t", key, []byte("v"), 1)
+	select {
+	case <-w.Done():
+	default:
+		t.Fatal("the node's own copy did not ack the write")
+	}
+	if err := w.Err(); err != nil {
+		t.Fatal(err)
+	}
+	_, hit, remote, err := f.node.Get("t", key)
+	if err != nil || hit || remote == nil {
+		t.Fatalf("a node still pulling answered alone: %v %v %v", hit, remote, err)
+	}
+	defer f.node.EndRead(remote)
+	f.node.Ask(remote, remote.Peers[0])
+	asked := only[Lookup](t, f.wire)
+	if asked.Key != key {
+		t.Fatalf("asked %+v", asked)
+	}
+	f.node.Flush()
+	if got := only[Writes](t, f.wire); len(got.Items) != 1 {
+		t.Fatalf("the write left as %+v", got)
+	}
+}
+
 func TestAnOwnerStillPullingAsksTheReadOrderEvenForAKeyItHolds(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving), member("b", phase.Serving))
 	f.synced()

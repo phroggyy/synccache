@@ -450,6 +450,48 @@ func TestADeadPodsClockEndsNoPromise(t *testing.T) {
 	}
 }
 
+func TestFailureSlowClockPastFiveSecondsMissesAndRefusesFreshKeys(t *testing.T) {
+	c := newCluster(26, 2, expectsLoss)
+	pods := up(t, c, 3)
+	slow := pods[0]
+	c.Skew(slow, -6*time.Second)
+	key := keyOwnedBy(c, true, slow)
+	writer := pods[1]
+	if owners := ownersOf(c, "t", key); !slices.Contains(owners, writer) {
+		writer = pods[2]
+	}
+	w := c.Set(writer, "t", key, []byte("fresh"), 2)
+	c.Run(100 * time.Millisecond)
+	if !errors.Is(w.Err(), store.ErrAhead) {
+		t.Fatalf("a write a slow owner refused: %v", w.Err())
+	}
+	if writer.Node.Stats().WritesAhead == 0 {
+		t.Fatal("the writer did not count the refusal")
+	}
+	if newest, _ := slow.Stores["t"].Held(key); newest != (version.Version{}) {
+		t.Fatalf("a node 6s behind took a fresh stamp: %+v", newest)
+	}
+	if holders(c, key) != 1 {
+		t.Fatalf("%d nodes hold the key", holders(c, key))
+	}
+	if value, _ := writer.Stores["t"].Get(key); string(value) != "fresh" {
+		t.Fatalf("the writer holds %q", value)
+	}
+	if got := readThrough(t, c, slow, key); got != nil {
+		t.Fatalf("a node 6s behind read %q", got)
+	}
+	if slow.Node.Stats().AnswersAhead == 0 {
+		t.Fatal("the read's refusal was not counted")
+	}
+	c.Run(time.Second)
+	if got := readThrough(t, c, slow, key); string(got) != "fresh" {
+		t.Fatalf("a stamp over 1s old is inside the limit of a node 6s behind, and it read %q", got)
+	}
+	if !c.RunUntil(time.Minute, func() bool { return holders(c, key) == 2 }) {
+		t.Fatal("anti-entropy never brought the key to the slow owner")
+	}
+}
+
 func TestFailureBadClockPastFiveSecondsHasItsWritesRefusedAndCounted(t *testing.T) {
 	c := newCluster(13, 2, expectsLoss)
 	pods := up(t, c, 3)
