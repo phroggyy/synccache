@@ -124,21 +124,53 @@ func TestAPairPromisesADeleteOnlyOnceTheDeleteIsAcknowledged(t *testing.T) {
 			if ok != tt.promised || (ok && !p.deleted) {
 				t.Fatalf("promise %+v, %v", p, ok)
 			}
-			if got := len(d.windows) == 1; got != tt.promised {
-				t.Fatalf("%d windows", len(d.windows))
+			if got := len(d.windows[setThenDelete]) == 1; got != tt.promised {
+				t.Fatalf("%d windows", len(d.windows[setThenDelete]))
 			}
 		})
 	}
 }
 
-func TestOnlyAPairsKeyCountsAsADeleteThatLost(t *testing.T) {
-	resurrected := []promise{
+func TestAPairPromisesTheSetOnlyOnceBothWritesAreAcknowledged(t *testing.T) {
+	up, down := fakePod(t, http.StatusOK), fakePod(t, http.StatusServiceUnavailable)
+	tests := []struct {
+		name          string
+		first, second route
+		promised      bool
+	}{
+		{"both acknowledged", up, up, true},
+		{"the Delete failed, so the Set never ran", down, up, false},
+		{"the Set failed", up, down, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newDriver(options{value: 1})
+			d.seq.Store(4)
+			d.truth.acked(reversePrefix+"1-0", 4)
+			d.deleteThenSet(tt.first, tt.second, reversePrefix+"1-0")
+			p, ok := d.truth.of(reversePrefix + "1-0")
+			if ok != tt.promised || (ok && (p.deleted || p.seq != 5)) {
+				t.Fatalf("promise %+v, %v", p, ok)
+			}
+			if got := len(d.windows[deleteThenSet]) == 1; got != tt.promised {
+				t.Fatalf("%d windows", len(d.windows[deleteThenSet]))
+			}
+		})
+	}
+}
+
+func TestOnlyAPairsKeyCountsAsAPairThatLost(t *testing.T) {
+	promises := []promise{
 		{key: pairPrefix + "1-7", deleted: true},
 		{key: "d1-7", deleted: true},
 		{key: pairPrefix + "2-0", deleted: true},
+		{key: reversePrefix + "2-0", seq: 3},
 	}
-	if got := pairsUndone(resurrected); got != 2 {
+	if got := countPrefix(promises, pairPrefix); got != 2 {
 		t.Fatalf("%d pairs undone", got)
+	}
+	if got := countPrefix(promises, reversePrefix); got != 1 {
+		t.Fatalf("%d sets beaten", got)
 	}
 }
 

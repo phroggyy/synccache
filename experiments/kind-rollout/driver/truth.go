@@ -107,15 +107,19 @@ func (t *truth) all() []promise {
 const (
 	writtenOncePrefix = "f"
 	pairPrefix        = "p"
+	reversePrefix     = "q"
+
+	setThenDelete = "Set then Delete"
+	deleteThenSet = "Delete then Set"
 )
 
 func isWrittenOnce(key string) bool { return strings.HasPrefix(key, writtenOncePrefix) }
 
-// pairsUndone counts the keys a Set then Delete left readable once they settled.
-func pairsUndone(resurrected []promise) int {
+// countPrefix counts the promises of one kind of pair.
+func countPrefix(promises []promise, prefix string) int {
 	n := 0
-	for _, p := range resurrected {
-		if strings.HasPrefix(p.key, pairPrefix) {
+	for _, p := range promises {
+		if strings.HasPrefix(p.key, prefix) {
 			n++
 		}
 	}
