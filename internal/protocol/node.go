@@ -144,6 +144,8 @@ type Stats struct {
 	Listings uint64
 	// WritesAhead counts writes a peer refused for a stamp too far ahead.
 	WritesAhead uint64
+	// AnswersAhead counts read answers this node refused for the same reason.
+	AnswersAhead uint64
 	// WritesNever counts writes a peer can never take.
 	WritesNever uint64
 	// FreedSinceCompare counts exchanges that reached their last step after this node
@@ -270,6 +272,7 @@ func (n *Node) Stats() Stats {
 	defer n.mu.Unlock()
 	s := n.stats
 	s.Queued, s.OutboxBytes = n.out.size(), n.out.bytes
+	s.AnswersAhead = n.reading.ahead.Load()
 	return s
 }
 
@@ -604,7 +607,7 @@ func (n *Node) Handle(from NodeID, m Message) {
 		n.onLookup(from, m)
 		return
 	case Found:
-		n.onFound(m)
+		n.onFound(from, m)
 		return
 	}
 	n.mu.Lock()

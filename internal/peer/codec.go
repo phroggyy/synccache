@@ -180,6 +180,8 @@ func appendMessage(b []byte, m protocol.Message) []byte {
 		b = append(b, tagFound)
 		b = binary.AppendUvarint(b, m.Read)
 		b = appendBool(b, m.Hit)
+		b = appendBool(b, m.Tombstone)
+		b = appendVersion(b, m.Version)
 		b = binary.AppendUvarint(b, uint64(len(m.Value)))
 		b = append(b, m.Value...)
 	default:
@@ -543,9 +545,14 @@ func (c *cursor) message() protocol.Message {
 	case tagLookup:
 		return protocol.Lookup{Read: c.uvarint(), Table: c.str(), Key: c.str()}
 	case tagFound:
-		m := protocol.Found{Read: c.uvarint(), Hit: c.flag(), Value: c.value()}
-		if !m.Hit && len(m.Value) != 0 {
+		m := protocol.Found{Read: c.uvarint(), Hit: c.flag(), Tombstone: c.flag(), Version: c.version(), Value: c.value()}
+		switch {
+		case !m.Hit && len(m.Value) != 0:
 			c.fail("a miss with a value")
+		case m.Hit && m.Tombstone:
+			c.fail("a hit that is a tombstone")
+		case (m.Hit || m.Tombstone) == (m.Version == version.Version{}):
+			c.fail("a version that does not fit the answer")
 		}
 		return m
 	default:

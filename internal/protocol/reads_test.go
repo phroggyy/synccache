@@ -8,6 +8,7 @@ import (
 	"github.com/phroggyy/synccache/internal/phase"
 	"github.com/phroggyy/synccache/internal/placement"
 	"github.com/phroggyy/synccache/internal/store"
+	"github.com/phroggyy/synccache/internal/version"
 )
 
 func TestAnOwnerThatHasReconciledAnswersAHitLocallyAndAsksOthersOnAMiss(t *testing.T) {
@@ -20,6 +21,25 @@ func TestAnOwnerThatHasReconciledAnswersAHitLocallyAndAsksOthersOnAMiss(t *testi
 	value, hit, remote, err := f.node.Get("t", key)
 	if err != nil || remote != nil || !hit || string(value) != "v" {
 		t.Fatalf("hit: %q %v %v %v", value, hit, remote, err)
+	}
+}
+
+func TestADeleteEndsAReadOnAnOwnerThatHasReconciled(t *testing.T) {
+	f := newFixture(t, store.Config{}, 2, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.synced()
+	key := keysHere(t, f, 2, 1)[0]
+	f.node.Set("t", key, []byte("v"), 0)
+	f.node.Delete("t", key, 0)
+	value, hit, remote, err := f.node.Get("t", key)
+	if err != nil || remote != nil || hit || value != nil {
+		t.Fatalf("a delete no peer has heard of: %q %v %v %v", value, hit, remote, err)
+	}
+	if got := f.wire.take(); len(got) != 0 {
+		t.Fatalf("the read sent %+v", got)
+	}
+	f.node.Set("t", key, []byte("again"), 0)
+	if value, hit, remote, _ := f.node.Get("t", key); !hit || remote != nil || string(value) != "again" {
+		t.Fatalf("a Set after the delete: %q %v %v", value, hit, remote)
 	}
 }
 
@@ -92,6 +112,29 @@ func TestAnOwnerStillPullingAsksTheReadOrderEvenForAKeyItHolds(t *testing.T) {
 	}
 }
 
+// A shard still pulling may be behind a later Set, so its delete proves no more than its value.
+func TestADeleteOnAShardStillPullingLeavesTheReadToTheReadOrder(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving), member("b", phase.Serving))
+	f.synced()
+	f.node.SetView([]placement.Member{member("self", phase.Serving), member("a", phase.Draining), member("b", phase.Draining)})
+	var inherited ShardID
+	for id := range f.node.unsynced {
+		inherited = id
+		break
+	}
+	key := keyInPart(inherited.Part)
+	f.node.Delete("t", key, 0)
+	_, hit, remote, err := f.node.Get("t", key)
+	if err != nil || hit || remote == nil {
+		t.Fatalf("%v %v %v", hit, remote, err)
+	}
+	defer f.node.EndRead(remote)
+	f.node.Ask(remote, "self")
+	if got := <-remote.Answers; !got.Tombstone || got.Hit {
+		t.Fatalf("this node answered itself %+v", got)
+	}
+}
+
 func TestAJoiningNodeAsksOwnersBeforeItsOwnPartlyFilledShard(t *testing.T) {
 	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
 	key := keyInPart(3)
@@ -159,6 +202,71 @@ func TestAPeerAnswersALookupInEveryPhaseButGone(t *testing.T) {
 	f.node.Handle("a", Lookup{Read: 11, Table: "t", Key: key})
 	if got := f.wire.take(); len(got) != 0 {
 		t.Fatalf("a node that left answered: %+v", got)
+	}
+}
+
+func TestALookupAnswerCarriesTheVersionOfWhatThePeerHolds(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("self", phase.Serving), member("a", phase.Serving))
+	f.serve()
+	key := keysHere(t, f, 1, 1)[0]
+	written := f.node.Set("t", key, []byte("v"), 0)
+	f.wire.take()
+	f.node.Handle("a", Lookup{Read: 1, Table: "t", Key: key})
+	if got := only[Found](t, f.wire); !got.Hit || got.Tombstone || got.Version != written.Version || string(got.Value) != "v" {
+		t.Fatalf("a value: %+v", got)
+	}
+	deleted := f.node.Delete("t", key, 0)
+	f.node.Handle("a", Lookup{Read: 2, Table: "t", Key: key})
+	if got := only[Found](t, f.wire); got.Hit || !got.Tombstone || got.Version != deleted.Version || got.Value != nil {
+		t.Fatalf("a delete: %+v", got)
+	}
+	f.node.Handle("a", Lookup{Read: 3, Table: "t", Key: "absent"})
+	if got := only[Found](t, f.wire); got.Hit || got.Tombstone || got.Version != (version.Version{}) {
+		t.Fatalf("nothing: %+v", got)
+	}
+}
+
+func TestAnAnswerFromANodeTheReadDidNotAskGoesNowhere(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	_, _, remote, err := f.node.Get("t", keyInPart(0))
+	if err != nil || remote == nil {
+		t.Fatal(err)
+	}
+	defer f.node.EndRead(remote)
+	held := version.Version{Stamp: stamp(f), Origin: 9}
+	f.node.Handle("stranger", Found{Read: remote.id, Tombstone: true, Version: held})
+	f.node.Handle("a", Found{Read: remote.id, Hit: true, Value: []byte("v"), Version: held})
+	if got := <-remote.Answers; !got.Hit || string(got.Value) != "v" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAnAnswerStampedTooFarAheadIsAMissAndCounts(t *testing.T) {
+	f := newFixture(t, store.Config{}, 1, Broken{}, member("a", phase.Serving))
+	f.serve()
+	_, _, remote, err := f.node.Get("t", keyInPart(0))
+	if err != nil || remote == nil {
+		t.Fatal(err)
+	}
+	defer f.node.EndRead(remote)
+	stamped := func(ahead time.Duration) version.Version {
+		return version.Version{Stamp: version.Stamp(f.now.Add(ahead).UnixMilli()) << 16, Origin: 9}
+	}
+	f.node.Handle("a", Found{Read: remote.id, Tombstone: true, Version: stamped(version.MaxAhead + time.Second)})
+	if got := <-remote.Answers; got.Tombstone || got.Hit || got.Version != (version.Version{}) {
+		t.Fatalf("a peer's bad clock reached the read: %+v", got)
+	}
+	if got := f.node.Stats().AnswersAhead; got != 1 {
+		t.Fatalf("counted %d", got)
+	}
+	near := stamped(version.MaxAhead - time.Second)
+	f.node.Handle("a", Found{Read: remote.id, Tombstone: true, Version: near})
+	if got := <-remote.Answers; !got.Tombstone || got.Version != near {
+		t.Fatalf("a stamp the store would take: %+v", got)
+	}
+	if w := f.node.Set("t", "after", []byte("v"), 0); !w.Version.After(near) {
+		t.Fatalf("a write after that read stamped %v, under %v", w.Version, near)
 	}
 }
 

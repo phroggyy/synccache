@@ -143,17 +143,21 @@ const (
 	WriteNever
 )
 
-// Lookup asks a peer for its newest live value of a key. Read names the Get it answers.
+// Lookup asks a peer for its newest entry of a key. Read names the Get it answers.
 type Lookup struct {
 	Read  uint64
 	Table string
 	Key   string
 }
 
+// Found answers a Lookup. Hit carries a value and Tombstone none, and both carry the Version a
+// read compares them by. With neither set the peer holds nothing, and Version is zero.
 type Found struct {
-	Read  uint64
-	Hit   bool
-	Value []byte
+	Read      uint64
+	Hit       bool
+	Tombstone bool
+	Version   version.Version
+	Value     []byte
 }
 
 func (Pull) isMessage()     {}

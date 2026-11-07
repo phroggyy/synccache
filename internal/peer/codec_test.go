@@ -80,9 +80,10 @@ func everyMessage() []protocol.Message {
 			{Table: "t", Key: "a", Kind: store.Delete, Version: v1, Outcome: protocol.WriteNever},
 		}},
 		protocol.Lookup{Read: 1 << 40, Table: "t", Key: key},
-		protocol.Found{Read: 1 << 40, Hit: true, Value: []byte("value")},
-		protocol.Found{Read: 2, Hit: true},
+		protocol.Found{Read: 1 << 40, Hit: true, Version: v1, Value: []byte("value")},
+		protocol.Found{Read: 2, Hit: true, Version: v1},
 		protocol.Found{Read: 3},
+		protocol.Found{Read: 4, Tombstone: true, Version: v1},
 	}
 }
 
@@ -113,7 +114,8 @@ func TestWireFormatIsPinned(t *testing.T) {
 		{protocol.Writes{Items: []protocol.WriteItem{{Table: "t", Entry: store.Entry{Key: "k", Value: []byte("v"), Version: v1, Kind: store.Delete}}}},
 			"08" + "01" + "0174" + "016b" + "0176" + "0000000000100000" + "0000000000000003" + "01"},
 		{protocol.Lookup{Read: 300, Table: "t", Key: "k"}, "0a" + "ac02" + "0174" + "016b"},
-		{protocol.Found{Read: 300, Hit: true, Value: []byte("v")}, "0b" + "ac02" + "01" + "0176"},
+		{protocol.Found{Read: 300, Hit: true, Version: v1, Value: []byte("v")}, "0b" + "ac02" + "01" + "00" + "0000000000100000" + "0000000000000003" + "0176"},
+		{protocol.Found{Read: 300, Tombstone: true, Version: v1}, "0b" + "ac02" + "00" + "01" + "0000000000100000" + "0000000000000003" + "00"},
 	}
 	for _, tt := range tests {
 		if got := hex.EncodeToString(appendMessage(nil, tt.m)); got != tt.want {
@@ -123,9 +125,13 @@ func TestWireFormatIsPinned(t *testing.T) {
 }
 
 func TestDecodeRefusesAMissThatCarriesAValue(t *testing.T) {
-	frame := appendMessage(nil, protocol.Found{Read: 1, Hit: false, Value: []byte("v")})
-	if _, err := decode(frame); !errors.Is(err, errMalformed) {
-		t.Fatalf("decode: %v", err)
+	for name, m := range map[string]protocol.Found{
+		"nothing held": {Read: 1, Value: []byte("v")},
+		"a tombstone":  {Read: 1, Tombstone: true, Version: v1, Value: []byte("v")},
+	} {
+		if _, err := decode(appendMessage(nil, m)); !errors.Is(err, errMalformed) {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }
 
@@ -165,6 +171,10 @@ func TestDecodeRefusesWhatNoHonestPeerSends(t *testing.T) {
 		{"an eviction in a transfer", frame(protocol.Entries{Shard: shard7, Held: 1, Entries: []store.Entry{{Key: key, Kind: store.Evict}}})},
 		{"a chunk past int32", frame(protocol.Outcome{Phase: phase.Serving, Verdict: protocol.More, Chunk: 1 << 40})},
 		{"a flag that is neither", []byte{tagEntries, 1, 1, 't', 0, 7, 1, 0, 2, 0}},
+		{"a hit that is a tombstone", frame(protocol.Found{Hit: true, Tombstone: true, Version: v1})},
+		{"a hit with no version", frame(protocol.Found{Hit: true, Value: []byte("v")})},
+		{"a tombstone with no version", frame(protocol.Found{Tombstone: true})},
+		{"nothing held at a version", frame(protocol.Found{Version: v1})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -294,6 +304,11 @@ func FuzzDecode(f *testing.F) {
 			m.Phase.Rule()
 		case protocol.Written:
 			m.Phase.Rule()
+		case protocol.Found:
+			held := m.Hit || m.Tombstone
+			if m.Hit && m.Tombstone || !m.Hit && len(m.Value) != 0 || held == (m.Version == version.Version{}) {
+				t.Fatalf("%+v", m)
+			}
 		}
 	})
 }

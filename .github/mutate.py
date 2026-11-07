@@ -6,7 +6,7 @@ import subprocess, sys
 
 P, W, N, C = "internal/protocol/exchange.go", "internal/protocol/writes.go", "internal/protocol/node.go", "internal/peer/codec.go"
 WIRE, FRAME, VIEW, META, PEER = "internal/peer/wire.go", "internal/peer/frame.go", "internal/peer/view.go", "internal/peer/meta.go", "internal/peer/peer.go"
-R, CACHE, TABLE, PUBLIC = "internal/protocol/reads.go", "cache.go", "table.go", "synccache.go"
+R, CACHE, TABLE, PUBLIC, STORE = "internal/protocol/reads.go", "cache.go", "table.go", "synccache.go", "internal/store/store.go"
 PROTO, PEERPKG, ROOT = "./internal/protocol", "./internal/peer", "."
 M = [
  ("an ack without the Lacks check", P, "if len(want) == 0 {", "if true {", PROTO, "TestReceiverAsksForWhatItLacksAndDoesNotAck"),
@@ -66,7 +66,9 @@ M = [
  ("a link that outlives a caller gossip never named", WIRE, "if _, ok := w.address(greeting.from); !ok {", "if false {", PEERPKG, "TestAPeerAnswersADialerGossipHasNotNamed"),
  ("a caller's first stream takes its address with it", WIRE, "if c.streams > 0 {", "if false {", PEERPKG, "TestAStreamThatEndsLeavesTheCallersOtherStreamItsAddress"),
  ("a dial failure nobody counts", WIRE, "	count.Add(1)\n", "	_ = count\n", PEERPKG, "TestADialThatFailsSaysWhy|TestAHandshakeThatFailsSaysWhy"),
- ("a miss with a value decodes", C, "if !m.Hit && len(m.Value) != 0 {", "if false {", PEERPKG, "TestDecodeRefusesAMissThatCarriesAValue"),
+ ("a miss with a value decodes", C, "case !m.Hit && len(m.Value) != 0:", "case false:", PEERPKG, "TestDecodeRefusesAMissThatCarriesAValue"),
+ ("a hit that is a tombstone decodes", C, "case m.Hit && m.Tombstone:", "case false:", PEERPKG, "TestDecodeRefusesWhatNoHonestPeerSends"),
+ ("a version that does not fit its answer decodes", C, "case (m.Hit || m.Tombstone) == (m.Version == version.Version{}):", "case false:", PEERPKG, "TestDecodeRefusesWhatNoHonestPeerSends"),
  ("InsecureSkipVerify taken", PEER, "if t.InsecureSkipVerify {", "if false {", PEERPKG, "TestConfigRefusesWhatCouldNeverWork"),
  ("ServerName without RootCAs taken", PEER, 'if t.ServerName == "" || t.RootCAs == nil {', 'if t.ServerName == "" {', PEERPKG, "TestConfigAsksForRootCAsBeforeItChecksTheCertificate"),
  ("no check of the shared certificate", PEER, "if err := checkOwnCertificate(t); err != nil {", "if err := error(nil); err != nil {", PEERPKG, "TestConfigRefusesWhatCouldNeverWork"),
@@ -91,7 +93,17 @@ M = [
  ("a hedge that waits for its answer", CACHE, "			askNext()\n		case <-limit.C:", "		case <-limit.C:", ROOT, "TestHedgeAsksTheNextNodeAfterASilence"),
  ("a decode failure nobody counts", TABLE, "		c.decodeFailures.Add(1)\n		c.misses.Add(1)\n", "		c.misses.Add(1)\n", ROOT, "TestAValueThatDoesNotDecodeIsAMissAndCounts"),
  ("a place for a write this node holds", W, "if peer == n.cfg.ID && (skipSelf || q.holdsHere(peer)) {", "if peer == n.cfg.ID && skipSelf {", PROTO, "TestReplacingAWriteThisNodeHoldsAddsNoPlaceForThisNode"),
- ("an owner's miss that asks nobody", R, "if value, hit = t.Store.Get(key); hit {", "if value, hit = t.Store.Get(key); true {", PROTO, "TestAnOwnersMissAsksTheOtherOwnersAndNotItself"),
+ ("an owner's miss that asks nobody", R, "if e, held := t.Store.Lookup(key); held {", "if e, _ := t.Store.Lookup(key); true {", PROTO, "TestAnOwnersMissAsksTheOtherOwnersAndNotItself"),
+ ("a delete on an owner that asks the network", R, "if e, held := t.Store.Lookup(key); held {", "if e, held := t.Store.Lookup(key); held && e.Kind != store.Delete {", PROTO, "TestADeleteEndsAReadOnAnOwnerThatHasReconciled"),
+ ("a Lookup that hides a delete", STORE, "if r == nil || s.expired(r.version, s.nowMilli()) {\n		return Entry{}, false", "if r == nil || r.tombstone || s.expired(r.version, s.nowMilli()) {\n		return Entry{}, false", "./internal/store", "TestLookupReportsADeleteAndGetCallsItAMiss"),
+ ("a Get that returns a delete as a hit", STORE, "if !held || e.Kind == Delete {", "if !held {", "./internal/store", "TestLookupReportsADeleteAndGetCallsItAMiss"),
+ ("an answer that leaves out its delete", R, "Tombstone: deleted, ", "", PROTO, "TestALookupAnswerCarriesTheVersionOfWhatThePeerHolds"),
+ ("an answer that leaves out its version", R, "Version: e.Version, ", "", PROTO, "TestALookupAnswerCarriesTheVersionOfWhatThePeerHolds"),
+ ("an answer from a node the read never asked", R, "if r == nil || !slices.Contains(r.Peers, from) {", "if r == nil {", PROTO, "TestAnAnswerFromANodeTheReadDidNotAskGoesNowhere"),
+ ("an answer stamped too far ahead", R, "if !n.cfg.Clock.Observe(m.Version.Stamp) {", "if false {", PROTO, "TestAnAnswerStampedTooFarAheadIsAMissAndCounts"),
+ ("an answer too far ahead nobody counts", R, "		n.reading.ahead.Add(1)\n", "", PROTO, "TestAnAnswerStampedTooFarAheadIsAMissAndCounts"),
+ ("an older hit that beats a delete", CACHE, "if f.Version.After(newest.Version) {", "if f.Hit || f.Version.After(newest.Version) {", ROOT, "TestHedgeLetsADeleteBeatAnOlderHit|TestHedgeLetsADeleteBeatASlowReplicasOlderHit|TestAStaleReplicaCannotBringADeleteBackForAThirdNode"),
+ ("a delete that beats a newer hit", CACHE, "if f.Version.After(newest.Version) {", "if newest.Version == (version.Version{}) {", ROOT, "TestHedgeLetsANewerHitBeatADelete|TestASetNewerThanADeleteIsAHitForAThirdNode"),
  ("a caller left waiting on a node that has left", N, "	n.giveUpOnWrites()\n", "", PROTO, "TestAWriteStillWaitingWhenTheNodeLeavesGetsAnAnswer"),
  ("a full target nobody counts", W, "				n.stats.FullTargets++\n", "", ROOT, "TestAWriteOnlyOneNodeCanTakeFailsWithTooFewAcksAndCounts"),
  ("Broken on the public API", PUBLIC, "	Log io.Writer\n}", "	Log    io.Writer\n	Broken protocol.Broken\n}", ROOT, "TestThePublicAPINamesNoPrivateType"),

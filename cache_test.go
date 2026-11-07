@@ -452,6 +452,56 @@ func TestADeleteIsAMissOnTheDeletingNodeAtOnce(t *testing.T) {
 	}
 }
 
+// holding is a cluster of three at R=2 whose stores a test fills by hand, so that each owner
+// answers with what the test says and no flush can repair it. reader owns nothing of key.
+type holding struct {
+	key           string
+	first, second *store.Store
+	reader        *Table[string]
+	stamps        *version.Clock
+}
+
+func hold(t *testing.T) holding {
+	t.Helper()
+	caches, tables := cluster(t, 3, simple[string](Replicas(2)))
+	key := aKey(t, caches[2], tables[2], false)
+	owners := placement.Place(caches[2].peer.View()).Roles(placement.PartitionOf(placement.KeyHash(key)), 2).Owners
+	stores := make(map[protocol.NodeID]*store.Store)
+	for _, c := range caches {
+		stores[c.peer.ID()] = c.tableStore("t")
+	}
+	return holding{key, stores[owners[0]], stores[owners[1]], tables[2], version.NewClock(time.Now)}
+}
+
+func (h holding) apply(t *testing.T, s *store.Store, kind store.Kind, value string) {
+	t.Helper()
+	e := store.Entry{Key: h.key, Kind: kind, Version: version.Version{Stamp: h.stamps.Next(), Origin: 1}}
+	if kind == store.Write {
+		e.Value = []byte(strconv.Quote(value))
+	}
+	if _, err := s.Apply(e); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAStaleReplicaCannotBringADeleteBackForAThirdNode(t *testing.T) {
+	h := hold(t)
+	h.apply(t, h.second, store.Write, "old")
+	h.apply(t, h.first, store.Delete, "")
+	if got, ok, err := h.reader.Get(background(t), h.key); err != nil || ok {
+		t.Fatalf("%q %v %v", got, ok, err)
+	}
+}
+
+func TestASetNewerThanADeleteIsAHitForAThirdNode(t *testing.T) {
+	h := hold(t)
+	h.apply(t, h.first, store.Delete, "")
+	h.apply(t, h.second, store.Write, "new")
+	if got, ok, err := h.reader.Get(background(t), h.key); err != nil || !ok || got != "new" {
+		t.Fatalf("%q %v %v", got, ok, err)
+	}
+}
+
 func TestWriteAcksHoldsSetUntilThatManyNodesHoldTheWrite(t *testing.T) {
 	ctx := background(t)
 	caches, tables := cluster(t, 3, func(int) *Table[int] {
@@ -1009,6 +1059,11 @@ func TestStatsShowsADataStreamThatCannotConnect(t *testing.T) {
 	})
 }
 
+var (
+	older = version.Version{Stamp: 1 << 20, Origin: 1}
+	newer = version.Version{Stamp: 2 << 20, Origin: 1}
+)
+
 func foundAfter(d time.Duration, ch chan protocol.Found, f protocol.Found) {
 	time.AfterFunc(d, func() { ch <- f })
 }
@@ -1019,7 +1074,7 @@ func TestHedgeAsksTheNextNodeAfterASilence(t *testing.T) {
 	value, hit, err := hedge(context.Background(), []protocol.NodeID{"dead", "alive"}, answers, func(id protocol.NodeID) {
 		asked = append(asked, id)
 		if id == "alive" {
-			answers <- protocol.Found{Hit: true, Value: []byte("v")}
+			answers <- protocol.Found{Hit: true, Value: []byte("v"), Version: older}
 		}
 	})
 	if err != nil || !hit || string(value) != "v" || !slices.Equal(asked, []protocol.NodeID{"dead", "alive"}) {
@@ -1059,10 +1114,67 @@ func TestHedgeTakesASilenceBehindAMissAsAMiss(t *testing.T) {
 
 func TestHedgeTakesALateHitOverASilence(t *testing.T) {
 	answers := make(chan protocol.Found, 3)
-	foundAfter(2*hedgeAfter, answers, protocol.Found{Hit: true, Value: []byte("late")})
+	foundAfter(2*hedgeAfter, answers, protocol.Found{Hit: true, Value: []byte("late"), Version: older})
 	value, hit, err := hedge(context.Background(), []protocol.NodeID{"slow"}, answers, func(protocol.NodeID) {})
 	if err != nil || !hit || string(value) != "late" {
 		t.Fatalf("%q %v %v", value, hit, err)
+	}
+}
+
+func TestHedgeLetsADeleteBeatAnOlderHit(t *testing.T) {
+	answers := make(chan protocol.Found, 3)
+	_, hit, err := hedge(context.Background(), []protocol.NodeID{"deleted", "stale"}, answers, func(id protocol.NodeID) {
+		if id == "deleted" {
+			answers <- protocol.Found{Tombstone: true, Version: newer}
+			return
+		}
+		answers <- protocol.Found{Hit: true, Value: []byte("old"), Version: older}
+	})
+	if err != nil || hit {
+		t.Fatalf("%v %v", hit, err)
+	}
+}
+
+func TestHedgeLetsADeleteBeatASlowReplicasOlderHit(t *testing.T) {
+	answers := make(chan protocol.Found, 3)
+	_, hit, err := hedge(context.Background(), []protocol.NodeID{"slow", "deleted"}, answers, func(id protocol.NodeID) {
+		if id == "deleted" {
+			answers <- protocol.Found{Tombstone: true, Version: newer}
+			foundAfter(hedgeAfter/5, answers, protocol.Found{Hit: true, Value: []byte("old"), Version: older})
+		}
+	})
+	if err != nil || hit {
+		t.Fatalf("%v %v", hit, err)
+	}
+}
+
+func TestHedgeLetsANewerHitBeatADelete(t *testing.T) {
+	answers := make(chan protocol.Found, 3)
+	value, hit, err := hedge(context.Background(), []protocol.NodeID{"deleted", "written"}, answers, func(id protocol.NodeID) {
+		if id == "deleted" {
+			answers <- protocol.Found{Tombstone: true, Version: older}
+			return
+		}
+		answers <- protocol.Found{Hit: true, Value: []byte("new"), Version: newer}
+	})
+	if err != nil || !hit || string(value) != "new" {
+		t.Fatalf("%q %v %v", value, hit, err)
+	}
+}
+
+func TestHedgeTakesASilenceBehindADeleteAsAMiss(t *testing.T) {
+	answers := make(chan protocol.Found, 3)
+	began := time.Now()
+	_, hit, err := hedge(context.Background(), []protocol.NodeID{"deleted", "dead"}, answers, func(id protocol.NodeID) {
+		if id == "deleted" {
+			answers <- protocol.Found{Tombstone: true, Version: newer}
+		}
+	})
+	if err != nil || hit {
+		t.Fatalf("%v %v", hit, err)
+	}
+	if took := time.Since(began); took > readTimeout/4 {
+		t.Fatalf("one dead replica cost a delete %s", took)
 	}
 }
 

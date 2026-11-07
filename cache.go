@@ -246,7 +246,8 @@ func (c *Cache) shutdown(ctx context.Context, quiesce func(context.Context) erro
 	return report, errors.Join(r.Err, quiesceErr)
 }
 
-// read asks this node and then the read order. The first hit wins, because there is no quorum.
+// read asks this node and then the read order. There is no quorum, so it returns the newest
+// answer it saw.
 func (c *Cache) read(ctx context.Context, table, key string) ([]byte, bool, error) {
 	value, hit, remote, err := c.node.Get(table, key)
 	if remote == nil {
@@ -257,13 +258,15 @@ func (c *Cache) read(ctx context.Context, table, key string) ([]byte, bool, erro
 	return hedge(ctx, remote.Peers, remote.Answers, func(id protocol.NodeID) { c.node.Ask(remote, id) })
 }
 
-// hedge asks peers in order, moving on at each miss or after hedgeAfter. With everyone asked and
-// one miss in, a silent peer counts as a miss after one more hedgeAfter. That peer may be dead and
-// not yet declared so, and it must not cost every miss a readTimeout, so a slow replica can lose
-// to a miss. Only silence from everyone is an error.
+// hedge asks peers in order, moving on at each miss or after hedgeAfter. A hit ends it at once
+// unless a newer delete came first, and a delete counts as a miss that an older hit cannot undo.
+// With everyone asked and one miss in, a silent peer counts as a miss after one more hedgeAfter.
+// That peer may be dead and not yet declared so, and it must not cost every miss a readTimeout,
+// so a slow replica can lose to a miss. Only silence from everyone is an error.
 func hedge(ctx context.Context, peers []protocol.NodeID, answers <-chan protocol.Found, ask func(protocol.NodeID)) ([]byte, bool, error) {
 	ask(peers[0])
 	asked, misses, patient := 1, 0, true
+	var newest protocol.Found
 	next := time.NewTimer(hedgeAfter)
 	defer next.Stop()
 	limit := time.NewTimer(readTimeout)
@@ -278,8 +281,11 @@ func hedge(ctx context.Context, peers []protocol.NodeID, answers <-chan protocol
 	for {
 		select {
 		case f := <-answers:
-			if f.Hit {
-				return f.Value, true, nil
+			if f.Version.After(newest.Version) {
+				newest = f
+			}
+			if newest.Hit {
+				return newest.Value, true, nil
 			}
 			misses++
 			if misses == len(peers) || !patient {
@@ -337,8 +343,9 @@ type Stats struct {
 	// FullTargets counts writes a target at MaxBytes gave up on after another node held them.
 	// Each such write has fewer than R copies until that target has room.
 	FullTargets uint64
-	// StampsRefused counts writes refused for a stamp over 5s ahead, on either side. A rising
-	// count means a bad clock, and the cluster loses those writes.
+	// StampsRefused counts writes refused for a stamp over 5s ahead, on either side, and read
+	// answers refused for the same reason. A rising count means a bad clock, and the cluster
+	// loses those writes.
 	StampsRefused uint64
 	// WritesNever counts writes a target can never take, which happens only while a rollout
 	// changes a table's configuration.
@@ -383,7 +390,7 @@ func (c *Cache) Stats() Stats {
 		OutboxBypassed:    n.OutboxBypassed,
 		EvictionsUnsent:   n.EvictionsUnsent,
 		FullTargets:       n.FullTargets,
-		StampsRefused:     n.WritesAhead,
+		StampsRefused:     n.WritesAhead + n.AnswersAhead,
 		WritesNever:       n.WritesNever,
 		FramesSent:        w.Sent,
 		FramesReceived:    w.Received,
