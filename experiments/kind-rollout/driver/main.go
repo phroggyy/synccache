@@ -32,6 +32,7 @@ type options struct {
 
 	settle, idle, lead, rolloutLimit time.Duration
 	restart, podReads, expectLoss    bool
+	tolerateUndonePairs              bool
 }
 
 func parse() options {
@@ -61,6 +62,7 @@ func parse() options {
 	flag.BoolVar(&o.restart, "restart", true, "run kubectl rollout restart, or just wait out -idle")
 	flag.BoolVar(&o.podReads, "pod-reads", true, "read every key through every pod as well as the Service")
 	flag.BoolVar(&o.expectLoss, "expect-loss", false, "pass only if keys are lost, to show this driver can see a loss")
+	flag.BoolVar(&o.tolerateUndonePairs, "tolerate-undone-pairs", false, "count a pair whose Delete lost and go on, where the design says some can")
 	flag.Parse()
 	return o
 }
@@ -765,10 +767,28 @@ func (r *roundReport) fill(d *driver, v verification, old []life, began time.Tim
 	r.FinalService, r.FinalPods = v.final.summarize(isService), v.final.summarize(isPod)
 	r.Lagged, r.Settle = len(v.lagged), v.took
 	lost, resurrected := v.final.lost()
-	r.Lost, r.Resurrected, r.PairsUndone = len(lost), len(resurrected), pairsUndone(resurrected)
+	r.PairsUndone = pairsUndone(resurrected)
 	for _, p := range slices.Concat(lost, resurrected) {
-		fmt.Printf("LOST round=%d %s\n", r.Round, describe(p, v.final))
+		label := "LOST"
+		if strings.HasPrefix(p.key, pairPrefix) {
+			label = "UNDONE"
+		}
+		fmt.Printf("%s round=%d %s\n", label, r.Round, describe(p, v.final))
 	}
+	if d.o.tolerateUndonePairs {
+		resurrected = slices.DeleteFunc(resurrected, func(p promise) bool {
+			if !strings.HasPrefix(p.key, pairPrefix) {
+				return false
+			}
+			delete(v.first.answers, p)
+			delete(v.final.answers, p)
+			d.truth.deleting(p.key)
+			return true
+		})
+		r.FirstService, r.FirstPods = v.first.summarize(isService), v.first.summarize(isPod)
+		r.FinalService, r.FinalPods = v.final.summarize(isService), v.final.summarize(isPod)
+	}
+	r.Lost, r.Resurrected = len(lost), len(resurrected)
 	for p := range v.final.answers {
 		switch {
 		case p.deleted:
