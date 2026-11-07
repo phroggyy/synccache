@@ -96,7 +96,7 @@ func median(sorted []time.Duration) time.Duration {
 }
 
 func (d *driver) conclude() {
-	fmt.Println("| Round | Rollout | Every old pod gone | Keys found | Stale | Missing | Failed | Deletes acked | Deleted keys still back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |")
+	fmt.Println("| Round | Rollout | Every old pod gone | Live keys found | Stale | Missing | Failed | Deletes acked | Deleted keys still back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |")
 	fmt.Println("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 	var rollouts, drained, settles, start, open, sync, ready, drains, gates, quiesces, leaves, terminates, afterExit []time.Duration
 	var lead, pathStart, pathOpen, pathSync, pathProbe, gaps, tail []time.Duration
