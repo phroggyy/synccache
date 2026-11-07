@@ -6,13 +6,16 @@ Every log ran on Go 1.26.4, linux/arm64, in a throwaway Docker container limited
 
 ## What ran where
 
-`82bbc14` is on the remote, and it is the code of this PR's head. Every commit after it changes docs and comments only, which `git diff --stat 82bbc14 HEAD` shows. `e21ed41` is not on the remote. It was the last commit before an earlier round's commits were put in order, and its logs stayed because this round touched nothing they measure, or because they record a state that has gone.
+`a3993d6` is on the remote, and it is the code of this PR's head. Every commit after it changes docs and comments only, which `git diff --stat a3993d6 HEAD` shows. `82bbc14` is the code before the delete rule, and a log at that commit measures nothing the rule changes, or says so below. `e21ed41` is not on the remote. It was the last commit before an earlier round's commits were put in order, and its logs stayed because this round touched nothing they measure, or because they record a state that has gone.
 
 | Log | Commit | Command |
 | --- | --- | --- |
-| `rollout.log` | `82bbc14` | The rollout steps of the `rollout` job, with the R=1 round |
-| `read-your-writes.log` | `82bbc14` | `go test . -run '^TestReadYourWrites$' -v -count=1` |
-| `r1-lag.log` | `82bbc14` with `r1-lag.patch` | `demo rollout -rounds=12 -replicas=1 -base-port=24000`. The patch adds a debug endpoint so the driver can print who holds a lagged key. It samples 12 keys a round |
+| `rollout.log` | `a3993d6` | The rollout steps of the `rollout` job, with the R=1 round, and one more R=1 round at `WriteAcks: 1` |
+| `read-your-writes.log` | `a3993d6` | `go test . -run '^TestReadYourWrites$' -v -count=1` |
+| `delete-options.log` | `6ef9802` with `delprobe.patch`, and with `delete-option-a.patch` or the rule itself | `demo delprobe` and `demo mirrorprobe` on three builds: the old tie, a tombstone that wins an equal stamp, and the upper half. Its first section's `exit=` lines give `cut`'s status and prove nothing. The `sweep` lines are the evidence |
+| `delete-measured.log` | `a3993d6` with `delprobe.patch` | The same probes on this PR's code, then deletes during rollouts at R=2 and R=1. A probe exits 1 when a delete stays undone, which is what its limit runs report |
+| `handshake.log` | `6ef9802` and `a3993d6` | `TestAHandshakeThatFailsSaysWhy` with `-race -count=100`, three times, beside three busy loops in a 2-CPU container |
+| `r1-lag.log` | `82bbc14` with `r1-lag.patch`, before the delete rule, which its writers never reach because they do not delete | `demo rollout -rounds=12 -replicas=1 -base-port=24000`. The patch adds a debug endpoint so the driver can print who holds a lagged key. It samples 12 keys a round |
 | `get-profile.log` | `82bbc14` | A CPU profile of `BenchmarkGetLocal` with `GOMAXPROCS=1` |
 | `bench-ab.log` | `b3961d8` against `82bbc14` | Two runs that alternate the two builds, so both see the same load. The first is 4 passes of `demo bench -rounds=2 -seconds=2 -clients=1,16` with `BenchmarkGetLocal` and `BenchmarkSetLocal`. The second is 12 pairs of `demo bench -rounds=1 -seconds=2 -clients=16`, in an order that alternates so drift cancels |
 | `bench-contended.log` | `82bbc14` | `demo bench -rounds=5 -seconds=3 -clients=1,16`, `demo bench -stall -seconds=6`, and `go test . -run '^$' -bench=. -benchtime=1s -count=5`. Kept to show why it is not used: `BenchmarkSetLocal`, which this round did not touch, doubled |
@@ -24,4 +27,4 @@ Every log ran on Go 1.26.4, linux/arm64, in a throwaway Docker container limited
 | `heap-earlier.log` | Before `e21ed41` | The same heap test on 2 CPUs, from before the last renames of the earlier round. It holds the highest ratio any run saw |
 | `lag-before.log` | Before `e21ed41` | `demo rollout -rounds=8 -replicas=3 -surge=2 -overlap` on 1 CPU, before a miss on an owner asked the other nodes. Two rounds failed on ports the driver had chosen inside the ephemeral range, which the job's own ports avoid |
 
-The gates at this PR's final head ran after its last commit, so a log of them cannot be in that commit. The PR description names that head and each gate's result.
+The gates of this round ran at `a3993d6`, and `gates.log` holds them. Every later commit changes docs and comments only, so they still stand for this PR's head. The PR description names that head and each gate's result.

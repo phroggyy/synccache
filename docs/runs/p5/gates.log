@@ -1,8 +1,126 @@
 These gates ran locally because GitHub Actions refused every job. See README.md in this folder.
 
-== This round, at 82bbc14515d0f83bae440def02959933075a3f3e ==
+== Fix round 3, at a3993d642f5a4fceb298397d9224b21affb8bd8f ==
 
-Each section is what that gate printed. The head of this PR differs from 82bbc14 only in docs and comments. See README.md.
+Each section is what that gate printed, and each exit status is the command's own. This PR's head differs from a3993d6 only in docs and comments: `git diff --stat a3993d6 HEAD` lists the files, and in every Go file among them each changed line is a comment. The simulation needs -timeout=50m or more on this VM. It took 1547s here, under -timeout=55m.
+
+gofmt, go vet, go test -race -count=1 -timeout=2400s ./...
+### gofmt vet race at 2026-11-07T20:25:54Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
+gofmt: clean
+vet exit=0
+ok  	github.com/phroggyy/synccache	160.206s
+?   	github.com/phroggyy/synccache/cmd/synccache-demo	[no test files]
+ok  	github.com/phroggyy/synccache/internal/peer	28.019s
+?   	github.com/phroggyy/synccache/internal/peer/livecheck	[no test files]
+ok  	github.com/phroggyy/synccache/internal/phase	1.066s
+ok  	github.com/phroggyy/synccache/internal/placement	25.413s
+ok  	github.com/phroggyy/synccache/internal/protocol	21.623s
+ok  	github.com/phroggyy/synccache/internal/simcluster	321.382s
+ok  	github.com/phroggyy/synccache/internal/store	565.621s
+ok  	github.com/phroggyy/synccache/internal/version	2.707s
+### go test -race exit=0 at 2026-11-07T20:38:31Z
+
+go test ./internal/simcluster -schedules=5000 -timeout=55m -count=1 -v
+### simulate at 2026-11-07T20:38:33Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
+--- PASS: TestADeleteBeatsASetInItsOwnMillisecond (0.15s)
+--- PASS: TestAnAcknowledgedSetADeleteBeatIsCoveredWhileTheDeleteIsHeld (0.03s)
+--- PASS: TestAnOlderDeleteCoversNothing (0.01s)
+--- PASS: TestWhatOrdersASecondWriteBehindAFasterClock (0.16s)
+--- PASS: TestAReadOfAnOlderValueOrdersNothing (0.01s)
+--- PASS: TestDrainMoves (1.97s)
+--- PASS: TestFailureCrashAtTwoReplicasLosesOnlyUnflushedWrites (0.08s)
+--- PASS: TestFailureCrashAtOneReplicaLosesThatNodesShards (0.02s)
+--- PASS: TestFailureSIGKILLMidDrainLosesNothingAtTwoReplicas (0.10s)
+--- PASS: TestFailureSIGKILLOfEveryDrainingOwnerLosesTheShard (0.01s)
+--- PASS: TestFailureSIGKILLMidDrainAtOneReplicaLosesUnackedShards (0.01s)
+--- PASS: TestFailureDrainRelaxesToOneAckThenThatPeerCrashes (0.00s)
+--- PASS: TestFailurePartitionKeepsBothSidesAndMergesWithinASecondOfRejoining (0.06s)
+--- PASS: TestFailureMinoritySideReplicatesAmongFewerNodesAndHitsItsLimit (0.40s)
+--- PASS: TestFailureMinoritySideAtMaxBytesRefusesOrEvictsNewKeys (0.01s)
+--- PASS: TestFailureEveryPodReplacedWithNoOverlapWaitsOutItsDeadlineAndReports (0.02s)
+--- PASS: TestFailureIsolatedStartServesEmptyAndMergesOnRejoin (0.04s)
+--- PASS: TestFailureFalseDeadFlapMovesItsShareOutAndBackWithNoLoss (0.21s)
+--- PASS: TestADeadPodsClockEndsNoPromise (0.01s)
+--- PASS: TestFailureSlowClockPastFiveSecondsMissesAndRefusesFreshKeys (0.01s)
+--- PASS: TestFailureBadClockPastFiveSecondsHasItsWritesRefusedAndCounted (0.01s)
+--- PASS: TestFailureBadClockDrainLosesOnlyThatPodsWrites (0.03s)
+--- PASS: TestFailureBadClockUnderFiveSecondsWinsMoreConflicts (0.01s)
+--- PASS: TestFailureCrashOfADrainTargetCostsOneTimeoutAndNotOnePerShard (2.40s)
+--- PASS: TestFailureFullTargetDoesNotHoldADrainWhoseWriteAnotherNodeHolds (0.01s)
+--- PASS: TestFailureFullOwnerKeepsAWriteNothingElseHoldsUntilItExpires (0.42s)
+    rollout_test.go:99: {Schedules:5000 Steps:12417452 Releases:53931 Evictions:56770 GateExits:17375 Entries:550027 Witnesses:{WritesAboveEviction:10394 BuriedDeletes:12101 FreedSinceCompare:745 OutboxRefused:8074 OutboxBypassed:10105 Expired:17479 WritesCoveredInTheirMillisecond:174}}
+    rollout_test.go:103: {Schedules:5000 Steps:21432656 Releases:46950 Evictions:149584 GateExits:14683 Entries:580276 Witnesses:{WritesAboveEviction:13698 BuriedDeletes:12793 FreedSinceCompare:689 OutboxRefused:27648 OutboxBypassed:67898 Expired:21010 WritesCoveredInTheirMillisecond:133}}
+    rollout_test.go:107: {Schedules:5000 Steps:8856882 Releases:43317 Evictions:38536 GateExits:17375 Entries:420576 Witnesses:{WritesAboveEviction:7207 BuriedDeletes:9675 FreedSinceCompare:544 OutboxRefused:4653 OutboxBypassed:8407 Expired:10413 WritesCoveredInTheirMillisecond:170}}
+    rollout_test.go:114: {Schedules:5000 Steps:21929909 Releases:46852 Evictions:147582 GateExits:14644 Entries:567353 Witnesses:{WritesAboveEviction:14319 BuriedDeletes:12955 FreedSinceCompare:1945 OutboxRefused:28041 OutboxBypassed:62936 Expired:22024 WritesCoveredInTheirMillisecond:148}}
+--- PASS: TestRollout (1522.24s)
+--- PASS: TestADrainOfAStaleShardEarnsItsSecondAck (5.68s)
+--- PASS: TestOneSeedReplaysExactly (0.29s)
+--- PASS: TestDifferentSeedsTakeDifferentPaths (0.89s)
+--- PASS: TestEveryBrokenVariantLosesData (8.37s)
+--- PASS: TestPeersThatNeverAckStallTheDrainUntilItsDeadline (0.11s)
+--- PASS: TestStoredReceiptTraces (0.09s)
+--- PASS: TestAShardLargerThanOneChunkArrivesWholeBeforeItsAck (3.31s)
+PASS
+ok  	github.com/phroggyy/synccache/internal/simcluster	1547.191s
+### go test -schedules=5000 exit=0 at 2026-11-07T21:04:22Z
+
+The rollout job's steps, with the R=1 round, and one more R=1 round at WriteAcks 1: rollout.log in this folder holds all of it.
+### rollout at 2026-11-07T21:04:24Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
+$ /tmp/bin/demo rollout -rounds=5
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -write-acks=2 -secret -base-port=23000
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -replicas=3 -write-acks=2 -surge=2 -base-port=25000
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -replicas=1 -base-port=24000
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -replicas=1 -write-acks=1 -base-port=26000
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -overlap -base-port=27000
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo rollout -rounds=5 -replicas=3 -surge=2 -overlap -base-port=29000
+rollout: all 5 rounds kept every acknowledged key
+exit=0
+$ /tmp/bin/demo-race rollout -rounds=2 -overlap -rate=100 -base-port=31000
+rollout: all 2 rounds kept every acknowledged key
+exit=0
+### rollout done at 2026-11-07T21:14:28Z
+
+go test ./internal/peer -run '^$' -fuzz=FuzzDecode -fuzztime=60s
+### fuzz at 2026-11-07T21:19:47Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
+fuzz: elapsed: 54s, execs: 355768 (2875/sec), new interesting: 14 (total: 219)
+fuzz: elapsed: 57s, execs: 364179 (2807/sec), new interesting: 14 (total: 219)
+fuzz: elapsed: 1m0s, execs: 372674 (2826/sec), new interesting: 14 (total: 219)
+fuzz: elapsed: 1m1s, execs: 372674 (0/sec), new interesting: 14 (total: 219)
+PASS
+ok  	github.com/phroggyy/synccache/internal/peer	61.114s
+### go test -fuzz exit=0 at 2026-11-07T21:20:55Z
+
+python3 .github/mutate.py, on a copy of a3993d6, which it rewrites as it goes
+### mutate at 2026-11-07T21:20:56Z code a3993d642f5a4fceb298397d9224b21affb8bd8f
+killed    any delete held covers a write
+killed    rejoin that never joins
+killed    a Publish that moves back
+killed    frames sent in the clear with a key
+78 of 78 mutants killed
+### mutate exit=0 at 2026-11-07T21:36:19Z
+
+model/check.sh on the host, with Java 26, from a copy of a3993d6. Drain.tla, scenarios.tsv, and check.sh are unchanged since 6ef9802.
+### model at 2026-11-07T20:24:16Z code a3993d642f5a4fceb298397d9224b21affb8bd8f, spec unchanged since 6ef9802
+43 checks gave their expected verdict, 0 did not
+### model exit=0 at 2026-11-07T20:29:04Z
+
+TestAHandshakeThatFailsSaysWhy under load before and after the fix is in handshake.log.
+
+== The round before, at 82bbc14515d0f83bae440def02959933075a3f3e ==
+
+Each section is what that gate printed. That round's head, 6ef9802, differed from 82bbc14 only in docs and comments.
 The VM stalled from about 08:50 to 15:00 UTC, so the race run's times mean nothing. A race run at this PR's final head replaces it, and the PR description gives that result, because a log of it cannot be in the commit it ran on.
 Two lines below give the exit status of tail and not of the test, so they prove nothing: "### race exit=0" and "### fuzz exit=0". The "ok" lines above each are the evidence. The final head's runs record the test's own status. "vet exit=0" and "### mutate exit=0" are the commands' own.
 
@@ -38,7 +156,7 @@ python3 .github/mutate.py
 73 of 73 mutants killed
 ### mutate exit=0 at 2026-11-07T17:20:11Z
 
-The rollout job's steps, with the R=1 round: rollout.log, 7 commands, each exit=0.
+The rollout job's steps, with the R=1 round: 7 commands, each exit=0. That rollout.log has been replaced by the run at a3993d6 above.
 
 model/check.sh on the host, with Java 26, so outside a container, from the model folder of 82bbc14
 ### model at 2026-11-07T17:26:22Z
@@ -56,7 +174,7 @@ spec_hash() { git ls-tree -r "$1" -- model/Drain.tla model/scenarios.tsv model/c
 code_hash covers every Go file but tests, with go.mod and go.sum: 5c5393ff7a779e30
 full_hash adds the tests, the two documents with compiled examples, and the mutants: c701cc15aedcfa74
 
-rollout.log, bench.log, experiments.log, heap.log, heap-2cpu.log, the live scenarios, and the simulation ran at code_hash 5c5393ff7a779e30.
+bench.log, experiments.log, heap.log, heap-2cpu.log, the live scenarios, and the simulation ran at code_hash 5c5393ff7a779e30. The rollout.log that ran then has gone. It was regenerated at 82bbc14, and again at a3993d6.
 go test -race and the mutants ran at full_hash c701cc15aedcfa74.
 
 gofmt and go vet: clean at the head, on the host.

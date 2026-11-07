@@ -238,8 +238,8 @@ Two kinds of node fall outside that. A node outside the write set holds none of 
 | Writer and reader | `WriteAcks: 0` | `WriteAcks: 1` | `WriteAcks: 2` |
 | --- | --- | --- | --- |
 | One node, in the write set | 0, 0 | 0, 0 | 0, 0 |
-| One node, outside it | 100, 100 | 0, 0 | 0, 0 |
-| The second owner writes, a node outside reads | 99, 100 | 100, 100 | 0, 0 |
+| One node, outside it | 99, 100 | 0, 0 | 0, 0 |
+| The second owner writes, a node outside reads | 98, 97 | 100, 99 | 0, 0 |
 | One node outside it, and the first owner refuses the write, over 20 trials | | 20, 20 | |
 
 Each row has a reason.
