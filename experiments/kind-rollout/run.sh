@@ -48,6 +48,7 @@ shape() {
     design) args='"-rounds=10"' ;;
     control) args='"-rounds=3","-restart=false","-idle=20s"' ;;
     recreate) strategy=Recreate; args='"-rounds=1","-expect-loss"' ;;
+    acks3) edits='s/-write-acks=2/-write-acks=3/'; args='"-rounds=5"' ;;
     prestop) lifecycle='{"preStop":{"sleep":{"seconds":5}}}'; args='"-rounds=5"' ;;
     hold) edits='s/-hold=0s/-hold=10s/'; args='"-rounds=5"' ;;
     r1) edits='s/-replicas=3/-replicas=1/;s/-write-acks=2/-write-acks=0/;s/maxSurge: 2/maxSurge: 1/'; args='"-rounds=5"' ;;
@@ -108,6 +109,10 @@ save() {
     kind version | sed 's/^/kind /'
     kubectl get nodes --no-headers | sed 's/^/node /'
     echo "job $(kubectl get job driver -o jsonpath='{.status.conditions[*].type}')"
+    echo "job started $(kubectl get job driver -o jsonpath='{.status.startTime}')"
+    echo "driver ended $(kubectl get pods -l job-name=driver -o jsonpath='{.items[0].status.containerStatuses[0].state.terminated.reason} {.items[0].status.containerStatuses[0].state.terminated.finishedAt}')"
+    kubectl get events -A --field-selector reason=SystemOOM --no-headers \
+      -o custom-columns=TIME:.lastTimestamp,MESSAGE:.message | sort -u | sed 's/^/vm oom /'
     kubectl logs job/driver
   } >"$out/$1.log"
 }

@@ -51,7 +51,7 @@ func parse() options {
 	flag.IntVar(&o.writers, "writers", 4, "concurrent writers")
 	flag.IntVar(&o.writeRate, "write-rate", 100, "writes a second, across all writers")
 	flag.IntVar(&o.readRate, "read-rate", 50, "background reads a second through the Service")
-	flag.IntVar(&o.deleteRate, "delete-rate", 5, "deletes a second")
+	flag.IntVar(&o.deleteRate, "delete-rate", 8, "deletes a second")
 	flag.DurationVar(&o.settle, "settle", 45*time.Second, "how long a key may lag after a rollout")
 	flag.DurationVar(&o.idle, "idle", 20*time.Second, "how long a round lasts with -restart=false")
 	flag.DurationVar(&o.lead, "lead", 2*time.Second, "how long writers run before each restart")
