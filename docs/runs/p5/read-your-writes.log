@@ -1,0 +1,28 @@
+### read-your-writes at 2026-11-07T08:20:03Z code 82bbc14515d0f83bae440def02959933075a3f3e
+same node, in the write set                WriteAcks=0 Set    stale 0 of 100
+same node, in the write set                WriteAcks=0 Delete stale 0 of 100
+same node, outside it                      WriteAcks=0 Set    stale 100 of 100
+same node, outside it                      WriteAcks=0 Delete stale 100 of 100
+second owner to a node outside             WriteAcks=0 Set    stale 99 of 100
+second owner to a node outside             WriteAcks=0 Delete stale 100 of 100
+same node, in the write set                WriteAcks=1 Set    stale 0 of 100
+same node, in the write set                WriteAcks=1 Delete stale 0 of 100
+same node, outside it                      WriteAcks=1 Set    stale 0 of 100
+same node, outside it                      WriteAcks=1 Delete stale 0 of 100
+second owner to a node outside             WriteAcks=1 Set    stale 100 of 100
+second owner to a node outside             WriteAcks=1 Delete stale 100 of 100
+same node, outside it, first owner refuses WriteAcks=1 Set    stale 20 of 20
+same node, outside it, first owner refuses WriteAcks=1 Delete stale 20 of 20
+same node, in the write set                WriteAcks=2 Set    stale 0 of 100
+same node, in the write set                WriteAcks=2 Delete stale 0 of 100
+same node, outside it                      WriteAcks=2 Set    stale 0 of 100
+same node, outside it                      WriteAcks=2 Delete stale 0 of 100
+second owner to a node outside             WriteAcks=2 Set    stale 0 of 100
+second owner to a node outside             WriteAcks=2 Delete stale 0 of 100
+--- PASS: TestReadYourWrites (22.44s)
+    --- PASS: TestReadYourWrites/WriteAcks=0 (6.03s)
+    --- PASS: TestReadYourWrites/WriteAcks=1 (7.21s)
+    --- PASS: TestReadYourWrites/WriteAcks=2 (9.20s)
+PASS
+ok  	github.com/phroggyy/synccache	22.452s
+### exit=0 at 2026-11-07T08:20:27Z

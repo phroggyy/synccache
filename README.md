@@ -69,6 +69,21 @@ Values cross the network as JSON, so only exported fields survive. A rollout run
 
 A default `Set` returns before any other node holds the write. A crash in that moment loses it, and a graceful rollout does not. `WriteAcks: 2` survives one crash during a rollout at R=2.
 
+### Read your own writes
+
+A node in a key's write set reads its own `Set` and `Delete` at once, at any `WriteAcks`, once it has reconciled that shard. A `Get` right after a `Delete` there is a miss, even if a replica still holds the old value.
+
+Any other node reads what the owners hold, so a `Get` right after a default write usually returns the older state. `WriteAcks` is what you use to get more. You cannot tell from your code whether a node is in a key's write set, so choose by where you read:
+
+| You read through | Use |
+| --- | --- |
+| The node you wrote through | `WriteAcks` of at least 1 |
+| Any node | `WriteAcks` equal to R |
+
+On three nodes at R=2, a node outside the write set read the older state 100 of 100 times right after a default `Set` or `Delete`. `WriteAcks: 1` cut that to 0 of 100 while every owner took the write, and it was 20 of 20 when the first owner refused it. A writer in the write set gets nothing from `WriteAcks: 1` for a reader elsewhere, because its own copy is the acknowledgement, so that reader stayed stale 100 of 100 times. `WriteAcks: 2` was 0 of 100 in every case. [The design](docs/design.md#what-a-get-sees-right-after-a-write) has the table and the reasons.
+
+A rollout at R=1 adds one more case. An acknowledged default write can read as a miss on every pod until it reaches the one owner, either because a node the read order leaves out holds the only fresh copy until its release lands, or because the write is still in an outbox. That is a miss and not a loss. Over 17 rounds on real processes, 178 keys did this and none was lost, and the last of them was current on every pod 1.8s to 4.7s after the writers stopped, on a loaded machine. That run cannot time a single key, so [the design](docs/design.md#what-real-processes-add) gives the detail. Use R=2 if a miss during a rollout costs you more than the extra copy.
+
 For counting, give each worker its own slot and merge by taking the larger count per slot. `Cache.ID` names the slot.
 
 ```go

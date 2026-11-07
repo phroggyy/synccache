@@ -1,5 +1,52 @@
 These gates ran locally because GitHub Actions refused every job. See README.md in this folder.
 
+== This round, at 82bbc14515d0f83bae440def02959933075a3f3e ==
+
+Each section is what that gate printed. The head of this PR differs from 82bbc14 only in docs and comments. See README.md.
+The VM stalled from about 08:50 to 15:00 UTC, so the race run's times mean nothing. A race run at this PR's final head replaces it, and the PR description gives that result, because a log of it cannot be in the commit it ran on.
+Two lines below give the exit status of tail and not of the test, so they prove nothing: "### race exit=0" and "### fuzz exit=0". The "ok" lines above each are the evidence. The final head's runs record the test's own status. "vet exit=0" and "### mutate exit=0" are the commands' own.
+
+gofmt, go vet, go test -race -count=1 -timeout=1500s ./...
+### gofmt vet race at 2026-11-07T08:20:28Z code 82bbc14515d0f83bae440def02959933075a3f3e
+gofmt: clean
+vet exit=0
+ok  	github.com/phroggyy/synccache	133.435s
+?   	github.com/phroggyy/synccache/cmd/synccache-demo	[no test files]
+ok  	github.com/phroggyy/synccache/internal/peer	22.910s
+?   	github.com/phroggyy/synccache/internal/peer/livecheck	[no test files]
+ok  	github.com/phroggyy/synccache/internal/phase	1.012s
+ok  	github.com/phroggyy/synccache/internal/placement	12.148s
+ok  	github.com/phroggyy/synccache/internal/protocol	12.193s
+ok  	github.com/phroggyy/synccache/internal/simcluster	439.668s
+ok  	github.com/phroggyy/synccache/internal/store	1293.205s
+ok  	github.com/phroggyy/synccache/internal/version	1.123s
+### race exit=0 at 2026-11-07T15:03:03Z
+
+go test ./internal/simcluster -schedules=5000 -timeout=25m -count=1 -v
+### simulate at 2026-11-07T15:03:05Z code 82bbc14515d0f83bae440def02959933075a3f3e
+ok  	github.com/phroggyy/synccache/internal/simcluster	551.461s
+### simulate done at 2026-11-07T15:12:17Z
+
+go test ./internal/peer -run '^$' -fuzz=FuzzDecode -fuzztime=60s
+### fuzz at 2026-11-07T15:12:18Z code 82bbc14515d0f83bae440def02959933075a3f3e
+fuzz: elapsed: 1m1s, execs: 749160 (0/sec), new interesting: 42 (total: 186)
+ok  	github.com/phroggyy/synccache/internal/peer	61.038s
+### fuzz exit=0 at 2026-11-07T15:13:21Z
+
+python3 .github/mutate.py
+### mutate at 2026-11-07T15:13:22Z code 82bbc14515d0f83bae440def02959933075a3f3e
+73 of 73 mutants killed
+### mutate exit=0 at 2026-11-07T17:20:11Z
+
+The rollout job's steps, with the R=1 round: rollout.log, 7 commands, each exit=0.
+
+model/check.sh on the host, with Java 26, so outside a container, from the model folder of 82bbc14
+### model at 2026-11-07T17:26:22Z
+43 checks gave their expected verdict
+### model exit=0 at 2026-11-07T17:31:17Z
+
+== Before this round, at the code of b3961d8 ==
+
 Each gate ran on the commit its section names. Those commits were put in order afterwards, so the hashes below tie the logs to this PR. Run this in a checkout to recompute them at any commit, with GNU or BSD tools:
 
 code_hash() { git ls-tree -r --name-only "$1" | grep -E '\.go$|^go\.(mod|sum)$' | grep -v '_test\.go$' | xargs git ls-tree -r "$1" -- | sha256sum | cut -c1-16; }

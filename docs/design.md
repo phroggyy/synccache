@@ -13,7 +13,8 @@ synccache is built for a worker tier on Kubernetes that ships a new image every 
 - A graceful rollout loses no acknowledged write, provided a live non-draining node exists and each drain finishes inside its grace period.
 - A node that holds the last copy of data does not exit until another node has acknowledged it, or until its shutdown deadline ends.
 - Reads and writes never wait for a coordinator, because no coordinator exists.
-- Replicas converge. Consistency is eventual. A read is usually a few milliseconds stale, and during a rollout a replica that missed a write can serve the older value until the next anti-entropy pass, up to 30s later.
+- Replicas converge. Consistency is eventual. A read is usually a few milliseconds stale, and during a rollout a replica that missed a write can serve the older value until the next anti-entropy pass, up to 30s later. At R=1 there is no replica, and an acknowledged write can instead read as a miss on every pod until a release or a flush lands ([measured](#what-real-processes-add)).
+- A node in a key's write set that has reconciled the shard reads its own `Set` and `Delete` at once. [What a `Get` sees right after a write](#what-a-get-sees-right-after-a-write) says what every other node gets, and how `WriteAcks` changes that.
 
 synccache does not promise these things:
 
@@ -213,13 +214,41 @@ Three answers end a target's place in the outbox sooner. A stamp too far ahead f
 | A write nobody holds | `Set` fails with `ErrFull`. Nothing is applied or queued. `Stats.OutboxRefused` counts it |
 | An eviction | It stays home, and `Stats.EvictionsUnsent` counts it. Replicas keep their copy until it expires |
 
-`Get` answers locally if this node owns the shard, has reconciled it, and holds the key. Everything else asks the read order, and that includes a miss on an owner. A node that enters a write set pulls once, and a writer whose view lags can still send past it, so an owner can lack a key the other owners hold. Before this rule, the last pod to join a rollout answered a miss for an acknowledged key for up to 26s, until anti-entropy reached it ([`lag-before.log`](runs/p5/lag-before.log)). A true miss costs a round trip, which a caller about to refill from upstream will not notice. A `Joining` node never answers from its own partly filled shard first.
+`Get` answers locally if this node owns the shard, has reconciled it, and holds an entry for the key. A delete is an entry, so a tombstone ends the read there as a miss, as a value ends it as a hit. Everything else asks the read order, and that includes a key an owner holds nothing of. A node that enters a write set pulls once, and a writer whose view lags can still send past it, so an owner can lack a key the other owners hold. Before this rule, the last pod to join a rollout answered a miss for an acknowledged key for up to 26s, until anti-entropy reached it ([`lag-before.log`](runs/p5/lag-before.log)). A true miss costs a round trip, which a caller about to refill from upstream will not notice. A `Joining` node never answers from its own partly filled shard first.
 
-`Get` asks the first node in the read order and moves to the next at a miss, or after 5ms. There is no quorum, so the first hit wins. Once everyone has been asked and one node has missed, a node still silent one hedge later counts as a miss, because it may be dead and not yet declared so, and that must not cost every miss a timeout. A replica slower than that loses to the miss. `Get` fails with `ErrNoAnswer` only when nobody answers within 1s.
+`Get` asks the first node in the read order and moves to the next at a miss, or after 5ms. There is no quorum, so it returns the newest answer it saw. Each answer carries the version of what that node holds and says whether it is a delete. A hit ends the read at once unless a newer delete came first. A delete counts as a miss that an older hit cannot undo, and a newer hit beats it, so a `Set` after the delete is a hit. Once everyone has been asked and one node has missed, a node still silent one hedge later counts as a miss, because it may be dead and not yet declared so, and that must not cost every miss a timeout. A replica slower than that loses to the miss. `Get` fails with `ErrNoAnswer` only when nobody answers within 1s.
 
-A local hit does not ask anyone, so the same race can return an older value. Anti-entropy repairs that replica within one pass.
+A hit that ends the read at once keeps a remote `Get` to one round trip, and it has a price. A read that reaches a stale replica first never hears of the delete behind it, so it returns the deleted value until anti-entropy repairs that replica. Waiting for every owner would close that gap and charge every remote hit the slowest owner, which is the wrong trade for a cache that promises eventual consistency.
 
-A read risks no data, so it takes none of the node's locks. It reads an atomic copy of the placement, and `Shard.Lacks` is safe beside it because `Store.Get` changes only LRU order. That keeps a read off the node lock, which a tick, a flush, or a new view holds for milliseconds at a time.
+An answer passes the check a write passes. A stamp more than 5s ahead of this node's clock counts as a miss, and `Stats.StampsRefused` counts it, so one bad clock cannot hide a value behind a delete. A stamp inside that limit moves this node's clock, as a write's does, so a later `Set` here beats what the `Get` saw. An answer from a node the read did not ask goes nowhere.
+
+A local answer does not ask anyone, so the same race can return an older value, and a local delete can hide a newer `Set` the same way. Anti-entropy repairs that replica within one pass.
+
+A read risks no data, so it takes none of the node's locks. It reads an atomic copy of the placement, and `Shard.Lacks` is safe beside it because `Store.Lookup` changes only LRU order. That keeps a read off the node lock, which a tick, a flush, or a new view holds for milliseconds at a time.
+
+### What a `Get` sees right after a write
+
+A node in a key's write set that has reconciled the shard reads its own writes. `Set` and `Delete` apply locally before they return, and `Get` answers from that shard, so it returns the value, or a miss after a `Delete`, at any `WriteAcks`. A replica that has yet to apply the write changes nothing.
+
+Two kinds of node fall outside that. A node outside the write set holds none of the write, so its `Get` reads what the owners hold. A node still pulling the shard asks the read order before its own shard, because that shard may be behind a later `Set`, so it acts like a node outside until the pull ends (`TestADeleteOnAShardStillPullingLeavesTheReadToTheReadOrder`).
+
+`WriteAcks` is what a caller uses to get more. This table counts how often a `Get` right after a write returned the older state. It comes from `TestReadYourWrites` on three real nodes at R=2 over loopback, with 100 trials a cell ([`read-your-writes.log`](runs/p5/read-your-writes.log)). Each cell gives `Set`, then `Delete`.
+
+| Writer and reader | `WriteAcks: 0` | `WriteAcks: 1` | `WriteAcks: 2` |
+| --- | --- | --- | --- |
+| One node, in the write set | 0, 0 | 0, 0 | 0, 0 |
+| One node, outside it | 100, 100 | 0, 0 | 0, 0 |
+| The second owner writes, a node outside reads | 99, 100 | 100, 100 | 0, 0 |
+| One node outside it, and the first owner refuses the write, over 20 trials | | 20, 20 | |
+
+Each row has a reason.
+
+- **`WriteAcks: 0` from outside the write set.** The write waits for the next flush, within 5ms, and the `Get` leaves first.
+- **`WriteAcks: 1` from outside the write set.** Every owner took the write, so no read was stale. That is not a promise. One flush sends to every target, and the `Lookup` follows the `Writes` on the first owner's stream, so the first owner answers after it applies the write. The ack can come from the second owner, though. When the first owner refuses the write, as a draining node does, the `Get` read the older state every time.
+- **`WriteAcks: 1` from a node in the write set.** This adds nothing for a reader elsewhere. The node's own apply is the ack, so the call returns before anything leaves.
+- **`WriteAcks` equal to R.** Every owner holds the write before the call returns, or the call fails, so a `Get` on any node reads it. A rollout can still put a node that is pulling at the front of the read order, and that node can answer with an older value until the pull ends.
+
+So a caller who reads through the node it wrote through uses `WriteAcks` of at least 1, because it cannot tell whether that node is in the write set. A caller who reads through any node uses `WriteAcks` equal to R. Reads carry no session, so nothing more is on offer.
 
 ## Join and sync
 
@@ -504,6 +533,8 @@ These are latencies inside one member of a five-process cluster on one host, wit
 
 The numbers are not from CI. They come from a 2-CPU container on a shared machine, and [the run notes](runs/p5/README.md) say why and how to rerun them. The five nodes and the load share those 2 CPUs. It is loopback, so add your network's round trip to every row that crosses a node.
 
+This table predates the change that lets a delete win a read, which adds 17 bytes to each answer and a version check to each remote `Get`. A fresh run of the same job was useless, because other containers took most of the VM, and `BenchmarkSetLocal`, which that change does not touch, doubled ([`bench-contended.log`](runs/p5/bench-contended.log)). So I compared the two builds side by side instead. Over 12 alternating pairs at 16 clients, a remote `Get` ran at 0.96 of the old throughput with a p50 of 1.07 times the old one, a local `Get` at 1.09, and an absent key at 1.06. A default `Set`, the control, read 1.07 with no change at all, and single pairs ranged from 0.70 to 1.83 ([`bench-ab.log`](runs/p5/bench-ab.log)). No row moved by more than the control did, so the table stands. A cost under about 7% would not show on that machine, and a first run of 4 pairs read 0.74 to 0.83 on all four, the control included, which the 12 pairs did not repeat.
+
 | Operation | 1 client p50 | 1 client p99 | 16 clients p50 | 16 clients p99 | Per second, 16 clients | CPUs used, 16 clients |
 | --- | --- | --- | --- | --- | --- | --- |
 | `Get`, this node owns the key | 0.5µs | 1.1µs | 0.5µs | 2.3µs | 2,410,158 | 1.91 |
@@ -515,7 +546,7 @@ The numbers are not from CI. They come from a 2-CPU container on a shared machin
 
 Each row has its own limit.
 
-- **A local `Get`** is mostly JSON. A profile puts 75% of `BenchmarkGetLocal` in `json.Unmarshal` and 20% in `Node.Get` ([`experiments.log`](runs/p5/experiments.log)). At 16 clients it used 1.91 of 2 CPUs, so the CPUs stop it.
+- **A local `Get`** is mostly JSON. A profile puts 73% of `BenchmarkGetLocal` in `json.Unmarshal` and 20% in `Node.Get` ([`get-profile.log`](runs/p5/get-profile.log)). At 16 clients it used 1.91 of 2 CPUs, so the CPUs stop it.
 - **A remote `Get`** is one round trip through two link goroutines. Every op in the job crossed the network, as `Stats.RemoteGets` confirms. With one client each hop waits for the last, so one CPU is enough. At 16 clients the five processes used 1.70 of 2 CPUs, so the machine is near its limit there too, and latency is queueing.
 - **An absent key** costs the same trip, because a miss on an owner asks the other nodes. In this job 81% of the reads crossed the network, and the rest had nobody else to ask at R=1.
 - **A default `Set`** returns before anything leaves the node, so this row times admission and not replication. The node's lock limits it. A profile puts 68% of `BenchmarkSetLocal` in `Node.write`, which holds that lock, and 23% in `json.Marshal`. At 16 clients the node used 98% of one CPU and stopped there, with the second CPU mostly idle.
@@ -523,7 +554,7 @@ Each row has its own limit.
 
 A throwaway change to a 1ms flush shows the ticker is the cause. `WriteAcks: 2` at 16 clients went from 5.46ms to 2.86ms and from 2,881 to 5,938 a second ([`experiments.log`](runs/p5/experiments.log)). It did not reach 1ms, and its p99 stayed near 5ms, so something else limits it below that, and I did not trace what. Flushing a `WriteAcks` write at once could cut this further, at the cost of smaller batches. That change is not in this PR.
 
-A node with a target that has stopped answering keeps its latency. With one peer frozen by SIGSTOP for 6s, a default `Set` of new keys held p50 at 1.6µs and p99 at 6.7µs, and the worst was 135ms. The outbox stood at 16.8 MB, its cap, and 1,537,507 writes nobody held failed with `ErrFull` while 195,860 a second succeeded. That is far past the design's reference load, and the same job with no frozen peer still refused 11,389 writes, because it outruns the links. At that rate `ErrFull` is the back-pressure working.
+A node with a target that has stopped answering keeps its latency. With one peer frozen by SIGSTOP for 6s, a default `Set` of new keys held p50 at 1.6µs and p99 at 6.7µs, and the worst was 135ms. The writes for the frozen peer filled the outbox to `MaxOutboxBytes`, and 1,537,507 writes nobody held failed with `ErrFull` while 195,860 a second succeeded. What the outbox holds at the end of the job varies by run, so only the refusals show that it reached the cap. That is far past the design's reference load, and the same job with no frozen peer still refused 11,389 writes, because it outruns the links. At that rate `ErrFull` is the back-pressure working.
 
 `Roles` allocated on every write, so `Node.write` now uses `AppendWriteSet`. The write set went from 135ns and 4 allocations to 27ns and none (`BenchmarkWriteSet`). `BenchmarkSetLocal` went from 1,826ns to 1,719ns, the medians of 7 alternating runs whose ranges overlap, and from 12 allocations to 10. A remote `Get` still calls `Roles`, where 100ns is under 1% of its round trip.
 
@@ -542,7 +573,7 @@ A node with a target that has stopped answering keeps its latency. With one peer
 | Seeds list peers and none answer | `Open` returns an error when `ctx` ends, and no `Cache` exists | Nothing to lose. The pod restarts or runs without the cache, as you choose |
 | False-dead flap | A throttled pod drops out and returns, and its share moves out and back | No loss, about 60 MB moved per flap (derived) |
 | A target at `MaxBytes` | A write some node holds drops out of the outbox, and the exchange brings it there when it has room. A write nothing else holds waits in the outbox until `MaxOutboxBytes`, and past that `Set` fails with `ErrFull` | No loss where a node holds the write, which has fewer than R copies until then. Otherwise a queued `Set` lasts until a target has room or its TTL ends, and a drain that ends first counts it in `WritesAbandoned` |
-| Bad clock | Past 5s fast, its writes are refused and counted. A drain that holds such a write takes its budget and ends with `ErrDrainIncomplete`. Under 5s, it wins more conflicts | That pod's writes |
+| Bad clock | Past 5s fast, its writes are refused and counted, and its read answers count as misses. A drain that holds such a write takes its budget and ends with `ErrDrainIncomplete`. Under 5s, it wins more conflicts | That pod's writes |
 
 Derived placement gives up some things a coordinator would provide. No node can answer "is every partition at R copies?", so you sum per-node metrics. Nothing damps a flapping pod centrally. Copies move about 1.6x to 1.9x the minimum per rollout (measured in an exploratory placement simulation that is not kept in this repo), which is about 8 MB/s across the cluster on a guessed workload of 1M keys at N=20. I accept all three to keep a rollout from deleting anything the cluster depends on.
 
@@ -612,7 +643,7 @@ Two are rules the code has had from the start, and removing either loses data in
 
 A receiver that frees a shard after comparing it refuses to acknowledge, so that an acknowledgement is always true when given. This one is a rule and not a fix. Exchanges reach this state about 2 times in 5 schedules, and with the rule removed the receiver gave each of those false acknowledgements and no schedule lost data, because the receiver's own free had earned `need` acknowledgements from other nodes, and the trace matches a model `Transfer` at the moment of the comparison.
 
-`.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes about 13 minutes on 2 CPUs ([`gates.log`](runs/p5/gates.log)).
+`.github/mutate.py` does the same for the rules below the protocol and for the public API. It removes one at a time, such as a check in the decoder or the outbox's cap, and a named test must fail. No CI job runs it, because it takes too long. The 60 mutants before this round took 13 minutes on 2 CPUs, and the 73 of this round took 127 minutes while other containers loaded the VM ([`gates.log`](runs/p5/gates.log)).
 
 [`model/README.md`](../model/README.md) names the code behind each spec action and each place the code differs from the spec.
 
@@ -622,16 +653,26 @@ A receiver that frees a shard after comparing it refuses to acknowledge, so that
 
 | Shape | Rounds | Processes replaced | Writes acknowledged | Keys lost | Keys that lagged | Slowest to catch up |
 | --- | --- | --- | --- | --- | --- | --- |
-| R=2 | 5 | 50 | 31,869 | 0 | 0 | |
-| R=2, `WriteAcks: 2`, `SecretKey` | 5 | 50 | 13,636 | 0 | 0 | |
-| R=3, `WriteAcks: 2`, surge 2 | 5 | 50 | 19,099 | 0 | 2 | 20.2s |
-| R=2, drains overlap | 5 | 50 | 29,645 | 0 | 1 | 1.2s |
-| R=3, surge 2, drains overlap | 5 | 50 | 24,092 | 0 | 5 | 17.2s |
-| R=2, drains overlap, race detector | 2 | 20 | 3,148 | 0 | 0 | |
+| R=2 | 5 | 50 | 31,916 | 0 | 0 | |
+| R=2, `WriteAcks: 2`, `SecretKey` | 5 | 50 | 10,702 | 0 | 0 | |
+| R=3, `WriteAcks: 2`, surge 2 | 5 | 50 | 18,730 | 0 | 7 | 25.3s |
+| R=1 | 5 | 50 | 32,410 | 0 | 66 | 1.8s |
+| R=2, drains overlap | 5 | 50 | 35,311 | 0 | 0 | |
+| R=3, surge 2, drains overlap | 5 | 50 | 24,090 | 0 | 5 | 9.3s |
+| R=2, drains overlap, race detector | 2 | 20 | 2,323 | 0 | 0 | |
 
-That is 121,489 acknowledged writes through 270 replacements, with no key lost, no drain relaxed or abandoned, and a median drain of 967ms, of which the leave is about 600ms ([`rollout.log`](runs/p5/rollout.log), 2 CPUs). A key that lagged had one or more replicas behind at the first read, and it caught up without help. Writes that failed were never acknowledged, so they promise nothing: the pod hung up during its drain, or a `WriteAcks: 2` write found too few holders.
+That is 155,482 acknowledged writes through 320 replacements, with no key lost, no drain relaxed or abandoned, and a median drain of 989ms, of which the leave is about 600ms ([`rollout.log`](runs/p5/rollout.log), 2 CPUs). A key that lagged read older or missing on one or more pods at the first read, and it caught up without help. Writes that failed were never acknowledged, so they promise nothing: the pod hung up during its drain, or a `WriteAcks: 2` write found too few holders.
 
-A lagged key is a replica that missed a write. A node that enters a partition's owners pulls once, and a writer whose view lags can send past it until gossip arrives. Only anti-entropy brings that replica up to date, so it can serve the older value for up to 30s. An earlier version of the check waited only 15s and failed on one such key, which is how this came to light. Offering shards to a joiner the moment it turned `Serving` did not help, because a node already `Serving` can enter the owners too ([`lag-before.log`](runs/p5/lag-before.log) has the keys, and each one reached every pod). I kept the design as it is, because the promise is eventual consistency, and made a miss on an owner ask the other nodes, so a lagging replica returns the key and not a miss.
+At R=2 and R=3, a lagged key is a replica that missed a write. A node that enters a partition's owners pulls once, and a writer whose view lags can send past it until gossip arrives. Only anti-entropy brings that replica up to date, so it can serve the older value for up to 30s. An earlier version of the check waited only 15s and failed on one such key, which is how this came to light. Offering shards to a joiner the moment it turned `Serving` did not help, because a node already `Serving` can enter the owners too ([`lag-before.log`](runs/p5/lag-before.log) has the keys, and each one reached every pod). I kept the design as it is, because the promise is eventual consistency, and made a miss on an owner ask the other nodes, so a lagging replica returns the key and not a miss.
+
+At R=1 there is no replica to be behind, and no other owner to ask. When the one owner lacks the fresh value, every pod reads a miss or the older value, so an acknowledged default write can be unreadable everywhere for a while. It shows up as a miss and not a loss, and the key comes back by itself. The R=1 row lagged in 1 round of 5. A second run lagged in 7 rounds of 12, on the same code with a debug endpoint added, while other containers loaded the VM ([`r1-lag.log`](runs/p5/r1-lag.log)). Together that is 178 lagged keys in 17 rounds, and none lost. The second run printed who held 12 lagged keys a round, which covers 82 of its 112, and it shows two reasons.
+
+- For 40 keys a `Serving` node that is not an owner held the fresh copy and the owner did not. A drain can hand a shard to any node that acknowledges, and the read order leaves out a `Serving` non-owner, so the key stays out of reach until that node's release reaches the owner.
+- For 42 keys no node held the fresh value, because the write was still in an outbox, a non-owner's for 30 and the owner's own for 12. The code keeps a write in a node's own outbox until the next flush, and for as long as its local shard is sealed. The log does not say which of those applied.
+
+The driver cannot say how long one key stayed unreadable, because it reads only after the writers stop, and a key may have gone out of reach well before that. What it times is how long after the writers stopped the last key was current on every pod. That took 1.8s in the lagged round of `rollout.log`, where a pass with nothing lagging took 0.7s to 0.9s, and 2.3s to 4.7s in `r1-lag.log`, where such a pass took 1.8s to 6.1s. On that loaded VM a pass alone can outlast the lag, so these runs bound the window only loosely.
+
+I kept the read order, and a miss does not ask every node. Asking every node would close this window, and it would charge each true miss a message to the whole cluster, to help only while a rollout runs at R=1. A caller that cannot accept this should run at R=2, whose two rows above had no lagged key in this run.
 
 ## How this design was chosen
 

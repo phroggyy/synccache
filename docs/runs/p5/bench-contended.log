@@ -1,0 +1,48 @@
+### bench at 2026-11-07T08:16:09Z code 82bbc14515d0f83bae440def02959933075a3f3e
+3
+$ /tmp/bin/demo bench -rounds=5 -seconds=3 -clients=1,16
+bench: nodes=5 cores=3 value=64B rounds=5 seconds=3
+bench: loadavg before 6.35 4.63 3.04 4/305 84
+bench: clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=1.8us     (1.4us to 2.2us) ops/s=1327607 node_cpu=94% all_cpu=100% ops=18768654 remote=0 errors=0 wrong=0
+bench: clients=1  get-remote       p50=15.7us    (15.3us to 16.1us) p99=108.6us   (74.4us to 239.2us) ops/s=46183   node_cpu=47% all_cpu=98% ops=687481 remote=687481 errors=0 wrong=0
+bench: clients=1  get-miss         p50=13.5us    (13.2us to 13.8us) p99=86.9us    (53.2us to 197.6us) ops/s=59417   node_cpu=45% all_cpu=96% ops=879262 remote=704882 errors=0 wrong=0
+bench: clients=1  set-acks-0       p50=1.3us     (1.3us to 1.4us) p99=6.6us     (6.0us to 7.4us) ops/s=194437  node_cpu=75% all_cpu=110% ops=2787813 remote=0 errors=0 wrong=0
+bench: clients=1  set-acks-1       p50=3223.6us  (2921.2us to 4266.5us) p99=7482.3us  (6786.5us to 8894.4us) ops/s=329     node_cpu=2% all_cpu=9% ops=4916 remote=0 errors=0 wrong=0
+bench: clients=1  set-acks-2       p50=5345.8us  (5222.0us to 5567.7us) p99=7915.1us  (7682.2us to 9260.1us) ops/s=199     node_cpu=2% all_cpu=9% ops=2990 remote=0 errors=0 wrong=0
+bench: clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.4us) ops/s=1419366 node_cpu=108% all_cpu=112% ops=20394982 remote=0 errors=0 wrong=0
+bench: clients=16 get-remote       p50=123.0us   (116.8us to 131.4us) p99=1009.5us  (941.4us to 2735.5us) ops/s=88611   node_cpu=54% all_cpu=105% ops=1154942 remote=1154942 errors=0 wrong=0
+bench: clients=16 get-miss         p50=84.8us    (79.5us to 88.0us) p99=1675.3us  (708.8us to 2364.9us) ops/s=97534   node_cpu=44% all_cpu=86% ops=1514770 remote=1214308 errors=0 wrong=0
+bench: clients=16 set-acks-0       p50=1.0us     (1.0us to 1.1us) p99=7.7us     (5.3us to 10.8us) ops/s=313356  node_cpu=56% all_cpu=73% ops=5868633 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-1       p50=4365.0us  (2806.7us to 4404.4us) p99=7723.1us  (7230.4us to 9504.8us) ops/s=5266    node_cpu=5% all_cpu=16% ops=77126 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-2       p50=5184.6us  (5097.1us to 5815.1us) p99=8480.5us  (7265.9us to 31168.5us) ops/s=3176    node_cpu=4% all_cpu=14% ops=45763 remote=0 errors=0 wrong=0
+bench: loadavg after 8.34 5.96 3.82 21/338 92
+exit=0
+$ /tmp/bin/demo bench -stall -seconds=6 -base-port=28000
+bench: nodes=5 cores=3 value=64B rounds=5 seconds=6
+bench: loadavg before 8.31 5.99 3.85 13/332 134
+bench: stall before   p50=1.6us     p99=42.7us    max=675125.0us  ops/s=34642   full=0 other_errors=0 queued=1 outbox=0.0MB cpu=36%
+bench: stall during   p50=1.8us     p99=26.9us    max=321396.2us  ops/s=33420   full=213773 other_errors=0 queued=34585 outbox=25.8MB cpu=51%
+exit=0
+$ go test . -run ^$ -bench=. -benchtime=1s -count=5
+goos: linux
+goarch: arm64
+pkg: github.com/phroggyy/synccache
+BenchmarkSetLocal-2   	  423902	      2743 ns/op	     797 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  403143	      2900 ns/op	     797 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  457094	      2554 ns/op	     796 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  359378	      3217 ns/op	     798 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  442786	      2987 ns/op	     797 B/op	      10 allocs/op
+BenchmarkGetLocal-2   	  938174	      1718 ns/op	     250 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	  761216	      1660 ns/op	     250 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	  742492	      1550 ns/op	     250 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	  711374	      1576 ns/op	     250 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	  717238	      1498 ns/op	     250 B/op	       5 allocs/op
+BenchmarkWriteSet-2   	25010906	        43.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	26389389	        45.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	28819671	        36.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	29444592	        39.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	29699164	        35.03 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/phroggyy/synccache	20.941s
+exit=0
+### bench done at 2026-11-07T08:19:56Z
