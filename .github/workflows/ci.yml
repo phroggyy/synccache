@@ -115,6 +115,9 @@ jobs:
           "$RUNNER_TEMP/demo" rollout -rounds=5
           "$RUNNER_TEMP/demo" rollout -rounds=5 -write-acks=2 -secret -base-port=23000
           "$RUNNER_TEMP/demo" rollout -rounds=5 -replicas=3 -write-acks=2 -surge=2 -base-port=25000
+      - name: At R=1 only the exit gate stands between a key and its loss
+        run: |
+          "$RUNNER_TEMP/demo" rollout -rounds=5 -replicas=1 -base-port=24000
       - name: Drains that overlap keep every acknowledged key
         run: |
           "$RUNNER_TEMP/demo" rollout -rounds=5 -overlap -base-port=27000
