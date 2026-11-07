@@ -8,11 +8,11 @@ This trial replaces every pod of a real Deployment, again and again, and counts 
 
 1. Writes and acknowledges 50 keys to delete later.
 2. Starts writers on 500 other keys at 100 writes a second, half through the Service and half through a random pod, and reads each key back right after its acknowledgement.
-3. Runs `kubectl rollout restart` and `kubectl rollout status`. It deletes the 50 keys during the rollout, and reads through the Service at 50 reads a second. It also sets 50 more keys through one pod and deletes each through another pod as soon as the `Set` returns, then reads each through every pod.
+3. Runs `kubectl rollout restart` and `kubectl rollout status`. It deletes the 50 keys during the rollout, and reads through the Service at 50 reads a second. It also sets 50 more keys through one pod and deletes each through another pod as soon as the `Set` returns, and deletes 50 keys that hold a value through one pod and sets each through another as soon as the `Delete` returns. It reads each of those through every pod.
 4. Waits for every old pod to go, and reads each pod's exit line from its log.
 5. Stops the writers and reads every key through the Service and through each pod. A key that lags is read again until it is current on every route, for up to 45s.
 
-A round fails if any key is lost or still behind, if any deleted key comes back, apart from a pair's in the `tie` shapes, if any drain relaxed, abandoned data, or left no exit line, if any pod restarted, or if any pod counts the wrong members. Deleted keys stay on the list, so a key that returns in a later round fails that round. A failed round stops the run, and the cluster stays up.
+A round fails if any key is lost or still behind, if any deleted key comes back, if any drain relaxed, abandoned data, or left no exit line, if any pod restarted, or if any pod counts the wrong members. The `tie` shapes count a pair whose second write lost, and go on. Deleted keys stay on the list, so a key that returns in a later round fails that round. A failed round stops the run, and the cluster stays up.
 
 ## Run it
 
@@ -34,7 +34,7 @@ bash experiments/kind-rollout/run.sh down
 | `design` | R=3, `WriteAcks: 2`, `maxSurge: 2` | 10 | The promise, on the design's settings |
 | `control` | The same | 3, with no restart | What reads see with no rollout |
 | `recreate` | The same, with a `Recreate` strategy | 1 | That the driver can see a loss. It must lose keys |
-| `tie` | R=3, no `WriteAcks`, 1,000 pairs a round | 3 | Whether a `Delete` right after a `Set` through another pod can lose. A `Set` must return fast for the two stamps to share a millisecond, and a shared clock allows nothing wider. The design says some still can, so these shapes count a pair that lost and go on |
+| `tie` | R=3, no `WriteAcks`, 1,000 pairs a round | 3 | Whether a `Delete` right after a `Set` through another pod can lose. A `Set` must return fast for the two stamps to share a millisecond, and a shared clock allows nothing wider. The design says some still can, so these shapes count a pair whose second write lost and go on |
 | `tie-steady` | The same | 3, with no restart | The same with no rollout |
 | `acks3` | R=3, `WriteAcks: 3` | 5 | What a read right after a write sees when `WriteAcks` equals R |
 | `hold` | The same as `design`, with each drain held open for 10s | 5 | What Kubernetes does while pods terminate |

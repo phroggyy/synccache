@@ -180,12 +180,19 @@ func (d *driver) conclude() {
 		fmt.Printf("%s: keys written once %s; rewritten keys %s; deleted keys %s\n", row.name, row.s.Still, row.s.Live, row.s.Deleted)
 	}
 	fmt.Printf("overlap peak-terminating=%d created-while-terminating=%d began-terminating-during-an-earlier-wave=%d began-terminating-during-an-earlier-drain=%d\n", peak, created, waves, drainWaves)
-	undone := 0
+	undone, beaten := 0, 0
 	for _, r := range d.reports {
 		undone += r.PairsUndone
+		beaten += r.SetsBeaten
 	}
-	fmt.Printf("set then delete: pairs=%d under-1ms=%d under-2ms=%d under-5ms=%d still-back-after-settle=%d window %s\n",
-		len(d.windows), under(d.windows, time.Millisecond), under(d.windows, 2*time.Millisecond), under(d.windows, 5*time.Millisecond), undone, spread(slices.Clone(d.windows)))
+	for _, pair := range []struct {
+		kind, outcome string
+		lost          int
+	}{{setThenDelete, "deletes-undone", undone}, {deleteThenSet, "sets-beaten", beaten}} {
+		w := d.windows[pair.kind]
+		fmt.Printf("pair %s: pairs=%d under-1ms=%d under-2ms=%d under-5ms=%d %s-after-settle=%d window %s\n",
+			pair.kind, len(w), under(w, time.Millisecond), under(w, 2*time.Millisecond), under(w, 5*time.Millisecond), pair.outcome, pair.lost, spread(slices.Clone(w)))
+	}
 	for _, table := range []struct {
 		title string
 		rows  map[string]*tally
