@@ -96,14 +96,14 @@ func median(sorted []time.Duration) time.Duration {
 }
 
 func (d *driver) conclude() {
-	fmt.Println("| Round | Rollout | Every old pod gone | Live keys found | Stale | Missing | Failed | Deletes acked | Deleted keys still back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |")
-	fmt.Println("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	fmt.Println("| Round | Rollout | Every old pod gone | Keys written once found | Missing | Failed | Rewritten keys found | Stale | Missing | Failed | Deletes acked | Deleted keys back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |")
+	fmt.Println("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 	var rollouts, drained, settles, start, open, sync, ready, drains, gates, quiesces, leaves, terminates, afterExit []time.Duration
 	var lead, pathStart, pathOpen, pathSync, pathProbe, gaps, tail []time.Duration
 	for _, r := range d.reports {
-		s := r.FinalService.Live
-		fmt.Printf("| %d | %s | %s | %d | %d | %d | %d | %d | %d | %d | %s | %d | %d | %d | %s | %.2f |\n",
-			r.Round, r.Rollout.Round(time.Millisecond), r.Drained.Round(time.Millisecond), s[correct], s[behind], s[missing], s[failed],
+		once, s := r.FinalService.Still, r.FinalService.Live
+		fmt.Printf("| %d | %s | %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %s | %d | %d | %d | %s | %.2f |\n",
+			r.Round, r.Rollout.Round(time.Millisecond), r.Drained.Round(time.Millisecond), once[correct], once[missing], once[failed], s[correct], s[behind], s[missing], s[failed],
 			r.DeletesAcked, r.Resurrected, r.Lagged, r.Settle.Round(time.Millisecond), r.Acked, r.Unacked, r.Overlap.Peak, r.LoadBefore, r.BusyCPUs)
 		rollouts, drained, settles = append(rollouts, r.Rollout), append(drained, r.Drained), append(settles, r.Settle)
 		lead, tail, gaps = append(lead, r.Path.Lead), append(tail, r.Path.Tail), append(gaps, r.Path.Gaps)
@@ -177,7 +177,7 @@ func (d *driver) conclude() {
 		{"last read through the Service", finalService},
 		{"last read through each pod", finalPods},
 	} {
-		fmt.Printf("%s: live keys %s; deleted keys %s\n", row.name, row.s.Live, row.s.Deleted)
+		fmt.Printf("%s: keys written once %s; rewritten keys %s; deleted keys %s\n", row.name, row.s.Still, row.s.Live, row.s.Deleted)
 	}
 	fmt.Printf("overlap peak-terminating=%d created-while-terminating=%d began-terminating-during-an-earlier-wave=%d began-terminating-during-an-earlier-drain=%d\n", peak, created, waves, drainWaves)
 	for _, table := range []struct {
