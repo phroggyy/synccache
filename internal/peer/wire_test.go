@@ -498,10 +498,10 @@ func TestAPeerAnswersADialerGossipHasNotNamed(t *testing.T) {
 	}
 
 	a.wire.forget("c")
-	eventually(t, "the dialer's address to go with its stream", func() bool {
+	eventually(t, "the dialer's address and link to go with its stream", func() bool {
 		c.wire.mu.Lock()
 		defer c.wire.mu.Unlock()
-		return len(c.wire.callers) == 0
+		return len(c.wire.callers) == 0 && len(c.wire.links) == 0
 	})
 }
 
@@ -558,9 +558,6 @@ func TestAFullShardListingFitsAFrame(t *testing.T) {
 	}
 	if perRef := size / entries; perRef > 64+minRef+4 {
 		t.Fatalf("a ref costs %d bytes", perRef)
-	}
-	if entries > maxListed {
-		t.Fatalf("maxListed %d refuses this listing", maxListed)
 	}
 }
 

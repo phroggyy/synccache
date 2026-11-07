@@ -430,6 +430,11 @@ func (w *wire) answer(raw net.Conn) {
 	w.mu.Lock()
 	delete(w.callers, caller.from)
 	w.mu.Unlock()
+	// Gossip ends the link to a member it knew. Nothing else would end one to a caller it
+	// never named, such as a joiner that died before anyone heard of it.
+	if _, ok := w.address(caller.from); !ok {
+		w.forget(caller.from)
+	}
 }
 
 // accept is the listener's half of the handshake. A dialer's first frame names who it wants,
