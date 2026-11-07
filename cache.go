@@ -246,8 +246,6 @@ func (c *Cache) shutdown(ctx context.Context, quiesce func(context.Context) erro
 	return report, errors.Join(r.Err, quiesceErr)
 }
 
-// read asks this node and then the read order. There is no quorum, so it returns the newest
-// answer it saw.
 func (c *Cache) read(ctx context.Context, table, key string) ([]byte, bool, error) {
 	value, hit, remote, err := c.node.Get(table, key)
 	if remote == nil {
@@ -259,7 +257,8 @@ func (c *Cache) read(ctx context.Context, table, key string) ([]byte, bool, erro
 }
 
 // hedge asks peers in order, moving on at each miss or after hedgeAfter. A hit ends it at once
-// unless a newer delete came first, and a delete counts as a miss that an older hit cannot undo.
+// unless a newer delete came first, so a stale replica asked first can still return a deleted
+// value. A delete counts as a miss, because a peer not yet heard from may hold a later Set.
 // With everyone asked and one miss in, a silent peer counts as a miss after one more hedgeAfter.
 // That peer may be dead and not yet declared so, and it must not cost every miss a readTimeout,
 // so a slow replica can lose to a miss. Only silence from everyone is an error.
@@ -344,8 +343,8 @@ type Stats struct {
 	// Each such write has fewer than R copies until that target has room.
 	FullTargets uint64
 	// StampsRefused counts writes refused for a stamp over 5s ahead, on either side, and read
-	// answers refused for the same reason. A rising count means a bad clock, and the cluster
-	// loses those writes.
+	// answers refused for the same reason. A rising count means a bad clock. The cluster loses
+	// those writes, and those answers read as misses.
 	StampsRefused uint64
 	// WritesNever counts writes a target can never take, which happens only while a rollout
 	// changes a table's configuration.

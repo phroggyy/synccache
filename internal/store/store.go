@@ -141,7 +141,6 @@ func (s *Store) shardOf(keyHash uint64) *Shard {
 	return s.Shard(placement.PartitionOf(keyHash))
 }
 
-// Get returns a key's live value. A delete reads as a miss here, and Lookup tells them apart.
 func (s *Store) Get(key string) ([]byte, bool) {
 	e, held := s.Lookup(key)
 	if !held || e.Kind == Delete {
@@ -150,9 +149,8 @@ func (s *Store) Get(key string) ([]byte, bool) {
 	return e.Value, true
 }
 
-// Lookup returns a key's newest entry that has not expired, which is a delete if that came last.
-// It answers from a sealed shard too, because a draining node keeps serving reads. It changes
-// nothing but LRU order, which is what lets it run beside Shard.Lacks with no node lock.
+// Lookup answers from a sealed shard too, because a draining node keeps serving reads. It must
+// change nothing but LRU order, because it runs beside Shard.Lacks with no node lock.
 func (s *Store) Lookup(key string) (Entry, bool) {
 	h := placement.KeyHash(key)
 	sh := s.shardOf(h)

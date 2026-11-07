@@ -266,7 +266,8 @@ type checked struct {
 
 // check reads every acknowledged key through every live pod. A key must come back at its acked
 // seq or a newer one. A replica that missed a write serves an older value until anti-entropy
-// repairs it, so a key that lags is read again until settle ends, and only then does it count.
+// repairs it, and at R=1 a key can wait for a release or a flush, so a key that lags is read
+// again until settle ends, and only then does it count.
 func (f *fleet) check(t *tally) (c checked, err error) {
 	pods := f.live()
 	began := time.Now()

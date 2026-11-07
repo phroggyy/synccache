@@ -425,8 +425,6 @@ func TestDeleteRemovesAKeyFromEveryReplica(t *testing.T) {
 	}
 }
 
-// A replica that has not yet applied a delete still answers with the old value, and this node
-// knows better, so it must not ask.
 func TestADeleteIsAMissOnTheDeletingNodeAtOnce(t *testing.T) {
 	ctx := background(t)
 	caches, tables := cluster(t, 2, simple[int](Replicas(2)))
@@ -452,8 +450,8 @@ func TestADeleteIsAMissOnTheDeletingNodeAtOnce(t *testing.T) {
 	}
 }
 
-// holding is a cluster of three at R=2 whose stores a test fills by hand, so that each owner
-// answers with what the test says and no flush can repair it. reader owns nothing of key.
+// holding's stores are filled by hand, so each owner answers with what the test says and no flush
+// can repair it. reader owns nothing of key.
 type holding struct {
 	key           string
 	first, second *store.Store
@@ -502,8 +500,6 @@ func TestASetNewerThanADeleteIsAHitForAThirdNode(t *testing.T) {
 	}
 }
 
-// readAfterWrite is one row of the table in docs/design.md: a write through one node, then a Get
-// through another or the same, at once.
 type readAfterWrite struct {
 	name           string
 	writer, reader *Table[int]
@@ -511,8 +507,8 @@ type readAfterWrite struct {
 	trials         int
 }
 
-// TestReadYourWrites measures what docs/design.md says about a Get right after a write, on three
-// real nodes at R=2, and fails on what it promises. Run it with -v for the counts.
+// TestReadYourWrites logs each row's stale count and fails only on rows promised fresh. Run it
+// with -v for the counts.
 func TestReadYourWrites(t *testing.T) {
 	operations := []struct {
 		name  string

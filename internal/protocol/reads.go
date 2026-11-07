@@ -36,10 +36,10 @@ type Read struct {
 }
 
 // Get answers from this node's own shard when it owns that shard, has reconciled it, and holds
-// an entry for the key. A delete ends the read there as a miss, as a value ends it as a hit.
-// Holding nothing proves little. A node that enters a write set pulls once, and a writer whose
-// view lags can still send past it, so an owner can lack a key the other owners hold until the
-// next anti-entropy pass. Every other case gets back a Read to ask the read order with.
+// an entry for the key. A delete ends the read there, because a replica that has yet to apply it
+// would bring the value back. Holding nothing proves little. A node that enters a write set pulls
+// once, and a writer whose view lags can still send past it, so an owner can lack a key the other
+// owners hold until the next anti-entropy pass.
 func (n *Node) Get(table, key string) (value []byte, hit bool, remote *Read, err error) {
 	t := n.tables[table]
 	switch {
@@ -115,8 +115,8 @@ func (n *Node) onLookup(from NodeID, m Lookup) {
 	n.cfg.Cluster.Send(from, found)
 }
 
-// onFound takes an answer only from a node the read asks. A stamp past what Store.Apply would
-// take counts as a miss, so a peer's bad clock cannot hide a value behind a delete.
+// onFound counts a stamp past what Store.Apply would take as a miss, so a peer's bad clock cannot
+// hide a value behind a delete.
 func (n *Node) onFound(from NodeID, m Found) {
 	n.reading.mu.Lock()
 	r := n.reading.open[m.Read]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Removes one rule at a time and checks that a named test fails, so a pass means something.
-Run it from the repository root with python3 .github/mutate.py. It takes about 13 minutes,
-and no CI job runs it. It rewrites and restores source files as it goes."""
+Run it from the repository root with python3 .github/mutate.py. No CI job runs it, and
+docs/design.md says why. It rewrites and restores source files as it goes."""
 import subprocess, sys
 
 P, W, N, C = "internal/protocol/exchange.go", "internal/protocol/writes.go", "internal/protocol/node.go", "internal/peer/codec.go"
