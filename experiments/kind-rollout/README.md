@@ -4,10 +4,10 @@ This trial replaces every pod of a real Deployment, again and again, and counts 
 
 ## What it does
 
-`driver/` runs inside the cluster as a Job, so it reaches the Service and each pod as a client would. For each round it does the following:
+`driver/` runs inside the cluster as a Job, so it reaches the Service and each pod as a client would. Before the first round it writes 500 keys once and never touches them again. Only a handoff can carry those keys from one generation of pods to the next, as in the Olric trial. For each round it then does the following:
 
 1. Writes and acknowledges 50 keys to delete later.
-2. Starts writers on 500 keys at 100 writes a second, half through the Service and half through a random pod, and reads each key back right after its acknowledgement.
+2. Starts writers on 500 other keys at 100 writes a second, half through the Service and half through a random pod, and reads each key back right after its acknowledgement.
 3. Runs `kubectl rollout restart` and `kubectl rollout status`. It deletes the 50 keys during the rollout, and reads through the Service at 50 reads a second.
 4. Waits for every old pod to go, and reads each pod's exit line from its log.
 5. Stops the writers and reads every key through the Service and through each pod. A key that lags is read again until it is current on every route, for up to 45s.
