@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -93,6 +95,39 @@ func TestASummaryCountsOnlyTheRoutesItPicks(t *testing.T) {
 	}
 	if service.clean() != true || pods.clean() != false {
 		t.Fatal("a summary is clean only when every answer is correct")
+	}
+}
+
+func fakePod(t *testing.T, status int) route {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	t.Cleanup(srv.Close)
+	return route{name: "pod", base: srv.URL, client: srv.Client()}
+}
+
+func TestAPairPromisesADeleteOnlyOnceTheDeleteIsAcknowledged(t *testing.T) {
+	up, down := fakePod(t, http.StatusOK), fakePod(t, http.StatusServiceUnavailable)
+	tests := []struct {
+		name          string
+		first, second route
+		promised      bool
+	}{
+		{"both acknowledged", up, up, true},
+		{"the Set failed, so the Delete never ran", down, up, false},
+		{"the Delete failed, so the key may hold either state", up, down, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newDriver(options{value: 1})
+			d.setThenDelete(tt.first, tt.second, pairPrefix+"1-0")
+			p, ok := d.truth.of(pairPrefix + "1-0")
+			if ok != tt.promised || (ok && !p.deleted) {
+				t.Fatalf("promise %+v, %v", p, ok)
+			}
+			if got := len(d.windows) == 1; got != tt.promised {
+				t.Fatalf("%d windows", len(d.windows))
+			}
+		})
 	}
 }
 
