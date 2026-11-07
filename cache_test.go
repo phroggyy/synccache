@@ -502,6 +502,105 @@ func TestASetNewerThanADeleteIsAHitForAThirdNode(t *testing.T) {
 	}
 }
 
+// readAfterWrite is one row of the table in docs/design.md: a write through one node, then a Get
+// through another or the same, at once.
+type readAfterWrite struct {
+	name           string
+	writer, reader *Table[int]
+	before, after  func()
+	trials         int
+}
+
+// TestReadYourWrites measures what docs/design.md says about a Get right after a write, on three
+// real nodes at R=2, and fails on what it promises. Run it with -v for the counts.
+func TestReadYourWrites(t *testing.T) {
+	operations := []struct {
+		name  string
+		write func(context.Context, *Table[int], string, int) error
+		fresh func(value int, ok bool, wrote int) bool
+	}{
+		{"Set",
+			func(ctx context.Context, table *Table[int], key string, i int) error { return table.Set(ctx, key, i) },
+			func(value int, ok bool, wrote int) bool { return ok && value == wrote }},
+		{"Delete",
+			func(ctx context.Context, table *Table[int], key string, _ int) error { return table.Delete(ctx, key) },
+			func(_ int, ok bool, _ int) bool { return !ok }},
+	}
+	for acks := range 3 {
+		t.Run(fmt.Sprintf("WriteAcks=%d", acks), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer cancel()
+			caches, tables := cluster(t, 3, func(int) *Table[int] {
+				return Define("t", TableConfig[int]{Replication: Replicas(2), TTL: time.Hour, WriteAcks: acks})
+			})
+			key := aKey(t, caches[2], tables[2], false)
+			part := placement.PartitionOf(placement.KeyHash(key))
+			ranked := placement.Place(caches[2].peer.View()).Roles(part, 2).Owners
+			owners := caches[:2]
+			if ranked[0] != owners[0].peer.ID() {
+				owners = []*Cache{caches[1], caches[0]}
+			}
+			second, outside := tables[slices.Index(caches, owners[1])], tables[2]
+			refuse := owners[0].tableStore("t").Shard(part)
+
+			rows := []readAfterWrite{
+				{name: "same node, in the write set", writer: second, reader: second, trials: 100},
+				{name: "same node, outside it", writer: outside, reader: outside, trials: 100},
+				{name: "second owner to a node outside", writer: second, reader: outside, trials: 100},
+			}
+			if acks == 1 {
+				rows = append(rows, readAfterWrite{
+					name: "same node, outside it, first owner refuses", writer: outside, reader: outside, trials: 20,
+					before: func() { refuse.Seal() }, after: func() { refuse.Unseal() },
+				})
+			}
+			for _, row := range rows {
+				eventually(t, "the last row's writes to land, so this row's are newer", func() bool {
+					return !slices.ContainsFunc(caches, func(c *Cache) bool { return c.Stats().Queued > 0 })
+				})
+				for _, op := range operations {
+					stale := 0
+					for i := range row.trials {
+						held := 2*i + 1
+						if err := row.writer.Set(ctx, key, held); err != nil {
+							t.Fatal(err)
+						}
+						eventually(t, "both owners to hold the older value", func() bool {
+							for _, c := range owners {
+								if v, _ := c.tableStore("t").Get(key); string(v) != strconv.Itoa(held) {
+									return false
+								}
+							}
+							return true
+						})
+						if row.before != nil {
+							row.before()
+						}
+						if err := op.write(ctx, row.writer, key, held+1); err != nil {
+							t.Fatal(err)
+						}
+						got, ok, err := row.reader.Get(ctx, key)
+						if row.after != nil {
+							row.after()
+						}
+						if err != nil {
+							t.Fatal(err)
+						}
+						if !op.fresh(got, ok, held+1) {
+							stale++
+						}
+					}
+					t.Logf("%-42s WriteAcks=%d %-6s stale %d of %d", row.name, acks, op.name, stale, row.trials)
+					promised := row.writer == row.reader && row.writer == second || acks == 2
+					if promised && stale != 0 {
+						t.Errorf("%s: %s read older data %d of %d times", row.name, op.name, stale, row.trials)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestWriteAcksHoldsSetUntilThatManyNodesHoldTheWrite(t *testing.T) {
 	ctx := background(t)
 	caches, tables := cluster(t, 3, func(int) *Table[int] {
