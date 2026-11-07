@@ -93,6 +93,42 @@ jobs:
       - name: Fuzz the wire boundary
         run: go test ./internal/peer -run '^$' -fuzz=FuzzDecode -fuzztime=60s
 
+  # The public API on real processes, and the latency docs/design.md quotes. A rollout replaces
+  # every process twice while writers run, drains through SIGTERM and Cache.Shutdown, and then
+  # reads every acknowledged key through every process.
+  rollout:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          go build -race -o "$RUNNER_TEMP/demo-race" ./cmd/synccache-demo
+          go build -o "$RUNNER_TEMP/demo" ./cmd/synccache-demo
+      - name: A rolling replacement keeps every acknowledged key
+        run: |
+          nproc
+          "$RUNNER_TEMP/demo" rollout -rounds=5
+          "$RUNNER_TEMP/demo" rollout -rounds=5 -write-acks=2 -secret -base-port=23000
+          "$RUNNER_TEMP/demo" rollout -rounds=5 -replicas=3 -write-acks=2 -surge=2 -base-port=25000
+      - name: Drains that overlap keep every acknowledged key
+        run: |
+          "$RUNNER_TEMP/demo" rollout -rounds=5 -overlap -base-port=27000
+          "$RUNNER_TEMP/demo" rollout -rounds=5 -replicas=3 -surge=2 -overlap -base-port=29000
+      - name: The same under the race detector
+        run: |
+          "$RUNNER_TEMP/demo-race" rollout -rounds=2 -overlap -rate=100 -base-port=31000
+      - name: Set and Get latency on five processes
+        run: |
+          "$RUNNER_TEMP/demo" bench -rounds=5 -seconds=3 -clients=1,16
+          "$RUNNER_TEMP/demo" bench -stall -seconds=6 -base-port=28000
+      - name: The same work on one node
+        run: go test . -run '^$' -bench=. -benchtime=1s -count=5
+
   model:
     runs-on: ubuntu-latest
     timeout-minutes: 30
