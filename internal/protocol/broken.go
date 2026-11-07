@@ -42,6 +42,9 @@ type Broken struct {
 	// ExactRefs asks for every entry the receiver does not hold byte for byte, so a sealed
 	// shard that has gone stale is sent whole on every attempt.
 	ExactRefs bool
+	// DeleteStampedAsAWrite restores the old tie: a delete and a Set in one millisecond share
+	// a stamp, Origin decides, and a delete that loses is a no-op that returns nil.
+	DeleteStampedAsAWrite bool
 }
 
 func notHeldExactly(sh *store.Shard, refs []store.Ref) []uint64 {

@@ -149,6 +149,9 @@ type Witnesses struct {
 	OutboxRefused, OutboxBypassed uint64
 	// Expired counts promises that ended with their TTL, which the timer sweep can reach.
 	Expired uint64
+	// WritesCoveredInTheirMillisecond counts acknowledged writes under a delete of their own
+	// millisecond. The model's versions have no milliseconds, and this shows a run reached it.
+	WritesCoveredInTheirMillisecond uint64
 }
 
 const (

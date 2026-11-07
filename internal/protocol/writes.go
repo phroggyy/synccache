@@ -219,7 +219,11 @@ func (n *Node) Delete(table, key string, acks int) *Write {
 func (n *Node) write(table string, e store.Entry, acks int) *Write {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	e.Version = version.Version{Stamp: n.cfg.Clock.Next(), Origin: n.cfg.Origin}
+	stamp := n.cfg.Clock.Next
+	if e.Kind == store.Delete && !n.broken.DeleteStampedAsAWrite {
+		stamp = n.cfg.Clock.NextDelete
+	}
+	e.Version = version.Version{Stamp: stamp(), Origin: n.cfg.Origin}
 	w := &Write{Version: e.Version, done: make(chan struct{}), need: acks, holders: make(map[NodeID]struct{})}
 	t := n.tables[table]
 	switch {

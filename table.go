@@ -185,6 +185,10 @@ func (t *Table[T]) Get(ctx context.Context, key string) (value T, ok bool, err e
 // A table at MaxBytes on this node returns ErrFull at the call, unless it evicts. A write this
 // node does not hold waits in the outbox for a target with room, and it returns ErrFull once
 // the outbox is at MaxOutboxBytes.
+//
+// Stamps order writes, and Delete says what a stamp can and cannot promise. A Set that returned
+// nil can still lose to a later stamp. It reads as a miss if another node's Delete in the same
+// millisecond beat it.
 func (t *Table[T]) Set(ctx context.Context, key string, value T) error {
 	c, err := t.open(ctx)
 	if err != nil {
@@ -197,8 +201,19 @@ func (t *Table[T]) Set(ctx context.Context, key string, value T) error {
 	return wait(ctx, c.node.Set(t.name, key, data, t.cfg.WriteAcks))
 }
 
-// Delete removes a key from every replica, and the delete lasts one TTL. A merge table has no
-// deletes, so it returns ErrMergeTombstone.
+// Delete writes a tombstone that lasts one TTL, and every replica applies it unless a newer stamp
+// holds the key. So nil means the delete went out, and not that the value has gone.
+//
+// A delete beats any Set of its own millisecond stamped by a node that had seen no delete of any
+// key in that millisecond. Otherwise the later stamp wins, and a clock that runs behind loses. A
+// Delete through a node behind the writer's clock can lose to the Set it followed, and the value
+// stays until its TTL ends. A Set behind a faster clock loses the same way. A second write
+// orders after a first when it goes through the node that wrote the first, through a node whose
+// Get returned the first, or through an owner the first has reached, which WriteAcks equal to R
+// promises for every owner. Otherwise only the wall clocks order it. docs/design.md has the
+// measurements.
+//
+// A merge table has no deletes, so it returns ErrMergeTombstone.
 func (t *Table[T]) Delete(ctx context.Context, key string) error {
 	c, err := t.open(ctx)
 	if err != nil {

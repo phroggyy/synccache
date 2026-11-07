@@ -7,6 +7,7 @@ import subprocess, sys
 P, W, N, C = "internal/protocol/exchange.go", "internal/protocol/writes.go", "internal/protocol/node.go", "internal/peer/codec.go"
 WIRE, FRAME, VIEW, META, PEER = "internal/peer/wire.go", "internal/peer/frame.go", "internal/peer/view.go", "internal/peer/meta.go", "internal/peer/peer.go"
 R, CACHE, TABLE, PUBLIC, STORE, ORACLE = "internal/protocol/reads.go", "cache.go", "table.go", "synccache.go", "internal/store/store.go", "internal/simcluster/oracle.go"
+VERSION = "internal/version/version.go"
 PROTO, PEERPKG, ROOT = "./internal/protocol", "./internal/peer", "."
 M = [
  ("an ack without the Lacks check", P, "if len(want) == 0 {", "if true {", PROTO, "TestReceiverAsksForWhatItLacksAndDoesNotAck"),
@@ -108,6 +109,11 @@ M = [
  ("a full target nobody counts", W, "				n.stats.FullTargets++\n", "", ROOT, "TestAWriteOnlyOneNodeCanTakeFailsWithTooFewAcksAndCounts"),
  ("Broken on the public API", PUBLIC, "	Log io.Writer\n}", "	Log    io.Writer\n	Broken protocol.Broken\n}", ROOT, "TestThePublicAPINamesNoPrivateType"),
  ("a dead pod's clock that ends a promise", ORACLE, "if pod.Live() && !o.c.now.Add(pod.skew).Before(expires) {", "if !o.c.now.Add(pod.skew).Before(expires) {", "./internal/simcluster", "TestADeadPodsClockEndsNoPromise"),
+ ("a delete stamped as a write", W, "		stamp = n.cfg.Clock.NextDelete\n", "", "./internal/simcluster", "TestADeleteBeatsASetInItsOwnMillisecond"),
+ ("a delete in the upper half of the wall clock alone", VERSION, "next := max(last+1, uint64(stampAt(c.now()))) | half", "next := max(last+1, uint64(stampAt(c.now()))|half)", "./internal/version", "TestADeleteBeatsAWriteOfItsMillisecondThatNeverSawOne"),
+ ("a delete at the top of its millisecond", VERSION, "return c.tick(deleteHalf)", "return c.tick(1<<logicalBits - 1)", "./internal/version", "TestDeletesCostAClockNoMilliseconds"),
+ ("a delete that stamps below what its clock has seen", VERSION, "next := max(last+1, uint64(stampAt(c.now()))) | half", "next := uint64(stampAt(c.now())) | half", "./internal/version", "TestWhatFollowsADeleteBeatsIt"),
+ ("any delete held covers a write", ORACLE, "	if !p.version.After(stored) {\n		return true\n	}\n	if o.c.opts.Durable > 0 {", "	if !p.version.After(stored) || deleted != (version.Version{}) {\n		return true\n	}\n	if o.c.opts.Durable > 0 {", "./internal/simcluster", "TestAnOlderDeleteCoversNothing"),
  ("rejoin that never joins", PEER, "if n, _ := p.list.Join([]string{addr}); n > 0 {", "if n := len(addr) * 0; n > 0 {", PEERPKG, "TestRejoinHealsAPartition|TestSeedsMergeTwoClustersThatNeverMet"),
  ("a Publish that moves back", PEER, "if uint32(next) <= current {", "if false {", PEERPKG, "TestPublishLeavesGossipToItsOwnGoroutine|TestAPhaseReachesPeersAndCannotMoveBack"),
  ("frames sent in the clear with a key", FRAME, "s.scratch = s.aead.Seal(s.scratch[:0], frameNonce(&s.nonce, s.frames), payload, head[:])", "s.scratch = append(s.scratch[:0], payload...)", PEERPKG, "TestPlaintextIsReadableUnlessTheClusterSecuresIt"),

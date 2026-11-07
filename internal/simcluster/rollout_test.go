@@ -75,6 +75,7 @@ func run(t *testing.T, shape func(*Schedule)) sweep {
 				total.OutboxRefused += r.OutboxRefused
 				total.OutboxBypassed += r.OutboxBypassed
 				total.Expired += r.Expired
+				total.WritesCoveredInTheirMillisecond += r.WritesCoveredInTheirMillisecond
 				mu.Unlock()
 				if r.Loss != nil {
 					t.Errorf("seed %d: %v", seed, r.Loss)
@@ -132,7 +133,8 @@ func witness(t *testing.T, total sweep) {
 	}
 	if total.GateExits == 0 || total.Releases == 0 || total.Evictions == 0 || total.Entries == 0 ||
 		total.WritesAboveEviction == 0 || total.BuriedDeletes == 0 || total.FreedSinceCompare == 0 ||
-		total.OutboxRefused == 0 || total.OutboxBypassed == 0 || total.Expired == 0 {
+		total.OutboxRefused == 0 || total.OutboxBypassed == 0 || total.Expired == 0 ||
+		total.WritesCoveredInTheirMillisecond == 0 {
 		t.Fatalf("a state the model calls a witness never came up, so these passes prove little: %+v", total)
 	}
 }

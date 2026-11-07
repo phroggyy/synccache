@@ -26,6 +26,87 @@ func TestStampLayout(t *testing.T) {
 	}
 }
 
+func TestADeleteBeatsAWriteOfItsMillisecondThatNeverSawOne(t *testing.T) {
+	tests := []struct {
+		name                        string
+		earlierWrites, earlierTicks int
+		ahead                       time.Duration
+	}{
+		{name: "both clocks fresh"},
+		{name: "the writer ticked first", earlierWrites: 5},
+		{name: "the deleter ticked first", earlierTicks: 5},
+		{name: "the writer ticked further", earlierWrites: 9, earlierTicks: 2},
+		{name: "both clocks run ahead of the wall", ahead: 3 * time.Millisecond},
+		{name: "both run ahead and the writer ticked", earlierWrites: 5, ahead: 3 * time.Millisecond},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			writer, deleter := NewClock(at(epoch)), NewClock(at(epoch))
+			if tt.ahead > 0 {
+				seen := skewed(tt.ahead).Next()
+				writer.Observe(seen)
+				deleter.Observe(seen)
+			}
+			for range tt.earlierWrites {
+				writer.Next()
+			}
+			for range tt.earlierTicks {
+				deleter.Next()
+			}
+			set, del := Version{writer.Next(), 2}, Version{deleter.NextDelete(), 1}
+			if set.Stamp.UnixMilli() != del.Stamp.UnixMilli() {
+				t.Fatalf("%+v and %+v are not in one millisecond", set, del)
+			}
+			if !del.After(set) {
+				t.Errorf("delete %+v does not beat write %+v", del, set)
+			}
+		})
+	}
+}
+
+func TestWhatFollowsADeleteBeatsIt(t *testing.T) {
+	c := NewClock(at(epoch))
+	first := Version{c.Next(), 1}
+	del := Version{c.NextDelete(), 1}
+	if !del.After(first) {
+		t.Errorf("delete %+v does not beat the write before it %+v", del, first)
+	}
+	if set := (Version{c.Next(), 1}); !set.After(del) {
+		t.Errorf("write %+v on the same clock does not beat delete %+v", set, del)
+	}
+	if again := (Version{c.NextDelete(), 1}); !again.After(del) {
+		t.Errorf("delete %+v on the same clock does not beat delete %+v", again, del)
+	}
+	follower := NewClock(at(epoch))
+	follower.Observe(del.Stamp)
+	if set := (Version{follower.Next(), 0}); !set.After(del) {
+		t.Errorf("write %+v that observed the delete does not beat %+v", set, del)
+	}
+}
+
+// Stamps are key-blind, so this is the rule's limit and not a bug in it. Say a node saw a delete
+// of k2 and wrote k1, while another saw a delete of k1 and wrote k2, all in one millisecond.
+// The rule then needs each delete below the write that saw the other, and no order has that.
+func TestAWriteThatSawAnyDeleteOfItsMillisecondRanksAmongTheDeletes(t *testing.T) {
+	other, writer, deleter := NewClock(at(epoch)), NewClock(at(epoch)), NewClock(at(epoch))
+	writer.Observe(other.NextDelete())
+	set, del := Version{writer.Next(), 2}, Version{deleter.NextDelete(), 1}
+	if !set.After(del) {
+		t.Errorf("write %+v past a delete of its millisecond should stamp past %+v", set, del)
+	}
+}
+
+func TestDeletesCostAClockNoMilliseconds(t *testing.T) {
+	c := NewClock(at(epoch))
+	for range 10_000 {
+		c.Next()
+		c.NextDelete()
+	}
+	if got, want := c.Next().UnixMilli(), epoch.UnixMilli(); got != want {
+		t.Errorf("20,000 stamps in one millisecond moved the clock from %d to %d", want, got)
+	}
+}
+
 func TestWriteThatFollowsAnotherWinsUnderSkew(t *testing.T) {
 	tests := []struct {
 		name         string

@@ -70,8 +70,8 @@ const (
 
 // Entry is one write as it crosses the store's boundary. It has no expiry field,
 // because a write's expiry is its stamp plus the table's TTL. A later write then
-// always expires later on every clock, so a tombstone outlives whatever it beat,
-// and a swept key cannot come back from a stale replica.
+// never expires earlier on any clock, so a tombstone lasts as long as whatever it
+// beat, and a swept key cannot come back from a stale replica.
 //
 // The store keeps Value without copying it, and the outbox and a link's queue keep it too,
 // so nobody may change it afterwards.
