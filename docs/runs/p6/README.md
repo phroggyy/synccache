@@ -38,7 +38,7 @@ Load is the VM's one-minute average, which the driver reads from `/proc/loadavg`
 
 `kubernetes-api.log` is what the cluster's API says about terminating pods: `kubectl explain` for the fields `docs/design.md` cites, and the feature gates the API server reported.
 
-`verify-drain.log` is `prove.py` and a clean `check.sh` from `.claude/skills/verify-drain`, run on the tree of this PR, whose `internal/` and `model/` match `85284bf`, the skill's sync commit, and `44c4eee`, which has the same `internal/` and `model/`.
+`verify-drain.log` is `prove.py` and a clean `check.sh` from `.claude/skills/verify-drain`, run on the tree of this PR, whose covered files match `85284bf`, the skill's sync commit, and `44c4eee`, which has the same `internal/` and `model/`.
 
 ## Why three runs stopped
 
