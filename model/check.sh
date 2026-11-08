@@ -6,6 +6,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
+jar="$(cd "$(dirname "$jar")" && pwd)/$(basename "$jar")"
 work="$(mktemp -d)"
 failed=0
 

@@ -70,6 +70,7 @@ The covered code matched this verification at that commit. Move it forward only 
 | A sealed shard takes no data and earns no acknowledgement | `Shard.Seal`, `Shard.receive`, `Shard.Compare`, `Shard.apply` | `broken-sealed-holder-acks`, `broken-sealed-holder-writes` | `TestSealedShardRefusesAllInboundData`, `TestCompareRefusesASealAndAFailedAdmit`, `TestRollout` |
 | Only acknowledgements earned under this seal count | `Node.seal`, `Node.unseal`, `Node.free`, `Node.endSessions`, `Node.settle` | `stray-*`, `broken-stale-receipt*`, `broken-voided-receipts` | `TestSealEndsExchangesOpenedBeforeIt`, `TestStoredReceiptTraces`, `code: an ack from an earlier seal` |
 | A draining node acknowledges nothing | `Node.admitHandoff`, `Node.admitWrite`, the table in `internal/phase/phase.go` | `broken-draining-peers-ack` | `TestReceiverActsOnlyWhileItsPhaseAndSealAllowAnAck`, `TestEveryBrokenVariantLosesData` |
+| A drain seals every shard it holds | `Node.Drain`, `Node.seal` | None. A draining node's phase refuses inbound data too, so the model sees no loss | `TestADrainKeepsExpiredEntriesItHasSealed` |
 | A drain freezes its snapshot before it hands anything off | `Node.Drain` | `broken-writes-after-snapshot` | `TestEveryBrokenVariantLosesData`, `TestRollout` |
 | A node exits only with `need` acknowledgements for every shard, an empty outbox, and quiesce done | `Input.gate`, `Need` in `internal/protocol/plan.go` | `broken-exit-without-ack`, `crash-two-write-acks-*`, `design-crash-*` | `TestEveryBrokenVariantLosesData`, `TestRollout` |
 | A handoff carries a delete under a live entry | `Shard.Read`, `Shard.held`, `Shard.shadow` | `broken-handoff-drops-delete` | `TestEveryBrokenVariantLosesData` |
@@ -107,4 +108,4 @@ The last proof ran on a tree whose covered files match the sync commit, and ever
 | The spec lets a sealed node take writes | `model` |
 | The spec lets a sealed node acknowledge | `model` |
 
-Only a unit test catches a drain that seals nothing. A draining node refuses inbound data through its phase as well as its seal, so removing the seal alone loses nothing the oracle can see. Keep that test, because it is the one check on that line.
+Only a unit test, `TestADrainKeepsExpiredEntriesItHasSealed` in `internal/protocol/outbox_test.go`, catches a drain that seals nothing. A draining node refuses inbound data through its phase as well as its seal, so removing the seal alone loses nothing the oracle can see. Keep that test, because it is the one check on that line.

@@ -760,7 +760,7 @@ Data adds to the sync and not much else. With about 30 MB a pod at R=3, `Open` t
 | Gate open, R=3, about 30 MB a pod | under 10ms, simulated | 81ms | 14ms to 1.13s | 15 | [`size-r3.log`](runs/p6/size-r3.log) |
 | Gate open, R=1, about 30 MB a pod | 0.9s, simulated | 656ms | 232ms to 2.16s | 15 | [`size-r1.log`](runs/p6/size-r1.log) |
 | The leave at N=5, R=3 | about 600ms, derived | 851ms | 345ms to 1.36s | 50 | [`design.log`](runs/p6/design.log) |
-| The whole drain, R=3, SIGTERM to `Shutdown` returning | 989ms, measured on loopback | 895ms | 398ms to 2.27s | 50 | [`design.log`](runs/p6/design.log) |
+| The whole drain, R=3, SIGTERM to `Shutdown` returning | 990ms, measured on loopback | 895ms | 398ms to 2.27s | 50 | [`design.log`](runs/p6/design.log) |
 | The whole drain, `Recreate`, nobody to hand off to | 25s and up to 3s more | 25.5s | 13.1s to 26.1s | 5 | [`recreate.log`](runs/p6/recreate.log) |
 
 The leave limits a small pod's drain, and the data does not. The gate took 7% of the median drain at R=3, and the leave took the rest. Why the leave runs above its derived 600ms I did not trace. It took 583ms and 506ms in the two 30 MB runs, which wrote 20 keys a second and not 100, and that may be the reason (a guess).

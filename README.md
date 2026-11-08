@@ -153,7 +153,7 @@ readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 1 }
 
 Never use a `Recreate` strategy or scale to zero. No design without a disk survives every pod dying at once.
 
-`Shutdown` stops your HTTP server at once, and the Service keeps routing to the pod for a moment longer. On kind, 187 of 4,007 reads through a Service failed during rollouts, nearly all with a refused connection. None missed. A 5s `preStop` sleep took that to 0 of 2,904. If you add one, add its length to `terminationGracePeriodSeconds`.
+`Shutdown` stops your HTTP server at once, and the Service keeps routing to the pod for a moment longer. On kind, 187 of 4,007 reads through a Service failed during rollouts, nearly all with a refused connection. None missed. A 5s `preStop` sleep took that to 0 of 2,904. Add one if you serve reads through a Service, and add its length to `terminationGracePeriodSeconds`.
 
 Ten rollouts of five pods on kind at R=3 and `WriteAcks: 2` kept 500 keys written once before the first of them, read through the Service and every pod after each one. A rollout took a median of 14.9s on a starved VM, and most of that was Kubernetes starting pods. [The design](docs/design.md#what-kubernetes-adds) has the numbers, and [`experiments/kind-rollout`](experiments/kind-rollout) reruns them. On the same cluster, a `Set` through another pod right after an acknowledged `Delete` read as a miss on every pod 5 times in 1,348 at `WriteAcks: 2`, as the table above says it can, and 0 times in 1,596 with 3ms between the two. Write both through the same pod when the order matters.
 

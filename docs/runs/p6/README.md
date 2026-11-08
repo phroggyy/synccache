@@ -7,7 +7,7 @@ GitHub Actions refused every job while this PR was built, so these logs come fro
 The logs ran on `feat/api` at `44c4eee`, which lets a delete win a tie with a `Set` in its own millisecond. `git diff 44c4eee 85284bf -- '*.go'` changes comments only. The logs ran at four commits. A tag keeps three of them on the remote: `p6-trial-first` is `0d49ec8`, `p6-trial-rerun` is `0b829e0`, and `p6-before-fix` is `081bdcf`. The fourth, `d08896e`, is on this branch. Rebased onto `85284bf`, `0b829e0` became `26932b8`, and `git diff 0b829e0 26932b8 -- cmd experiments internal model` is empty.
 
 - `0d49ec8` ran every shape first.
-- `0b829e0` reran the shapes that stopped on a pair, and ran the two 30 MB shapes. It changes only `run.sh`: every shape counts a pair whose second write lost instead of stopping on it, and each log's header gives the driver's flags. `git diff 0d49ec8 0b829e0 -- cmd experiments/kind-rollout/driver` is empty, so the pods and the driver ran the same binaries.
+- `0b829e0` reran the shapes that stopped on a pair, and ran the two 30 MB shapes. It changes only `run.sh` and its README: every shape counts a pair whose second write lost instead of stopping on it, and each log's header gives the driver's flags. `git diff 0d49ec8 0b829e0 -- cmd experiments/kind-rollout/driver` is empty, so the pods and the driver ran the same binaries.
 - `d08896e` ran only `gap.log`. It adds the driver's `-pair-gap` flag and the `gap` shape, and `git diff 0b829e0 d08896e -- cmd internal` is empty.
 - `081bdcf` is the same driver on the base before the fix, `6ef9802`. `git diff 081bdcf 0d49ec8 -- cmd experiments` is empty. It ran only `tie-steady-before.log`, to show the driver can see the bug the fix removes.
 
@@ -38,7 +38,7 @@ Load is the VM's one-minute average, which the driver reads from `/proc/loadavg`
 
 `kubernetes-api.log` is what the cluster's API says about terminating pods: `kubectl explain` for the fields `docs/design.md` cites, and the feature gates the API server reported.
 
-`verify-drain.log` is `prove.py` and a clean `check.sh` from `.claude/skills/verify-drain`, run on the tree of this PR, whose `internal/` and `model/` match `44c4eee`, the skill's sync commit.
+`verify-drain.log` is `prove.py` and a clean `check.sh` from `.claude/skills/verify-drain`, run on the tree of this PR, whose `internal/` and `model/` match `85284bf`, the skill's sync commit, and `44c4eee`, which has the same `internal/` and `model/`.
 
 ## Why three runs stopped
 
