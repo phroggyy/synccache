@@ -1,0 +1,229 @@
+### A/B at 2026-11-07T17:25:07Z: base b3961d8, head 82bbc14515d0f83bae440def02959933075a3f3e, alternating, on one VM under the same load
+== base pass 1 load 10.69 10.89 8.99
+base clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=2.9us     (2.5us to 2.9us) ops/s=390513  node_cpu=36% all_cpu=43% ops=1308042 remote=0 errors=0 wrong=0
+base clients=1  get-remote       p50=24.3us    (19.5us to 24.3us) p99=2123.2us  (1257.5us to 2123.2us) ops/s=12196   node_cpu=16% all_cpu=37% ops=41904 remote=41904 errors=0 wrong=0
+base clients=1  get-miss         p50=15.2us    (15.2us to 15.2us) p99=1093.6us  (1079.4us to 1093.6us) ops/s=18350   node_cpu=17% all_cpu=45% ops=72917 remote=57952 errors=0 wrong=0
+base clients=1  set-acks-0       p50=1.5us     (1.4us to 1.5us) p99=15.3us    (10.5us to 15.3us) ops/s=64046   node_cpu=28% all_cpu=45% ops=218825 remote=0 errors=0 wrong=0
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.6us     (2.5us to 2.6us) ops/s=474760  node_cpu=40% all_cpu=43% ops=1657951 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=191.2us   (176.9us to 191.2us) p99=7740.5us  (3875.3us to 7740.5us) ops/s=29659   node_cpu=21% all_cpu=45% ops=97465 remote=97465 errors=0 wrong=0
+base clients=16 get-miss         p50=122.0us   (109.8us to 122.0us) p99=5225.9us  (3435.1us to 5225.9us) ops/s=37783   node_cpu=20% all_cpu=42% ops=132176 remote=105065 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=1708.1us  (29.6us to 1708.1us) ops/s=194082  node_cpu=40% all_cpu=53% ops=663029 remote=0 errors=0 wrong=0
+== head pass 1 load 13.26 11.47 9.30
+head clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=2.4us     (2.2us to 2.4us) ops/s=431778  node_cpu=36% all_cpu=42% ops=1729245 remote=0 errors=0 wrong=0
+head clients=1  get-remote       p50=18.7us    (17.0us to 18.7us) p99=1209.8us  (1096.3us to 1209.8us) ops/s=17012   node_cpu=19% all_cpu=44% ops=59276 remote=59276 errors=0 wrong=0
+head clients=1  get-miss         p50=15.6us    (15.5us to 15.6us) p99=1110.3us  (1097.3us to 1110.3us) ops/s=17199   node_cpu=19% all_cpu=46% ops=66728 remote=54484 errors=0 wrong=0
+head clients=1  set-acks-0       p50=1.5us     (1.4us to 1.5us) p99=24.4us    (12.7us to 24.4us) ops/s=47030   node_cpu=25% all_cpu=44% ops=161406 remote=0 errors=0 wrong=0
+head clients=16 get-local        p50=0.7us     (0.6us to 0.7us) p99=6.0us     (3.4us to 6.0us) ops/s=297400  node_cpu=42% all_cpu=47% ops=954883 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=178.9us   (178.5us to 178.9us) p99=15977.7us (14604.7us to 15977.7us) ops/s=15616   node_cpu=22% all_cpu=48% ops=61061 remote=61061 errors=0 wrong=0
+head clients=16 get-miss         p50=109.7us   (103.4us to 109.7us) p99=15336.7us (14123.4us to 15336.7us) ops/s=19435   node_cpu=22% all_cpu=51% ops=72462 remote=59162 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=3224.3us  (2959.6us to 3224.3us) ops/s=84882   node_cpu=31% all_cpu=52% ops=341673 remote=0 errors=0 wrong=0
+== base pass 2 load 13.92 11.94 9.58
+base clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=2.6us     (2.5us to 2.6us) ops/s=386132  node_cpu=38% all_cpu=42% ops=1490491 remote=0 errors=0 wrong=0
+base clients=1  get-remote       p50=22.7us    (22.1us to 22.7us) p99=3690.0us  (2476.6us to 3690.0us) ops/s=6416    node_cpu=15% all_cpu=36% ops=22020 remote=22020 errors=0 wrong=0
+base clients=1  get-miss         p50=15.8us    (14.9us to 15.8us) p99=2030.4us  (1784.9us to 2030.4us) ops/s=11894   node_cpu=15% all_cpu=39% ops=43207 remote=33725 errors=0 wrong=0
+base clients=1  set-acks-0       p50=1.6us     (1.5us to 1.6us) p99=16.1us    (11.5us to 16.1us) ops/s=54269   node_cpu=26% all_cpu=46% ops=179768 remote=0 errors=0 wrong=0
+base clients=16 get-local        p50=0.7us     (0.7us to 0.7us) p99=8.7us     (4.6us to 8.7us) ops/s=262975  node_cpu=37% all_cpu=44% ops=821185 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=253.8us   (192.4us to 253.8us) p99=21432.5us (8683.6us to 21432.5us) ops/s=20298   node_cpu=22% all_cpu=47% ops=55184 remote=55184 errors=0 wrong=0
+base clients=16 get-miss         p50=124.0us   (97.8us to 124.0us) p99=10901.5us (5213.1us to 10901.5us) ops/s=37214   node_cpu=24% all_cpu=52% ops=113817 remote=88830 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=2807.6us  (357.0us to 2807.6us) ops/s=91535   node_cpu=28% all_cpu=44% ops=339507 remote=0 errors=0 wrong=0
+== head pass 2 load 14.27 12.41 9.88
+head clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=3.4us     (2.8us to 3.4us) ops/s=285717  node_cpu=33% all_cpu=41% ops=1008279 remote=0 errors=0 wrong=0
+head clients=1  get-remote       p50=23.0us    (20.8us to 23.0us) p99=2237.9us  (1534.3us to 2237.9us) ops/s=13089   node_cpu=22% all_cpu=48% ops=42324 remote=42324 errors=0 wrong=0
+head clients=1  get-miss         p50=19.6us    (16.0us to 19.6us) p99=2004.1us  (1444.1us to 2004.1us) ops/s=12446   node_cpu=15% all_cpu=39% ops=44593 remote=35221 errors=0 wrong=0
+head clients=1  set-acks-0       p50=1.5us     (1.4us to 1.5us) p99=18.0us    (11.2us to 18.0us) ops/s=59497   node_cpu=29% all_cpu=46% ops=180984 remote=0 errors=0 wrong=0
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=3.5us     (3.0us to 3.5us) ops/s=348342  node_cpu=39% all_cpu=46% ops=1303894 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=222.0us   (201.6us to 222.0us) p99=11794.0us (8384.2us to 11794.0us) ops/s=19720   node_cpu=21% all_cpu=45% ops=68283 remote=68283 errors=0 wrong=0
+head clients=16 get-miss         p50=113.7us   (107.7us to 113.7us) p99=10735.5us (6454.7us to 10735.5us) ops/s=30644   node_cpu=21% all_cpu=45% ops=101611 remote=80245 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=2701.7us  (2609.5us to 2701.7us) ops/s=82350   node_cpu=26% all_cpu=49% ops=309352 remote=0 errors=0 wrong=0
+== base pass 3 load 16.09 13.28 10.34
+base clients=1  get-local        p50=0.6us     (0.5us to 0.6us) p99=4.2us     (2.9us to 4.2us) ops/s=365248  node_cpu=40% all_cpu=49% ops=1252805 remote=0 errors=0 wrong=0
+base clients=1  get-remote       p50=20.5us    (19.6us to 20.5us) p99=1850.7us  (1834.8us to 1850.7us) ops/s=10592   node_cpu=20% all_cpu=49% ops=38572 remote=38572 errors=0 wrong=0
+base clients=1  get-miss         p50=16.8us    (15.2us to 16.8us) p99=2040.7us  (1249.6us to 2040.7us) ops/s=12108   node_cpu=18% all_cpu=46% ops=43898 remote=35583 errors=0 wrong=0
+base clients=1  set-acks-0       p50=1.4us     (1.4us to 1.4us) p99=15.5us    (9.9us to 15.5us) ops/s=56529   node_cpu=31% all_cpu=51% ops=206143 remote=0 errors=0 wrong=0
+base clients=16 get-local        p50=0.7us     (0.6us to 0.7us) p99=4.8us     (4.0us to 4.8us) ops/s=307164  node_cpu=41% all_cpu=48% ops=1006708 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=241.4us   (185.0us to 241.4us) p99=10883.6us (10853.2us to 10883.6us) ops/s=18741   node_cpu=18% all_cpu=42% ops=65351 remote=65351 errors=0 wrong=0
+base clients=16 get-miss         p50=119.7us   (115.0us to 119.7us) p99=6503.2us  (6001.5us to 6503.2us) ops/s=30996   node_cpu=21% all_cpu=46% ops=118403 remote=95980 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=1611.7us  (236.0us to 1611.7us) ops/s=115455  node_cpu=26% all_cpu=39% ops=445822 remote=0 errors=0 wrong=0
+== head pass 3 load 14.27 13.18 10.48
+head clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=3.6us     (2.7us to 3.6us) ops/s=279641  node_cpu=29% all_cpu=37% ops=909388 remote=0 errors=0 wrong=0
+head clients=1  get-remote       p50=25.5us    (22.2us to 25.5us) p99=5131.0us  (2626.5us to 5131.0us) ops/s=7643    node_cpu=15% all_cpu=36% ops=23296 remote=23296 errors=0 wrong=0
+head clients=1  get-miss         p50=19.2us    (17.6us to 19.2us) p99=2719.4us  (1960.9us to 2719.4us) ops/s=9528    node_cpu=17% all_cpu=41% ops=33597 remote=27048 errors=0 wrong=0
+head clients=1  set-acks-0       p50=1.6us     (1.5us to 1.6us) p99=22.7us    (20.2us to 22.7us) ops/s=37349   node_cpu=27% all_cpu=46% ops=142885 remote=0 errors=0 wrong=0
+head clients=16 get-local        p50=0.7us     (0.6us to 0.7us) p99=5.2us     (4.8us to 5.2us) ops/s=218939  node_cpu=31% all_cpu=41% ops=853738 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=282.7us   (217.6us to 282.7us) p99=15467.4us (8461.5us to 15467.4us) ops/s=17297   node_cpu=17% all_cpu=45% ops=54830 remote=54830 errors=0 wrong=0
+head clients=16 get-miss         p50=120.2us   (117.5us to 120.2us) p99=8788.7us  (6987.9us to 8788.7us) ops/s=27566   node_cpu=20% all_cpu=46% ops=106739 remote=85949 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=3667.3us  (1481.5us to 3667.3us) ops/s=105902  node_cpu=28% all_cpu=43% ops=407160 remote=0 errors=0 wrong=0
+== base pass 4 load 15.22 13.61 10.79
+base clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=2.7us     (2.5us to 2.7us) ops/s=398332  node_cpu=41% all_cpu=48% ops=1508624 remote=0 errors=0 wrong=0
+base clients=1  get-remote       p50=20.9us    (18.1us to 20.9us) p99=1886.0us  (1853.3us to 1886.0us) ops/s=11267   node_cpu=18% all_cpu=43% ops=43766 remote=43766 errors=0 wrong=0
+base clients=1  get-miss         p50=18.3us    (15.7us to 18.3us) p99=1636.7us  (1433.2us to 1636.7us) ops/s=14702   node_cpu=21% all_cpu=50% ops=57545 remote=45992 errors=0 wrong=0
+base clients=1  set-acks-0       p50=1.5us     (1.4us to 1.5us) p99=17.3us    (13.9us to 17.3us) ops/s=54255   node_cpu=30% all_cpu=52% ops=213565 remote=0 errors=0 wrong=0
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=3.1us     (2.3us to 3.1us) ops/s=524303  node_cpu=40% all_cpu=46% ops=1659712 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=171.5us   (149.8us to 171.5us) p99=4342.0us  (3408.4us to 4342.0us) ops/s=34749   node_cpu=26% all_cpu=49% ops=128042 remote=128042 errors=0 wrong=0
+base clients=16 get-miss         p50=111.7us   (102.1us to 111.7us) p99=4115.8us  (3261.3us to 4115.8us) ops/s=40726   node_cpu=22% all_cpu=46% ops=158552 remote=126575 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=759.6us   (17.4us to 759.6us) ops/s=143233  node_cpu=29% all_cpu=41% ops=571155 remote=0 errors=0 wrong=0
+== head pass 4 load 14.99 13.84 11.04
+head clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.2us to 2.3us) ops/s=519865  node_cpu=41% all_cpu=45% ops=1707960 remote=0 errors=0 wrong=0
+head clients=1  get-remote       p50=18.1us    (17.1us to 18.1us) p99=1817.6us  (1726.0us to 1817.6us) ops/s=13342   node_cpu=18% all_cpu=41% ops=50919 remote=50919 errors=0 wrong=0
+head clients=1  get-miss         p50=14.3us    (14.2us to 14.3us) p99=1087.3us  (897.7us to 1087.3us) ops/s=29440   node_cpu=23% all_cpu=47% ops=99566 remote=81011 errors=0 wrong=0
+head clients=1  set-acks-0       p50=1.5us     (1.5us to 1.5us) p99=10.7us    (9.5us to 10.7us) ops/s=58992   node_cpu=27% all_cpu=42% ops=232122 remote=0 errors=0 wrong=0
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.9us     (2.6us to 2.9us) ops/s=543496  node_cpu=46% all_cpu=50% ops=1929448 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=179.9us   (140.5us to 179.9us) p99=5136.8us  (3539.3us to 5136.8us) ops/s=36965   node_cpu=24% all_cpu=48% ops=122573 remote=122573 errors=0 wrong=0
+head clients=16 get-miss         p50=118.9us   (115.2us to 118.9us) p99=4748.0us  (3190.4us to 4748.0us) ops/s=40146   node_cpu=22% all_cpu=44% ops=143875 remote=117068 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.2us     (1.1us to 1.2us) p99=1192.9us  (88.7us to 1192.9us) ops/s=150976  node_cpu=29% all_cpu=40% ops=510333 remote=0 errors=0 wrong=0
+base BenchmarkSetLocal-2   	  362383	      4203 ns/op	     800 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  862761	      2132 ns/op	     251 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  312696	      3753 ns/op	     799 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  573655	      2093 ns/op	     251 B/op	       5 allocs/op
+base BenchmarkSetLocal-2   	  354801	      2972 ns/op	     797 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  693658	      2585 ns/op	     252 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  269224	      4181 ns/op	     800 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  588703	      1991 ns/op	     251 B/op	       5 allocs/op
+base BenchmarkSetLocal-2   	  273206	      4302 ns/op	     800 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  700930	      3487 ns/op	     253 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  307158	      3685 ns/op	     799 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  680814	      1899 ns/op	     251 B/op	       5 allocs/op
+base BenchmarkSetLocal-2   	  329234	      3917 ns/op	     799 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  495480	      2159 ns/op	     251 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  308515	      3820 ns/op	     799 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  679905	      1892 ns/op	     251 B/op	       5 allocs/op
+base BenchmarkSetLocal-2   	  413154	      3535 ns/op	     798 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  467601	      2640 ns/op	     252 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  298818	      3520 ns/op	     798 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  474780	      2263 ns/op	     251 B/op	       5 allocs/op
+base BenchmarkSetLocal-2   	  345501	      3321 ns/op	     798 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  780202	      2760 ns/op	     252 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  313756	      3899 ns/op	     799 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  434338	      2738 ns/op	     252 B/op	       5 allocs/op
+base BenchmarkSetLocal-2   	  310635	      3977 ns/op	     799 B/op	      10 allocs/op
+base BenchmarkGetLocal-2   	  689898	      2645 ns/op	     252 B/op	       5 allocs/op
+head BenchmarkSetLocal-2   	  287085	      5558 ns/op	     802 B/op	      10 allocs/op
+head BenchmarkGetLocal-2   	  586422	      2678 ns/op	     252 B/op	       5 allocs/op
+### A/B done at 2026-11-07T17:33:23Z
+
+### paired A/B at 2026-11-07T17:34:21Z: base b3961d8, head 82bbc14515d0f83bae440def02959933075a3f3e, 12 pairs, order alternates so drift cancels
+== base pair 1 load 12.21 13.30 11.29
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.4us     (2.4us to 2.4us) ops/s=511401  node_cpu=41% all_cpu=43% ops=1034155 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=145.3us   (145.3us to 145.3us) p99=3879.9us  (3879.9us to 3879.9us) ops/s=35716   node_cpu=23% all_cpu=44% ops=71585 remote=71585 errors=0 wrong=0
+base clients=16 get-miss         p50=97.4us    (97.4us to 97.4us) p99=3540.3us  (3540.3us to 3540.3us) ops/s=43034   node_cpu=19% all_cpu=39% ops=86141 remote=67918 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=11.7us    (11.7us to 11.7us) ops/s=182081  node_cpu=32% all_cpu=42% ops=366355 remote=0 errors=0 wrong=0
+== head pair 1 load 12.31 13.27 11.31
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.4us     (2.4us to 2.4us) ops/s=526998  node_cpu=41% all_cpu=43% ops=1069123 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=153.6us   (153.6us to 153.6us) p99=3160.6us  (3160.6us to 3160.6us) ops/s=38348   node_cpu=24% all_cpu=48% ops=76726 remote=76726 errors=0 wrong=0
+head clients=16 get-miss         p50=101.8us   (101.8us to 101.8us) p99=4652.7us  (4652.7us to 4652.7us) ops/s=37011   node_cpu=17% all_cpu=35% ops=74054 remote=59604 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=72.6us    (72.6us to 72.6us) ops/s=165901  node_cpu=31% all_cpu=42% ops=333630 remote=0 errors=0 wrong=0
+== head pair 2 load 13.26 13.44 11.39
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.4us     (2.4us to 2.4us) ops/s=537164  node_cpu=42% all_cpu=43% ops=1094139 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=163.5us   (163.5us to 163.5us) p99=3782.6us  (3782.6us to 3782.6us) ops/s=29745   node_cpu=19% all_cpu=40% ops=59524 remote=59524 errors=0 wrong=0
+head clients=16 get-miss         p50=94.3us    (94.3us to 94.3us) p99=2577.0us  (2577.0us to 2577.0us) ops/s=60967   node_cpu=26% all_cpu=52% ops=122049 remote=95957 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=9.6us     (9.6us to 9.6us) ops/s=259310  node_cpu=44% all_cpu=54% ops=523130 remote=0 errors=0 wrong=0
+== base pair 2 load 15.14 13.83 11.56
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.9us     (2.9us to 2.9us) ops/s=550307  node_cpu=44% all_cpu=44% ops=1117444 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=151.1us   (151.1us to 151.1us) p99=3641.7us  (3641.7us to 3641.7us) ops/s=37895   node_cpu=23% all_cpu=42% ops=76277 remote=76277 errors=0 wrong=0
+base clients=16 get-miss         p50=105.4us   (105.4us to 105.4us) p99=3138.7us  (3138.7us to 3138.7us) ops/s=42563   node_cpu=19% all_cpu=39% ops=85176 remote=71145 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=10.0us    (10.0us to 10.0us) ops/s=231267  node_cpu=40% all_cpu=51% ops=467443 remote=0 errors=0 wrong=0
+== base pair 3 load 15.27 13.93 11.63
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.4us     (2.4us to 2.4us) ops/s=479394  node_cpu=38% all_cpu=38% ops=974293 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=165.1us   (165.1us to 165.1us) p99=3657.7us  (3657.7us to 3657.7us) ops/s=30086   node_cpu=19% all_cpu=37% ops=60183 remote=60183 errors=0 wrong=0
+base clients=16 get-miss         p50=99.7us    (99.7us to 99.7us) p99=3118.2us  (3118.2us to 3118.2us) ops/s=41707   node_cpu=19% all_cpu=39% ops=83457 remote=65911 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=65.4us    (65.4us to 65.4us) ops/s=170236  node_cpu=30% all_cpu=39% ops=342769 remote=0 errors=0 wrong=0
+== head pair 3 load 14.78 13.90 11.65
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=546853  node_cpu=41% all_cpu=41% ops=1112602 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=149.4us   (149.4us to 149.4us) p99=4123.7us  (4123.7us to 4123.7us) ops/s=28772   node_cpu=18% all_cpu=35% ops=57630 remote=57630 errors=0 wrong=0
+head clients=16 get-miss         p50=100.6us   (100.6us to 100.6us) p99=3470.2us  (3470.2us to 3470.2us) ops/s=39598   node_cpu=19% all_cpu=41% ops=79220 remote=62310 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=9.2us     (9.2us to 9.2us) ops/s=217935  node_cpu=37% all_cpu=46% ops=440302 remote=0 errors=0 wrong=0
+== head pair 4 load 15.25 14.03 11.72
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=573831  node_cpu=42% all_cpu=45% ops=1163118 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=155.9us   (155.9us to 155.9us) p99=3504.2us  (3504.2us to 3504.2us) ops/s=31166   node_cpu=19% all_cpu=40% ops=62459 remote=62459 errors=0 wrong=0
+head clients=16 get-miss         p50=98.7us    (98.7us to 98.7us) p99=3068.9us  (3068.9us to 3068.9us) ops/s=45973   node_cpu=21% all_cpu=39% ops=92011 remote=73917 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=12.0us    (12.0us to 12.0us) ops/s=160849  node_cpu=28% all_cpu=35% ops=325589 remote=0 errors=0 wrong=0
+== base pair 4 load 15.40 14.12 11.79
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=691693  node_cpu=51% all_cpu=52% ops=1394686 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=136.5us   (136.5us to 136.5us) p99=2579.0us  (2579.0us to 2579.0us) ops/s=42744   node_cpu=25% all_cpu=50% ops=85536 remote=85536 errors=0 wrong=0
+base clients=16 get-miss         p50=91.5us    (91.5us to 91.5us) p99=3255.1us  (3255.1us to 3255.1us) ops/s=49890   node_cpu=21% all_cpu=42% ops=99797 remote=78347 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=11.3us    (11.3us to 11.3us) ops/s=217073  node_cpu=41% all_cpu=52% ops=437390 remote=0 errors=0 wrong=0
+== base pair 5 load 14.52 13.99 11.78
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.3us to 2.3us) ops/s=541279  node_cpu=42% all_cpu=45% ops=1089462 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=147.8us   (147.8us to 147.8us) p99=3562.8us  (3562.8us to 3562.8us) ops/s=34723   node_cpu=22% all_cpu=41% ops=69688 remote=69688 errors=0 wrong=0
+base clients=16 get-miss         p50=97.1us    (97.1us to 97.1us) p99=2843.6us  (2843.6us to 2843.6us) ops/s=51092   node_cpu=23% all_cpu=46% ops=102258 remote=81573 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=11.5us    (11.5us to 11.5us) ops/s=213588  node_cpu=37% all_cpu=47% ops=431755 remote=0 errors=0 wrong=0
+== head pair 5 load 13.94 13.90 11.79
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=705542  node_cpu=53% all_cpu=55% ops=1423939 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=132.2us   (132.2us to 132.2us) p99=2829.5us  (2829.5us to 2829.5us) ops/s=44845   node_cpu=26% all_cpu=48% ops=89708 remote=89708 errors=0 wrong=0
+head clients=16 get-miss         p50=99.0us    (99.0us to 99.0us) p99=2555.3us  (2555.3us to 2555.3us) ops/s=54133   node_cpu=23% all_cpu=48% ops=108279 remote=87496 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=7.8us     (7.8us to 7.8us) ops/s=276226  node_cpu=46% all_cpu=56% ops=559174 remote=0 errors=0 wrong=0
+== head pair 6 load 13.46 13.80 11.79
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.3us to 2.3us) ops/s=842022  node_cpu=65% all_cpu=65% ops=1708112 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=123.0us   (123.0us to 123.0us) p99=2245.2us  (2245.2us to 2245.2us) ops/s=60095   node_cpu=35% all_cpu=63% ops=120336 remote=120336 errors=0 wrong=0
+head clients=16 get-miss         p50=93.1us    (93.1us to 93.1us) p99=2277.9us  (2277.9us to 2277.9us) ops/s=75843   node_cpu=32% all_cpu=61% ops=151934 remote=123169 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=10.6us    (10.6us to 10.6us) ops/s=208390  node_cpu=36% all_cpu=46% ops=422171 remote=0 errors=0 wrong=0
+== base pair 6 load 13.07 13.71 11.78
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=655467  node_cpu=48% all_cpu=50% ops=1329827 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=150.1us   (150.1us to 150.1us) p99=3407.8us  (3407.8us to 3407.8us) ops/s=32833   node_cpu=20% all_cpu=40% ops=65689 remote=65689 errors=0 wrong=0
+base clients=16 get-miss         p50=92.0us    (92.0us to 92.0us) p99=2514.6us  (2514.6us to 2514.6us) ops/s=55898   node_cpu=24% all_cpu=49% ops=111809 remote=89474 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=8.8us     (8.8us to 8.8us) ops/s=208658  node_cpu=36% all_cpu=47% ops=419698 remote=0 errors=0 wrong=0
+== base pair 7 load 12.74 13.61 11.78
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.8us     (2.8us to 2.8us) ops/s=566124  node_cpu=47% all_cpu=49% ops=1154692 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=124.9us   (124.9us to 124.9us) p99=2461.7us  (2461.7us to 2461.7us) ops/s=52599   node_cpu=30% all_cpu=58% ops=105219 remote=105219 errors=0 wrong=0
+base clients=16 get-miss         p50=82.9us    (82.9us to 82.9us) p99=2225.6us  (2225.6us to 2225.6us) ops/s=80111   node_cpu=33% all_cpu=63% ops=160477 remote=129618 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=8.8us     (8.8us to 8.8us) ops/s=280980  node_cpu=48% all_cpu=59% ops=565727 remote=0 errors=0 wrong=0
+== head pair 7 load 12.85 13.58 11.80
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.3us to 2.3us) ops/s=678000  node_cpu=51% all_cpu=51% ops=1376925 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=142.6us   (142.6us to 142.6us) p99=3046.7us  (3046.7us to 3046.7us) ops/s=37326   node_cpu=23% all_cpu=44% ops=74661 remote=74661 errors=0 wrong=0
+head clients=16 get-miss         p50=87.1us    (87.1us to 87.1us) p99=2160.0us  (2160.0us to 2160.0us) ops/s=81012   node_cpu=35% all_cpu=59% ops=162110 remote=132903 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=9.5us     (9.5us to 9.5us) ops/s=195651  node_cpu=34% all_cpu=44% ops=398123 remote=0 errors=0 wrong=0
+== head pair 8 load 12.11 13.38 11.77
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.1us     (2.1us to 2.1us) ops/s=615927  node_cpu=43% all_cpu=44% ops=1241748 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=138.7us   (138.7us to 138.7us) p99=2873.9us  (2873.9us to 2873.9us) ops/s=41341   node_cpu=25% all_cpu=46% ops=82721 remote=82721 errors=0 wrong=0
+head clients=16 get-miss         p50=86.6us    (86.6us to 86.6us) p99=2452.8us  (2452.8us to 2452.8us) ops/s=63995   node_cpu=27% all_cpu=52% ops=128070 remote=99116 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=7.0us     (7.0us to 7.0us) ops/s=298111  node_cpu=48% all_cpu=59% ops=601536 remote=0 errors=0 wrong=0
+== base pair 8 load 12.15 13.35 11.77
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.3us to 2.3us) ops/s=703535  node_cpu=52% all_cpu=53% ops=1424135 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=127.2us   (127.2us to 127.2us) p99=2552.4us  (2552.4us to 2552.4us) ops/s=54428   node_cpu=30% all_cpu=54% ops=108873 remote=108873 errors=0 wrong=0
+base clients=16 get-miss         p50=86.9us    (86.9us to 86.9us) p99=2636.2us  (2636.2us to 2636.2us) ops/s=56271   node_cpu=25% all_cpu=50% ops=113060 remote=90115 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=11.2us    (11.2us to 11.2us) ops/s=235151  node_cpu=41% all_cpu=51% ops=473744 remote=0 errors=0 wrong=0
+== base pair 9 load 11.46 13.14 11.73
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.3us to 2.3us) ops/s=785328  node_cpu=57% all_cpu=58% ops=1583940 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=123.0us   (123.0us to 123.0us) p99=2892.2us  (2892.2us to 2892.2us) ops/s=43257   node_cpu=24% all_cpu=46% ops=86581 remote=86581 errors=0 wrong=0
+base clients=16 get-miss         p50=90.6us    (90.6us to 90.6us) p99=2348.8us  (2348.8us to 2348.8us) ops/s=61432   node_cpu=24% all_cpu=48% ops=122997 remote=96643 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=6.5us     (6.5us to 6.5us) ops/s=226357  node_cpu=38% all_cpu=48% ops=457204 remote=0 errors=0 wrong=0
+== head pair 9 load 11.24 13.02 11.71
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.0us     (2.0us to 2.0us) ops/s=764427  node_cpu=54% all_cpu=54% ops=1549426 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=131.8us   (131.8us to 131.8us) p99=2536.5us  (2536.5us to 2536.5us) ops/s=49215   node_cpu=28% all_cpu=56% ops=98529 remote=98529 errors=0 wrong=0
+head clients=16 get-miss         p50=85.1us    (85.1us to 85.1us) p99=2408.4us  (2408.4us to 2408.4us) ops/s=64965   node_cpu=27% all_cpu=50% ops=129967 remote=101729 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=9.0us     (9.0us to 9.0us) ops/s=260736  node_cpu=44% all_cpu=54% ops=526402 remote=0 errors=0 wrong=0
+== head pair 10 load 11.33 12.95 11.71
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=721154  node_cpu=54% all_cpu=54% ops=1462610 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=140.2us   (140.2us to 140.2us) p99=4378.7us  (4378.7us to 4378.7us) ops/s=36783   node_cpu=21% all_cpu=44% ops=73571 remote=73571 errors=0 wrong=0
+head clients=16 get-miss         p50=98.1us    (98.1us to 98.1us) p99=3212.2us  (3212.2us to 3212.2us) ops/s=44871   node_cpu=20% all_cpu=39% ops=89757 remote=71941 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=15.4us    (15.4us to 15.4us) ops/s=211180  node_cpu=38% all_cpu=49% ops=425306 remote=0 errors=0 wrong=0
+== base pair 10 load 11.45 12.90 11.72
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=708974  node_cpu=53% all_cpu=53% ops=1436898 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=130.0us   (130.0us to 130.0us) p99=2596.6us  (2596.6us to 2596.6us) ops/s=46152   node_cpu=27% all_cpu=43% ops=92363 remote=92363 errors=0 wrong=0
+base clients=16 get-miss         p50=88.3us    (88.3us to 88.3us) p99=2540.2us  (2540.2us to 2540.2us) ops/s=61621   node_cpu=25% all_cpu=51% ops=123300 remote=96784 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=9.9us     (9.9us to 9.9us) ops/s=197797  node_cpu=34% all_cpu=43% ops=397894 remote=0 errors=0 wrong=0
+== base pair 11 load 12.15 13.01 11.76
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.2us     (2.2us to 2.2us) ops/s=665628  node_cpu=51% all_cpu=50% ops=1361968 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=131.7us   (131.7us to 131.7us) p99=2665.0us  (2665.0us to 2665.0us) ops/s=47162   node_cpu=27% all_cpu=50% ops=94390 remote=94390 errors=0 wrong=0
+base clients=16 get-miss         p50=98.7us    (98.7us to 98.7us) p99=2947.0us  (2947.0us to 2947.0us) ops/s=47489   node_cpu=23% all_cpu=46% ops=94990 remote=75342 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=10.5us    (10.5us to 10.5us) ops/s=211217  node_cpu=37% all_cpu=47% ops=425714 remote=0 errors=0 wrong=0
+== head pair 11 load 11.68 12.86 11.73
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.3us to 2.3us) ops/s=773520  node_cpu=55% all_cpu=56% ops=1574131 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=143.6us   (143.6us to 143.6us) p99=2856.7us  (2856.7us to 2856.7us) ops/s=45448   node_cpu=28% all_cpu=56% ops=91049 remote=91049 errors=0 wrong=0
+head clients=16 get-miss         p50=85.6us    (85.6us to 85.6us) p99=2325.7us  (2325.7us to 2325.7us) ops/s=72873   node_cpu=31% all_cpu=57% ops=146072 remote=112759 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=11.4us    (11.4us to 11.4us) ops/s=227639  node_cpu=40% all_cpu=51% ops=457613 remote=0 errors=0 wrong=0
+== head pair 12 load 11.80 12.83 11.74
+head clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.5us     (2.5us to 2.5us) ops/s=524121  node_cpu=43% all_cpu=48% ops=1056218 remote=0 errors=0 wrong=0
+head clients=16 get-remote       p50=147.4us   (147.4us to 147.4us) p99=2860.8us  (2860.8us to 2860.8us) ops/s=41451   node_cpu=26% all_cpu=50% ops=82927 remote=82927 errors=0 wrong=0
+head clients=16 get-miss         p50=96.1us    (96.1us to 96.1us) p99=2688.4us  (2688.4us to 2688.4us) ops/s=56142   node_cpu=27% all_cpu=55% ops=112335 remote=90670 errors=0 wrong=0
+head clients=16 set-acks-0       p50=1.1us     (1.1us to 1.1us) p99=11.9us    (11.9us to 11.9us) ops/s=234672  node_cpu=41% all_cpu=52% ops=474862 remote=0 errors=0 wrong=0
+== base pair 12 load 11.72 12.77 11.74
+base clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.6us     (2.6us to 2.6us) ops/s=308547  node_cpu=26% all_cpu=28% ops=648258 remote=0 errors=0 wrong=0
+base clients=16 get-remote       p50=151.2us   (151.2us to 151.2us) p99=4155.7us  (4155.7us to 4155.7us) ops/s=30444   node_cpu=20% all_cpu=38% ops=61058 remote=61058 errors=0 wrong=0
+base clients=16 get-miss         p50=88.1us    (88.1us to 88.1us) p99=3134.1us  (3134.1us to 3134.1us) ops/s=50883   node_cpu=23% all_cpu=45% ops=101782 remote=81931 errors=0 wrong=0
+base clients=16 set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=10.2us    (10.2us to 10.2us) ops/s=267537  node_cpu=48% all_cpu=58% ops=541878 remote=0 errors=0 wrong=0
+### paired A/B done at 2026-11-07T17:39:57Z
+get-local    pairs=12 ops/s base median 610795 (308547..785328) head median 646963 (524121..842022) paired ratio median 1.086 (0.83..1.70) head>=base in 8; p50 paired ratio median 1.000
+get-remote   pairs=12 ops/s base median 40319 (30086..54428) head median 39844 (28772..60095) paired ratio median 0.960 (0.71..1.83) head>=base in 5; p50 paired ratio median 1.075
+get-miss     pairs=12 ops/s base median 50987 (41707..80111) head median 58554 (37011..81012) paired ratio median 1.059 (0.73..1.53) head>=base in 8; p50 paired ratio median 1.016
+set-acks-0   pairs=12 ops/s base median 215330 (170236..280980) head median 222787 (160849..298111) paired ratio median 1.073 (0.70..1.29) head>=base in 7; p50 paired ratio median 0.958

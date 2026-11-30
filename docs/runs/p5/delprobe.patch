@@ -1,0 +1,608 @@
+--- cmd/synccache-demo/delprobe.go	1970-01-01 00:00:00
++++ cmd/synccache-demo/delprobe.go	2026-11-07 20:23:30
+@@ -0,0 +1,535 @@
++package main
++
++// Verifier probe for PR #6 at 6ef9802, in a scratch copy. delprobe runs a rolling replacement of
++// real processes like rollout does, with the same background writers, and meanwhile deletes keys
++// through a random pod and reads them back through every pod, draining ones included, until no
++// pod returns the deleted value. After the rollout it keeps reading every deleted key for -sweep.
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"flag"
++	"fmt"
++	"io"
++	mathrand "math/rand/v2"
++	"net/http"
++	"slices"
++	"sort"
++	"strconv"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++type delSample struct {
++	key          string
++	seq          uint64
++	deleter      string
++	deleterPhase string
++	firstStale   []string
++	stale, gap   time.Duration
++	unresolved   bool
++}
++
++func delprobe(args []string) error {
++	var o struct {
++		nodes, generations, replicas, writeAcks, keys, deleters, basePort, rate int
++		deleteRate                                                              int
++		sweep, run, gap                                                         time.Duration
++		readback                                                                string
++	}
++	fs := flag.NewFlagSet("delprobe", flag.ExitOnError)
++	fs.DurationVar(&o.run, "run", 15*time.Second, "with -generations=0, how long to delete for with no rollout")
++	fs.DurationVar(&o.gap, "gap", 0, "a forced wait between the Set and the Delete")
++	fs.StringVar(&o.readback, "readback", "writer", "which pod reads the value back before the Delete: writer or deleter")
++	fs.IntVar(&o.nodes, "nodes", 5, "processes in the cluster")
++	fs.IntVar(&o.generations, "generations", 2, "times to replace every process")
++	fs.IntVar(&o.replicas, "replicas", 2, "R")
++	fs.IntVar(&o.writeAcks, "write-acks", 0, "WriteAcks")
++	fs.IntVar(&o.keys, "keys", 60, "keys the deleters cycle through")
++	fs.IntVar(&o.deleters, "deleters", 3, "concurrent deleters")
++	fs.IntVar(&o.basePort, "base-port", 30000, "first port to use")
++	fs.IntVar(&o.rate, "rate", 200, "background writes a second, like rollout's writers")
++	fs.DurationVar(&o.sweep, "sweep", 45*time.Second, "how long to read deleted keys after the rollout")
++	fs.IntVar(&o.deleteRate, "delete-rate", 0, "background deletes a second of keys nobody reads, through random pods")
++	if err := fs.Parse(args); err != nil {
++		return err
++	}
++	f := newFleet(o.basePort, "-replicas="+strconv.Itoa(o.replicas), "-write-acks="+strconv.Itoa(o.writeAcks))
++	defer f.kill()
++	for range o.nodes {
++		p, err := f.spawn()
++		if err != nil {
++			return err
++		}
++		if err := f.ready(p); err != nil {
++			return err
++		}
++	}
++	var dmu sync.Mutex
++	var draining []*pod
++	allPods := func() []*pod {
++		pods := f.live()
++		dmu.Lock()
++		pods = append(pods, draining...)
++		dmu.Unlock()
++		return pods
++	}
++	phaseOf := func(p *pod) string {
++		s, err := f.stats(p)
++		if err != nil {
++			return "?"
++		}
++		ph, _ := s["Phase"].(string)
++		return ph
++	}
++
++	t := &tally{acked: make(map[string]uint64)}
++	stop, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	writers := f.startWriters(stop, rolloutOptions{keys: 2000, writers: 4, rate: o.rate, value: 64}, t)
++
++	var bgDeletes atomic.Uint64
++	if o.deleteRate > 0 {
++		for w := range 4 {
++			writers.Go(func() {
++				tick := time.NewTicker(time.Duration(4 * float64(time.Second) / float64(o.deleteRate)))
++				defer tick.Stop()
++				r := mathrand.New(mathrand.NewPCG(uint64(w), 11))
++				for n := 0; ; n++ {
++					select {
++					case <-stop.Done():
++						return
++					case <-tick.C:
++					}
++					pods := f.live()
++					if len(pods) == 0 {
++						continue
++					}
++					req, _ := http.NewRequest(http.MethodDelete, "http://"+pods[r.IntN(len(pods))].http+"/keys/bg-"+strconv.Itoa(w)+"-"+strconv.Itoa(n%500), nil)
++					if resp, err := f.client.Do(req); err == nil {
++						io.Copy(io.Discard, resp.Body)
++						resp.Body.Close()
++						bgDeletes.Add(1)
++					}
++				}
++			})
++		}
++	}
++
++	var mu sync.Mutex
++	var samples []delSample
++	lastDeleted, lastSet := map[string]uint64{}, map[string]uint64{}
++	local := func(p *pod, key string) string {
++		resp, err := f.client.Get("http://" + p.http + "/local/" + key)
++		if err != nil {
++			return p.name + "{err}"
++		}
++		defer resp.Body.Close()
++		b, _ := io.ReadAll(resp.Body)
++		return p.name + strings.TrimSpace(string(b))
++	}
++	puts, putErrs, delErrs := 0, 0, 0
++	dstop := make(chan struct{})
++	var dwg sync.WaitGroup
++	per := max(1, o.keys/o.deleters)
++	for d := range o.deleters {
++		dwg.Go(func() {
++			r := mathrand.New(mathrand.NewPCG(uint64(d), 7))
++			for seq := uint64(1); ; seq++ {
++				select {
++				case <-dstop:
++					return
++				default:
++				}
++				key := "d" + strconv.Itoa(d) + "-" + strconv.Itoa(int(seq)%per)
++				pods := allPods()
++				if len(pods) == 0 {
++					time.Sleep(10 * time.Millisecond)
++					continue
++				}
++				w := pods[r.IntN(len(pods))]
++				body, _ := json.Marshal(Value{Seq: seq})
++				req, _ := http.NewRequest(http.MethodPut, "http://"+w.http+"/keys/"+key, bytes.NewReader(body))
++				resp, err := f.client.Do(req)
++				if err != nil {
++					mu.Lock()
++					putErrs++
++					mu.Unlock()
++					continue
++				}
++				io.Copy(io.Discard, resp.Body)
++				resp.Body.Close()
++				if resp.StatusCode != http.StatusOK {
++					mu.Lock()
++					putErrs++
++					mu.Unlock()
++					continue
++				}
++				putAt := time.Now()
++				mu.Lock()
++				puts++
++				lastSet[key] = seq
++				mu.Unlock()
++				pods = allPods()
++				dp := pods[r.IntN(len(pods))]
++				// Let the write reach the owners: a pod reads it back, within 300ms.
++				rb := w
++				if o.readback == "deleter" {
++					rb = dp
++				}
++				limit := time.Now().Add(300 * time.Millisecond)
++				for time.Now().Before(limit) {
++					if got, ok, err := f.read(rb, key); err == nil && ok && got == seq {
++						break
++					}
++					time.Sleep(3 * time.Millisecond)
++				}
++				if o.gap > 0 {
++					time.Sleep(o.gap)
++				}
++				s := delSample{key: key, seq: seq, deleter: dp.name, deleterPhase: phaseOf(dp)}
++				req, _ = http.NewRequest(http.MethodDelete, "http://"+dp.http+"/keys/"+key, nil)
++				deletedAt := time.Now()
++				s.gap = deletedAt.Sub(putAt)
++				resp, err = f.client.Do(req)
++				if err != nil {
++					mu.Lock()
++					delErrs++
++					mu.Unlock()
++					continue
++				}
++				io.Copy(io.Discard, resp.Body)
++				resp.Body.Close()
++				if resp.StatusCode != http.StatusOK {
++					mu.Lock()
++					delErrs++
++					mu.Unlock()
++					continue
++				}
++				mu.Lock()
++				lastDeleted[key] = seq
++				mu.Unlock()
++				first := true
++				var lastStale time.Time
++				for {
++					anyStale := false
++					for _, p := range allPods() {
++						got, ok, err := f.read(p, key)
++						if err != nil {
++							continue
++						}
++						if ok {
++							anyStale = true
++							lastStale = time.Now()
++							if first {
++								s.firstStale = append(s.firstStale, fmt.Sprintf("%s(seq=%d)", p.name, got))
++							}
++						}
++					}
++					first = false
++					since := time.Since(deletedAt)
++					if !anyStale && (lastStale.IsZero() && since > 50*time.Millisecond || !lastStale.IsZero() && time.Since(lastStale) > 300*time.Millisecond) {
++						break
++					}
++					if since > 8*time.Second {
++						s.unresolved = anyStale
++						break
++					}
++					time.Sleep(5 * time.Millisecond)
++				}
++				if !lastStale.IsZero() {
++					s.stale = lastStale.Sub(deletedAt)
++				}
++				mu.Lock()
++				samples = append(samples, s)
++				mu.Unlock()
++			}
++		})
++	}
++
++	time.Sleep(time.Second)
++	began := time.Now()
++	if o.generations == 0 {
++		time.Sleep(o.run)
++	}
++	for gen := range o.generations {
++		for _, p := range f.live() {
++			np, err := f.spawn()
++			if err != nil {
++				return err
++			}
++			if err := f.ready(np); err != nil {
++				return err
++			}
++			if err := f.retire(p); err != nil {
++				return err
++			}
++			dmu.Lock()
++			draining = append(draining, p)
++			dmu.Unlock()
++			line, ok := <-p.exit
++			dmu.Lock()
++			draining = slices.DeleteFunc(draining, func(q *pod) bool { return q == p })
++			dmu.Unlock()
++			fmt.Printf("delprobe: gen=%d %s replaced by %s, drain took %s err=%q ok=%v\n", gen, p.name, np.name, line.Took, line.Err, ok)
++		}
++	}
++	rolloutTook := time.Since(began)
++	close(dstop)
++	dwg.Wait()
++	cancel()
++	writers.Wait()
++
++	mu.Lock()
++	all := slices.Clone(samples)
++	keys := make([]string, 0, len(lastDeleted))
++	skipped := 0
++	for k, seq := range lastDeleted {
++		if lastSet[k] == seq {
++			keys = append(keys, k)
++		} else {
++			skipped++
++		}
++	}
++	mu.Unlock()
++	bySample := map[string]delSample{}
++	for _, s := range all {
++		bySample[s.key] = s
++	}
++	gapUnder := func(d time.Duration, pred func(delSample) bool) (n, of int) {
++		for _, s := range all {
++			if pred(s) {
++				of++
++				if s.gap < d {
++					n++
++				}
++			}
++		}
++		return
++	}
++	sort.Strings(keys)
++	var durations []time.Duration
++	staleFirst, onDeleter, unresolved := 0, 0, 0
++	byPhase := map[string]int{}
++	for _, s := range all {
++		if len(s.firstStale) > 0 {
++			staleFirst++
++			byPhase[s.deleterPhase]++
++			for _, p := range s.firstStale {
++				if strings.HasPrefix(p, s.deleter+"(") {
++					onDeleter++
++				}
++			}
++		}
++		if s.stale > 0 {
++			durations = append(durations, s.stale)
++		}
++		if s.unresolved {
++			unresolved++
++		}
++	}
++	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
++	pct := func(p float64) time.Duration {
++		if len(durations) == 0 {
++			return 0
++		}
++		return durations[min(len(durations)-1, int(float64(len(durations))*p))]
++	}
++	over := func(d time.Duration) int {
++		n := 0
++		for _, x := range durations {
++			if x > d {
++				n++
++			}
++		}
++		return n
++	}
++	fmt.Printf("delprobe: nodes=%d R=%d acks=%d generations=%d rollout took %s; background writes acked=%d background deletes=%d; puts=%d put_errors=%d delete_errors=%d\n",
++		o.nodes, o.replicas, o.writeAcks, o.generations, rolloutTook.Round(time.Millisecond), t.writes.Load(), bgDeletes.Load(), puts, putErrs, delErrs)
++	fmt.Printf("delprobe: deletes=%d; some pod returned the deleted value on the first read after the delete in %d (deleting pod itself in %d; by the deleting pod's phase %v); deletes with any stale read %d; stale for p50=%s p90=%s max=%s; over 100ms: %d; over 1s: %d; still stale at 8s: %d\n",
++		len(all), staleFirst, onDeleter, byPhase, len(durations), pct(0.5).Round(time.Microsecond), pct(0.9).Round(time.Microsecond), pct(1).Round(time.Microsecond), over(100*time.Millisecond), over(time.Second), unresolved)
++	n1, of1 := gapUnder(time.Millisecond, func(s delSample) bool { return s.unresolved })
++	n2, of2 := gapUnder(time.Millisecond, func(s delSample) bool { return !s.unresolved })
++	fmt.Printf("delprobe: Set-to-Delete gap under 1ms: %d of %d unresolved deletes, %d of %d resolved ones (readback=%s gap=%s)\n", n1, of1, n2, of2, o.readback, o.gap)
++	shown := 0
++	for _, s := range all {
++		if s.stale > 100*time.Millisecond || s.unresolved {
++			fmt.Printf("delprobe: long: %s seq=%d deleted through %s (%s) %s after its Set, stale on %v for %s unresolved=%v\n", s.key, s.seq, s.deleter, s.deleterPhase, s.gap.Round(time.Microsecond), s.firstStale, s.stale.Round(time.Millisecond), s.unresolved)
++			if shown++; shown > 30 {
++				break
++			}
++		}
++	}
++
++	// Final sweep: every deleted key must read as a miss on every pod, eventually.
++	pods := f.live()
++	sweepBegan := time.Now()
++	resolvedAt := map[string]time.Duration{}
++	pending := keys
++	for time.Since(sweepBegan) < o.sweep && len(pending) > 0 {
++		var left []string
++		for _, key := range pending {
++			stale := false
++			for _, p := range pods {
++				if _, ok, err := f.read(p, key); err == nil && ok {
++					stale = true
++				}
++			}
++			if stale {
++				left = append(left, key)
++			} else {
++				resolvedAt[key] = time.Since(sweepBegan)
++			}
++		}
++		pending = left
++		if len(pending) > 0 {
++			time.Sleep(200 * time.Millisecond)
++		}
++	}
++	late := 0
++	var maxLate time.Duration
++	for key, d := range resolvedAt {
++		if d > time.Second {
++			late++
++			maxLate = max(maxLate, d)
++			fmt.Printf("delprobe: sweep: %s still returned a value %s into the sweep\n", key, d.Round(10*time.Millisecond))
++		}
++	}
++	fmt.Printf("delprobe: sweep over %d deleted keys (%d skipped whose last Set outlived its Delete) through %d pods for up to %s: %d read as a miss everywhere within 1s, %d took longer (max %s), %d still returned the deleted value at the end: %v\n",
++		len(keys), skipped, len(pods), o.sweep, len(keys)-late-len(pending), late, maxLate.Round(10*time.Millisecond), len(pending), pending)
++	for _, key := range pending {
++		s := bySample[key]
++		fmt.Printf("delprobe: undone: %s seq=%d deleted through %s (%s) %s after its Set, first stale on %v\n", key, s.seq, s.deleter, s.deleterPhase, s.gap.Round(time.Microsecond), s.firstStale)
++		for _, p := range pods {
++			fmt.Printf("delprobe:   %s\n", local(p, key))
++		}
++	}
++	if len(pending) > 0 {
++		return fmt.Errorf("%d deletes stayed undone", len(pending))
++	}
++	return nil
++}
++
++// mirrorprobe asks the other side of the same question: a Delete through one pod, then a Set of
++// that key through another pod at once. It reads every key through every pod after a pause, and
++// counts a Set that no pod returns.
++func mirrorprobe(args []string) error {
++	var o struct {
++		nodes, replicas, workers, basePort, rate int
++		run, gap                                 time.Duration
++	}
++	fs := flag.NewFlagSet("mirrorprobe", flag.ExitOnError)
++	fs.IntVar(&o.nodes, "nodes", 5, "processes in the cluster")
++	fs.IntVar(&o.replicas, "replicas", 2, "R")
++	fs.IntVar(&o.workers, "workers", 3, "concurrent workers")
++	fs.IntVar(&o.basePort, "base-port", 30000, "first port to use")
++	fs.IntVar(&o.rate, "rate", 200, "background writes a second")
++	fs.DurationVar(&o.run, "run", 15*time.Second, "how long to run")
++	fs.DurationVar(&o.gap, "gap", 0, "a forced wait between the Delete and the Set")
++	if err := fs.Parse(args); err != nil {
++		return err
++	}
++	f := newFleet(o.basePort, "-replicas="+strconv.Itoa(o.replicas))
++	defer f.kill()
++	for range o.nodes {
++		p, err := f.spawn()
++		if err != nil {
++			return err
++		}
++		if err := f.ready(p); err != nil {
++			return err
++		}
++	}
++	t := &tally{acked: make(map[string]uint64)}
++	stop, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	writers := f.startWriters(stop, rolloutOptions{keys: 2000, writers: 4, rate: o.rate, value: 64}, t)
++	put := func(p *pod, key string, seq uint64) error {
++		body, _ := json.Marshal(Value{Seq: seq})
++		req, _ := http.NewRequest(http.MethodPut, "http://"+p.http+"/keys/"+key, bytes.NewReader(body))
++		resp, err := f.client.Do(req)
++		if err != nil {
++			return err
++		}
++		io.Copy(io.Discard, resp.Body)
++		resp.Body.Close()
++		if resp.StatusCode != http.StatusOK {
++			return fmt.Errorf("status %d", resp.StatusCode)
++		}
++		return nil
++	}
++	type sample struct {
++		key string
++		gap time.Duration
++	}
++	var mu sync.Mutex
++	var samples []sample
++	var wg sync.WaitGroup
++	deadline := time.Now().Add(o.run)
++	for w := range o.workers {
++		wg.Go(func() {
++			r := mathrand.New(mathrand.NewPCG(uint64(w), 13))
++			for seq := uint64(1); time.Now().Before(deadline); seq++ {
++				key := "m" + strconv.Itoa(w) + "-" + strconv.FormatUint(seq, 10)
++				pods := f.live()
++				i := r.IntN(len(pods))
++				a, b := pods[i], pods[(i+1+r.IntN(len(pods)-1))%len(pods)]
++				if put(a, key, seq) != nil {
++					continue
++				}
++				limit := time.Now().Add(300 * time.Millisecond)
++				for time.Now().Before(limit) {
++					if got, ok, err := f.read(a, key); err == nil && ok && got == seq {
++						break
++					}
++					time.Sleep(3 * time.Millisecond)
++				}
++				time.Sleep(3 * time.Millisecond)
++				req, _ := http.NewRequest(http.MethodDelete, "http://"+b.http+"/keys/"+key, nil)
++				began := time.Now()
++				resp, err := f.client.Do(req)
++				if err != nil {
++					continue
++				}
++				io.Copy(io.Discard, resp.Body)
++				resp.Body.Close()
++				if o.gap > 0 {
++					time.Sleep(o.gap)
++				}
++				if put(a, key, seq+1_000_000) != nil {
++					continue
++				}
++				mu.Lock()
++				samples = append(samples, sample{key, time.Since(began)})
++				mu.Unlock()
++			}
++		})
++	}
++	wg.Wait()
++	cancel()
++	writers.Wait()
++	time.Sleep(2 * time.Second)
++	buckets := []time.Duration{time.Millisecond, 2 * time.Millisecond, time.Hour}
++	lost, total := make([]int, len(buckets)), make([]int, len(buckets))
++	for _, s := range samples {
++		seen := false
++		for _, p := range f.live() {
++			if _, ok, err := f.read(p, s.key); err == nil && ok {
++				seen = true
++			}
++		}
++		b := slices.IndexFunc(buckets, func(d time.Duration) bool { return s.gap < d })
++		total[b]++
++		if !seen {
++			lost[b]++
++		}
++	}
++	fmt.Printf("mirrorprobe: nodes=%d R=%d workers=%d rate=%d run=%s gap=%s samples=%d\n", o.nodes, o.replicas, o.workers, o.rate, o.run, o.gap, len(samples))
++	for i, d := range buckets {
++		fmt.Printf("mirrorprobe: Delete sent to Set answered under %s: the Set read as a miss on every pod in %d of %d\n", d, lost[i], total[i])
++	}
++	return nil
++}
+--- cmd/synccache-demo/main.go	2026-11-07 20:22:40
++++ cmd/synccache-demo/main.go	2026-11-07 20:23:30
+@@ -18,6 +18,7 @@
+ 	"errors"
+ 	"flag"
+ 	"fmt"
++	"io"
+ 	"net"
+ 	"net/http"
+ 	"os"
+@@ -50,7 +51,7 @@
+ 		fmt.Fprintln(os.Stderr, "usage: synccache-demo serve|rollout|bench [flags]")
+ 		os.Exit(2)
+ 	}
+-	run := map[string]func([]string) error{"serve": serve, "rollout": rollout, "bench": bench}[os.Args[1]]
++	run := map[string]func([]string) error{"serve": serve, "rollout": rollout, "bench": bench, "delprobe": delprobe, "mirrorprobe": mirrorprobe}[os.Args[1]]
+ 	if run == nil {
+ 		fmt.Fprintf(os.Stderr, "no command %q\n", os.Args[1])
+ 		os.Exit(2)
+@@ -146,6 +147,7 @@
+ 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+ 		}
+ 	})
++	mux.HandleFunc("GET /local/{key}", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, table.Debug(r.PathValue("key"))) })
+ 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, _ *http.Request) {
+ 		json.NewEncoder(w).Encode(cache.Stats())
+ 	})
+--- table.go	2026-11-07 20:22:40
++++ table.go	2026-11-07 20:23:30
+@@ -9,6 +9,7 @@
+ 	"sync/atomic"
+ 	"time"
+ 
++	"github.com/phroggyy/synccache/internal/placement"
+ 	"github.com/phroggyy/synccache/internal/protocol"
+ 	"github.com/phroggyy/synccache/internal/store"
+ 	"github.com/phroggyy/synccache/internal/version"
+@@ -230,3 +231,32 @@
+ 		return ctx.Err()
+ 	}
+ }
++
++// Debug is a verifier probe: this node's local state for key, for cmd/synccache-demo's /local.
++func (t *Table[T]) Debug(key string) string {
++	c := t.cache.Load()
++	if c == nil {
++		return "{closed}"
++	}
++	e, held := c.stores[t.name].Lookup(key)
++	part := placement.PartitionOf(placement.KeyHash(key))
++	roles := placement.Place(c.peer.View()).Roles(part, int(t.cfg.Replication))
++	rank := -1
++	for i, id := range roles.Owners {
++		if id == c.peer.ID() {
++			rank = i
++		}
++	}
++	kind := "none"
++	if held {
++		kind = "write"
++		if e.Kind == store.Delete {
++			kind = "delete"
++		}
++	}
++	v := string(e.Value)
++	if len(v) > 24 {
++		v = v[:24]
++	}
++	return fmt.Sprintf("{kind=%s stamp=%d.%d origin=%d value=%s rank=%d owners=%v phase=%s}", kind, e.Version.Stamp.UnixMilli()%1000000, uint64(e.Version.Stamp)&0xFFFF, e.Version.Origin%1000, v, rank, roles.Owners, c.Stats().Phase)
++}

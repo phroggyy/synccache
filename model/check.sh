@@ -1,11 +1,13 @@
 #!/bin/bash
 # Checks the scenarios in scenarios.tsv with TLC and fails on any verdict that
 # differs from the expected one. Rows named slow-* run only with SLOW=1.
-# Set TLA2TOOLS to tla2tools.jar v1.8.0
+# Set TLA2TOOLS to model/tla2tools.jar, which is tla2tools.jar v1.8.0
 # (sha256 e20447644bfabd29d6bd0fc2c0eb1473fb301c1a0e4dfe1961938ce5a191edbf).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
+jardir="$(cd "$(dirname "$jar")" && pwd)" || { echo "no such directory for TLA2TOOLS: $jar" >&2; exit 2; }
+jar="$jardir/$(basename "$jar")"
 work="$(mktemp -d)"
 failed=0
 
@@ -35,14 +37,14 @@ run() {
 while IFS=$'\t' read -r name check expected constants; do
   [ "$name" = name ] && continue
   case "$name" in slow-*) [ -n "${SLOW:-}" ] || continue ;; esac
-  flags="ExitWithoutAck=FALSE AckWhileDraining=FALSE WriteDuringDrain=FALSE GateOnSnapshot=FALSE PeersNeverAck=FALSE StrayRelease=FALSE UpwardOnly=FALSE VoidReceipts=FALSE SealedRelease=FALSE SealedHolderAcks=FALSE SealedHolderWrites=FALSE DrainRefusesInbound=FALSE"
+  flags="ExitWithoutAck=FALSE AckWhileDraining=FALSE WriteDuringDrain=FALSE GateOnSnapshot=FALSE PeersNeverAck=FALSE StrayRelease=FALSE UpwardOnly=FALSE VoidReceipts=FALSE SealedRelease=FALSE SealedHolderAcks=FALSE SealedHolderWrites=FALSE DrainRefusesInbound=FALSE Eviction=FALSE EvictionStampedNow=FALSE Deletes=FALSE HandoffDropsDelete=FALSE"
   for override in $constants; do
     key="${override%%=*}"
     flags="$(tr ' ' '\n' <<<"$flags" | grep -v "^$key=" | tr '\n' ' ')"
   done
   all="$constants $flags"
   case "$check" in
-    NoLoss|NoFullRollout|NoRolloutWithRelease) directive="INVARIANT $check" ;;
+    NoLoss|NoDeleteLoss|NoFullRollout|NoRolloutWithRelease|NoNewerWriteAfterEviction|NoDeleteUnderEntryAfterRollout) directive="INVARIANT $check" ;;
     *) directive="PROPERTY $check" ;;
   esac
   got="$(run "$name" "$directive" "$(echo $all)")"

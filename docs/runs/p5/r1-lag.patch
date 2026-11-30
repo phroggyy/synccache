@@ -1,0 +1,69 @@
+--- table.go
++++ table.go
+@@ -9,6 +9,7 @@
+ 	"sync/atomic"
+ 	"time"
+ 
++	"github.com/phroggyy/synccache/internal/placement"
+ 	"github.com/phroggyy/synccache/internal/protocol"
+ 	"github.com/phroggyy/synccache/internal/store"
+ 	"github.com/phroggyy/synccache/internal/version"
+@@ -213,3 +214,17 @@
+ 		return ctx.Err()
+ 	}
+ }
++
++func (t *Table[T]) Debug(key string) string {
++	c := t.cache.Load()
++	e, held := c.stores[t.name].Lookup(key)
++	part := placement.PartitionOf(placement.KeyHash(key))
++	roles := placement.Place(c.peer.View()).Roles(part, int(t.cfg.Replication))
++	v := string(e.Value)
++	if len(v) > 16 {
++		v = v[:16]
++	}
++	owner := len(roles.Owners) > 0 && roles.Owners[0] == c.peer.ID()
++	pending := c.node.Pending(t.name, key, store.Write).Stamp != 0
++	return fmt.Sprintf("{held=%v %s owner=%v pending=%v queued=%d}", held, v, owner, pending, c.node.Stats().Queued)
++}
+--- cmd/synccache-demo/main.go
++++ cmd/synccache-demo/main.go
+@@ -12,6 +12,7 @@
+ package main
+ 
+ import (
++	"io"
+ 	"context"
+ 	"encoding/hex"
+ 	"encoding/json"
+@@ -146,6 +147,9 @@
+ 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+ 		}
+ 	})
++	mux.HandleFunc("GET /local/{key}", func(w http.ResponseWriter, r *http.Request) {
++		io.WriteString(w, table.Debug(r.PathValue("key")))
++	})
+ 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, _ *http.Request) {
+ 		json.NewEncoder(w).Encode(cache.Stats())
+ 	})
+--- cmd/synccache-demo/rollout.go
++++ cmd/synccache-demo/rollout.go
+@@ -297,7 +297,17 @@
+ 				c.behind += len(pods) - current
+ 			}
+ 			if pass == 0 && current < len(pods) {
+-				c.first = append(c.first, fmt.Sprintf("%s acked=%d %s", key, seq, strings.Join(answers, " ")))
++				line := fmt.Sprintf("%s acked=%d %s", key, seq, strings.Join(answers, " "))
++				if len(c.first) < 12 {
++					for _, p := range pods {
++						if resp, err := f.client.Get("http://" + p.http + "/local/" + key); err == nil {
++							body, _ := io.ReadAll(resp.Body)
++							resp.Body.Close()
++							line += " " + p.name + string(body)
++						}
++					}
++				}
++				c.first = append(c.first, line)
+ 			}
+ 		}
+ 		if pass == 0 {

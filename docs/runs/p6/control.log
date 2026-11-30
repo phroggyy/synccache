@@ -1,0 +1,106 @@
+date 2026-11-07T22:03:30Z
+commit 0d49ec887e2a21a9588cfda62f5bfde475798267
+strategy {"rollingUpdate":{"maxSurge":2,"maxUnavailable":0},"type":"RollingUpdate"}
+grace 30
+args ["serve","-name=$(POD_NAME)","-bind=$(POD_IP)","-advertise=$(POD_IP)","-dns=synccache-headless.default.svc.cluster.local","-replicas=3","-write-acks=2","-ttl=2h","-drain=25s","-hold=0s"]
+kubernetes Client Version: v1.33.9
+kubernetes Kustomize Version: v5.6.0
+kubernetes Server Version: v1.36.1
+kind kind v0.32.0 go1.26.3 darwin/arm64
+node synccache-control-plane   Ready   control-plane   12m   v1.36.1
+node synccache-worker          Ready   <none>          12m   v1.36.1
+job SuccessCriteriaMet Complete
+job started 2026-11-07T22:02:04Z
+driver ended Completed 2026-11-07T22:03:26Z
+vm oom 2026-11-07T21:50:55Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T21:50:55Z   System OOM encountered, victim process: peer.test, pid: 978785
+vm oom 2026-11-07T21:51:09Z   System OOM encountered, victim process: ld, pid: 657232
+vm oom 2026-11-07T21:51:09Z   System OOM encountered, victim process: peer.test, pid: 978785
+trial shape=control commit=0d49ec887e2a pods=5 rounds=3 keys=500 fill=500 deletes=50 value=64 writers=4 write-rate=100 read-rate=50 settle=45s restart=false pod-reads=true expect-loss=false cpus=3 load="14.69 16.57 12.45"
+image synccache-demo:0d49ec887e2a
+pod synccache-69f6dd9767-f54fm: {"event":"opened","took":"42ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-f54fm: {"event":"serving","took":"266ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-g9q26: {"event":"opened","took":"101ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-g9q26: {"event":"serving","took":"303ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-wbm5d: {"event":"opened","took":"270ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-wbm5d: {"event":"serving","took":"487ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-2c4xs: {"event":"opened","took":"323ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-2c4xs: {"event":"serving","took":"536ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-sdshj: {"event":"opened","took":"82ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+pod synccache-69f6dd9767-sdshj: {"event":"serving","took":"290ms","gate":"","quiesce":"","relaxed":0,"abandoned":0,"writes":0}
+filled keys=500 took=187ms
+held round=1 pod=synccache-69f6dd9767-2c4xs bytes=163602 err=<nil>
+held round=1 pod=synccache-69f6dd9767-f54fm bytes=165336 err=<nil>
+held round=1 pod=synccache-69f6dd9767-g9q26 bytes=169534 err=<nil>
+held round=1 pod=synccache-69f6dd9767-sdshj bytes=161349 err=<nil>
+held round=1 pod=synccache-69f6dd9767-wbm5d bytes=158138 err=<nil>
+round {"Round":1,"Rollout":0,"Drained":0,"Replaced":0,"Acked":2198,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":550,"DeletedKeys":100,"FirstService":{"Still":[500,0,0,0],"Live":[550,0,0,0],"Deleted":[100,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[2750,0,0,0],"Deleted":[500,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[550,0,0,0],"Deleted":[100,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[2750,0,0,0],"Deleted":[500,0,0,0]},"Lagged":0,"Settle":3743802649,"Lost":0,"Resurrected":0,"PairsUndone":0,"SetsBeaten":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":0,"Created":0,"Waves":0,"DrainWaves":0},"Path":{"Hops":0,"Lead":0,"Tail":0,"Start":0,"Open":0,"Sync":0,"Probe":0,"Gaps":0},"LoadBefore":"14.69 16.57 12.45","LoadAfter":"14.41 16.38 12.50","BusyCPUs":2.9995381773399012,"Problems":null}
+life round=1 pod=synccache-69f6dd9767-2c4xs node=synccache-worker start=0s open=323ms sync=213ms ready=0s
+life round=1 pod=synccache-69f6dd9767-f54fm node=synccache-worker start=0s open=42ms sync=224ms ready=0s
+life round=1 pod=synccache-69f6dd9767-g9q26 node=synccache-worker start=0s open=101ms sync=202ms ready=0s
+life round=1 pod=synccache-69f6dd9767-sdshj node=synccache-worker start=0s open=82ms sync=208ms ready=0s
+life round=1 pod=synccache-69f6dd9767-wbm5d node=synccache-worker start=0s open=270ms sync=217ms ready=0s
+held round=2 pod=synccache-69f6dd9767-2c4xs bytes=179359 err=<nil>
+held round=2 pod=synccache-69f6dd9767-f54fm bytes=182914 err=<nil>
+held round=2 pod=synccache-69f6dd9767-g9q26 bytes=189203 err=<nil>
+held round=2 pod=synccache-69f6dd9767-sdshj bytes=177760 err=<nil>
+held round=2 pod=synccache-69f6dd9767-wbm5d bytes=177457 err=<nil>
+round {"Round":2,"Rollout":0,"Drained":0,"Replaced":0,"Acked":2190,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":600,"DeletedKeys":200,"FirstService":{"Still":[500,0,0,0],"Live":[600,0,0,0],"Deleted":[200,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[3000,0,0,0],"Deleted":[1000,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[600,0,0,0],"Deleted":[200,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[3000,0,0,0],"Deleted":[1000,0,0,0]},"Lagged":0,"Settle":3633107640,"Lost":0,"Resurrected":0,"PairsUndone":0,"SetsBeaten":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":0,"Created":0,"Waves":0,"DrainWaves":0},"Path":{"Hops":0,"Lead":0,"Tail":0,"Start":0,"Open":0,"Sync":0,"Probe":0,"Gaps":0},"LoadBefore":"13.82 16.22 12.47","LoadAfter":"13.44 15.96 12.46","BusyCPUs":3,"Problems":null}
+life round=2 pod=synccache-69f6dd9767-2c4xs node=synccache-worker start=0s open=323ms sync=213ms ready=0s
+life round=2 pod=synccache-69f6dd9767-f54fm node=synccache-worker start=0s open=42ms sync=224ms ready=0s
+life round=2 pod=synccache-69f6dd9767-g9q26 node=synccache-worker start=0s open=101ms sync=202ms ready=0s
+life round=2 pod=synccache-69f6dd9767-sdshj node=synccache-worker start=0s open=82ms sync=208ms ready=0s
+life round=2 pod=synccache-69f6dd9767-wbm5d node=synccache-worker start=0s open=270ms sync=217ms ready=0s
+held round=3 pod=synccache-69f6dd9767-2c4xs bytes=195837 err=<nil>
+held round=3 pod=synccache-69f6dd9767-f54fm bytes=202633 err=<nil>
+held round=3 pod=synccache-69f6dd9767-g9q26 bytes=207247 err=<nil>
+held round=3 pod=synccache-69f6dd9767-sdshj bytes=195715 err=<nil>
+held round=3 pod=synccache-69f6dd9767-wbm5d bytes=192171 err=<nil>
+round {"Round":3,"Rollout":0,"Drained":0,"Replaced":0,"Acked":2189,"Unacked":0,"DeletesAcked":50,"DeletesRetried":0,"KeysWrittenOnce":500,"Keys":650,"DeletedKeys":300,"FirstService":{"Still":[500,0,0,0],"Live":[650,0,0,0],"Deleted":[300,0,0,0]},"FirstPods":{"Still":[2500,0,0,0],"Live":[3250,0,0,0],"Deleted":[1500,0,0,0]},"FinalService":{"Still":[500,0,0,0],"Live":[650,0,0,0],"Deleted":[300,0,0,0]},"FinalPods":{"Still":[2500,0,0,0],"Live":[3250,0,0,0],"Deleted":[1500,0,0,0]},"Lagged":0,"Settle":3116383350,"Lost":0,"Resurrected":0,"PairsUndone":0,"SetsBeaten":0,"Dirty":0,"NoExitLine":0,"Restarts":0,"Overlap":{"Peak":0,"Created":0,"Waves":0,"DrainWaves":0},"Path":{"Hops":0,"Lead":0,"Tail":0,"Start":0,"Open":0,"Sync":0,"Probe":0,"Gaps":0},"LoadBefore":"13.73 15.97 12.48","LoadAfter":"12.95 15.62 12.44","BusyCPUs":2.9981447124304266,"Problems":null}
+life round=3 pod=synccache-69f6dd9767-2c4xs node=synccache-worker start=0s open=323ms sync=213ms ready=0s
+life round=3 pod=synccache-69f6dd9767-f54fm node=synccache-worker start=0s open=42ms sync=224ms ready=0s
+life round=3 pod=synccache-69f6dd9767-g9q26 node=synccache-worker start=0s open=101ms sync=202ms ready=0s
+life round=3 pod=synccache-69f6dd9767-sdshj node=synccache-worker start=0s open=82ms sync=208ms ready=0s
+life round=3 pod=synccache-69f6dd9767-wbm5d node=synccache-worker start=0s open=270ms sync=217ms ready=0s
+| Round | Rollout | Every old pod gone | Keys written once found | Missing | Failed | Rewritten keys found | Stale | Missing | Failed | Deletes acked | Deleted keys back | Lagged at first read | Settled in | Writes acked | Writes unacked | Peak terminating | Load before | CPUs busy |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0s | 0s | 500 | 0 | 0 | 550 | 0 | 0 | 0 | 50 | 0 | 0 | 3.744s | 2198 | 0 | 0 | 14.69 16.57 12.45 | 3.00 |
+| 2 | 0s | 0s | 500 | 0 | 0 | 600 | 0 | 0 | 0 | 50 | 0 | 0 | 3.633s | 2190 | 0 | 0 | 13.82 16.22 12.47 | 3.00 |
+| 3 | 0s | 0s | 500 | 0 | 0 | 650 | 0 | 0 | 0 | 50 | 0 | 0 | 3.116s | 2189 | 0 | 0 | 13.73 15.97 12.48 | 3.00 |
+timing rollout, restart to rollout status: median 0s, range 0s to 0s, n=3
+timing every old pod gone, from restart: median 0s, range 0s to 0s, n=3
+timing first read to settled: median 3.633s, range 3.116s to 3.744s, n=3
+timing pod created to container running: none
+timing process start to Open returned: none
+timing Open returned to Serving: none
+timing pod created to Ready: none
+timing drain, SIGTERM to Shutdown returned: none
+timing drain, SIGTERM to gate open: none
+timing drain, SIGTERM to HTTP server stopped: none
+timing drain, gate open to Shutdown returned: none
+timing pod terminating to pod gone: none
+timing Shutdown returned to pod gone: none
+timing critical path, restart to first pod created: median 0s, range 0s to 0s, n=3
+timing critical path, pods created to container running: median 0s, range 0s to 0s, n=3
+timing critical path, process start to Open returned: median 0s, range 0s to 0s, n=3
+timing critical path, Open returned to Serving: median 0s, range 0s to 0s, n=3
+timing critical path, Serving to pod Ready: median 0s, range 0s to 0s, n=3
+timing critical path, pod Ready to next pod created: median 0s, range 0s to 0s, n=3
+timing critical path, last Ready to rollout status: median 0s, range 0s to 0s, n=3
+first read through the Service: keys written once correct=1500 behind=0 missing=0 failed=0; rewritten keys correct=1800 behind=0 missing=0 failed=0; deleted keys correct=600 behind=0 missing=0 failed=0
+first read through each pod: keys written once correct=7500 behind=0 missing=0 failed=0; rewritten keys correct=9000 behind=0 missing=0 failed=0; deleted keys correct=3000 behind=0 missing=0 failed=0
+last read through the Service: keys written once correct=1500 behind=0 missing=0 failed=0; rewritten keys correct=1800 behind=0 missing=0 failed=0; deleted keys correct=600 behind=0 missing=0 failed=0
+last read through each pod: keys written once correct=7500 behind=0 missing=0 failed=0; rewritten keys correct=9000 behind=0 missing=0 failed=0; deleted keys correct=3000 behind=0 missing=0 failed=0
+overlap peak-terminating=0 created-while-terminating=0 began-terminating-during-an-earlier-wave=0 began-terminating-during-an-earlier-drain=0
+pair Set then Delete: pairs=150 under-1ms=0 under-2ms=1 under-5ms=17 deletes-undone-after-settle=0 window median 8ms, range 1ms to 59ms, n=150
+pair Delete then Set: pairs=150 under-1ms=0 under-2ms=1 under-5ms=18 sets-beaten-after-settle=0 window median 8ms, range 2ms to 78ms, n=150
+read right after an acknowledged write: Delete then Set through two pods, read through every pod, between rollouts: correct=747 behind=0 missing=3 failed=0
+read right after an acknowledged write: Delete through a pod, read through another pod, between rollouts: correct=74 behind=1 missing=0 failed=0
+read right after an acknowledged write: Delete through a pod, read through that pod, between rollouts: correct=75 behind=0 missing=0 failed=0
+read right after an acknowledged write: Delete through the Service, read through the Service, between rollouts: correct=75 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set then Delete through two pods, read through every pod, between rollouts: correct=745 behind=5 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through another pod, between rollouts: correct=3257 behind=4 missing=0 failed=0
+read right after an acknowledged write: Set through a pod, read through that pod, between rollouts: correct=3261 behind=0 missing=0 failed=0
+read right after an acknowledged write: Set through the Service, read through the Service, between rollouts: correct=3314 behind=2 missing=0 failed=0
+background read through the Service: between rollouts: correct=3264 behind=0 missing=0 failed=0
+every round kept every acknowledged key

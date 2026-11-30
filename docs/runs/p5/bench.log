@@ -1,0 +1,37 @@
+### bench at 2026-11-07T05:21:40Z code e21ed414aadfd2ede64c98a6a9d2fedb755e79f5
+bench: nodes=5 cores=3 value=64B rounds=5 seconds=3
+bench: loadavg before 6.23 5.17 4.00 9/271 79
+bench: clients=1  get-local        p50=0.5us     (0.5us to 0.5us) p99=1.1us     (1.1us to 1.1us) ops/s=1553805 node_cpu=105% all_cpu=108% ops=23441499 remote=0 errors=0 wrong=0
+bench: clients=1  get-remote       p50=16.1us    (16.0us to 16.4us) p99=132.8us   (84.9us to 148.0us) ops/s=37212   node_cpu=47% all_cpu=98% ops=579076 remote=579076 errors=0 wrong=0
+bench: clients=1  get-miss         p50=13.5us    (13.2us to 13.9us) p99=105.3us   (78.1us to 110.9us) ops/s=49425   node_cpu=44% all_cpu=97% ops=755666 remote=611652 errors=0 wrong=0
+bench: clients=1  set-acks-0       p50=1.2us     (1.2us to 1.2us) p99=5.6us     (5.5us to 6.2us) ops/s=269006  node_cpu=95% all_cpu=138% ops=4084968 remote=0 errors=0 wrong=0
+bench: clients=1  set-acks-1       p50=2904.4us  (2794.4us to 2970.8us) p99=7778.7us  (7163.2us to 8070.1us) ops/s=351     node_cpu=2% all_cpu=8% ops=5284 remote=0 errors=0 wrong=0
+bench: clients=1  set-acks-2       p50=5373.2us  (5253.7us to 5479.6us) p99=8206.5us  (8093.6us to 8416.0us) ops/s=199     node_cpu=2% all_cpu=8% ops=2992 remote=0 errors=0 wrong=0
+bench: clients=16 get-local        p50=0.5us     (0.5us to 0.5us) p99=2.3us     (2.2us to 2.4us) ops/s=2410158 node_cpu=195% all_cpu=191% ops=36773198 remote=0 errors=0 wrong=0
+bench: clients=16 get-remote       p50=91.2us    (85.1us to 96.3us) p99=687.6us   (621.7us to 754.9us) ops/s=123656  node_cpu=84% all_cpu=170% ops=1875498 remote=1875498 errors=0 wrong=0
+bench: clients=16 get-miss         p50=62.0us    (60.2us to 66.1us) p99=566.5us   (539.2us to 639.1us) ops/s=169104  node_cpu=83% all_cpu=168% ops=2532488 remote=2049783 errors=0 wrong=0
+bench: clients=16 set-acks-0       p50=1.0us     (1.0us to 1.0us) p99=5.8us     (5.6us to 6.4us) ops/s=600113  node_cpu=98% all_cpu=117% ops=8938941 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-1       p50=3005.8us  (2956.9us to 3214.0us) p99=7960.5us  (7544.6us to 8315.9us) ops/s=5402    node_cpu=5% all_cpu=14% ops=81094 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-2       p50=5349.2us  (5334.8us to 5377.2us) p99=8413.6us  (8339.6us to 8611.6us) ops/s=3184    node_cpu=4% all_cpu=13% ops=47832 remote=0 errors=0 wrong=0
+bench: loadavg after 5.29 5.16 4.21 7/271 87
+bench: nodes=5 cores=3 value=64B rounds=5 seconds=6
+bench: loadavg before 5.29 5.16 4.21 8/266 132
+bench: stall before   p50=1.6us     p99=9.2us     max=71155.1us   ops/s=220732  full=11389 other_errors=0 queued=0 outbox=0.0MB cpu=112%
+bench: stall during   p50=1.6us     p99=6.7us     max=134586.3us  ops/s=195860  full=1537507 other_errors=0 queued=22498 outbox=16.8MB cpu=127%
+BenchmarkSetLocal-2   	  982538	      1662 ns/op	     795 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  714127	      1438 ns/op	     794 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  835444	      1373 ns/op	     794 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  719160	      1449 ns/op	     794 B/op	      10 allocs/op
+BenchmarkSetLocal-2   	  848362	      1408 ns/op	     794 B/op	      10 allocs/op
+BenchmarkGetLocal-2   	 1590742	       753.9 ns/op	     249 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	 1610028	       743.4 ns/op	     249 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	 1617464	       746.3 ns/op	     249 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	 1637984	       737.5 ns/op	     249 B/op	       5 allocs/op
+BenchmarkGetLocal-2   	 1493134	       783.1 ns/op	     249 B/op	       5 allocs/op
+BenchmarkWriteSet-2   	45697717	        26.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	45123704	        26.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	45737995	        26.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	45431997	        26.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteSet-2   	45150163	        26.52 ns/op	       0 B/op	       0 allocs/op
+ok  	github.com/phroggyy/synccache	21.211s
+### exit=0 at 2026-11-07T05:25:24Z

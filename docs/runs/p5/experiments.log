@@ -1,0 +1,40 @@
+### experiments at 2026-11-07T05:25:24Z code e21ed414aadfd2ede64c98a6a9d2fedb755e79f5
+== BenchmarkSetLocal, Node.write with Roles (before) and AppendWriteSet (after), alternating
+before BenchmarkSetLocal-2   	  911342	      1826 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  827779	      1804 ns/op	     795 B/op	      10 allocs/op
+before BenchmarkSetLocal-2   	  862165	      1657 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  681814	      1765 ns/op	     795 B/op	      10 allocs/op
+before BenchmarkSetLocal-2   	  653895	      1829 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  693512	      1711 ns/op	     795 B/op	      10 allocs/op
+before BenchmarkSetLocal-2   	  726750	      1887 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  862436	      1687 ns/op	     795 B/op	      10 allocs/op
+before BenchmarkSetLocal-2   	  792166	      1818 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  866943	      1661 ns/op	     795 B/op	      10 allocs/op
+before BenchmarkSetLocal-2   	  945762	      1826 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  874231	      1722 ns/op	     795 B/op	      10 allocs/op
+before BenchmarkSetLocal-2   	  730254	      1812 ns/op	     827 B/op	      12 allocs/op
+after BenchmarkSetLocal-2   	  657042	      1719 ns/op	     795 B/op	      10 allocs/op
+== bench with flushEvery at 5ms, as shipped
+bench: clients=1  set-acks-1       p50=3418.9us  (3208.7us to 4015.0us) p99=7689.4us  (7165.1us to 12184.3us) ops/s=335     node_cpu=2% all_cpu=10% ops=3301 remote=0 errors=0 wrong=0
+bench: clients=1  set-acks-2       p50=5238.3us  (4976.3us to 5329.8us) p99=8614.4us  (8039.7us to 14921.6us) ops/s=199     node_cpu=2% all_cpu=9% ops=1940 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-1       p50=3531.2us  (3375.3us to 3801.7us) p99=10264.8us (7551.1us to 13360.6us) ops/s=4944    node_cpu=13% all_cpu=37% ops=49548 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-2       p50=5464.1us  (5316.9us to 5561.6us) p99=16462.8us (8126.6us to 17949.5us) ops/s=2881    node_cpu=15% all_cpu=43% ops=29212 remote=0 errors=0 wrong=0
+== bench with flushEvery at 1ms, a throwaway change
+bench: clients=1  set-acks-1       p50=1690.2us  (1649.8us to 1728.6us) p99=5018.1us  (4948.2us to 5055.3us) ops/s=608     node_cpu=2% all_cpu=9% ops=6082 remote=0 errors=0 wrong=0
+bench: clients=1  set-acks-2       p50=2942.7us  (2869.6us to 2971.1us) p99=5065.8us  (4838.0us to 5215.7us) ops/s=354     node_cpu=2% all_cpu=8% ops=3546 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-1       p50=1217.7us  (784.1us to 1367.9us) p99=5254.5us  (5132.7us to 7027.2us) ops/s=10497   node_cpu=8% all_cpu=21% ops=104503 remote=0 errors=0 wrong=0
+bench: clients=16 set-acks-2       p50=2864.3us  (2755.9us to 2876.7us) p99=5546.0us  (5364.4us to 9767.5us) ops/s=5938    node_cpu=6% all_cpu=17% ops=58465 remote=0 errors=0 wrong=0
+== CPU profile of BenchmarkSetLocal, GOMAXPROCS=1
+Duration: 3.71s, Total samples = 3.39s (91.44%)
+     0.08s  2.36%  3.24%      2.30s 67.85%  github.com/phroggyy/synccache/internal/protocol.(*Node).write
+     0.03s  0.88%  4.13%      1.07s 31.56%  runtime.mallocgc
+     0.01s  0.29%  4.42%         1s 29.50%  github.com/phroggyy/synccache/internal/protocol.(*Node).applyLocal
+     0.01s  0.29%  5.31%      0.93s 27.43%  github.com/phroggyy/synccache/internal/store.(*Store).Receive
+         0     0%  5.31%      0.79s 23.30%  encoding/json.Marshal
+== CPU profile of BenchmarkGetLocal, GOMAXPROCS=1
+Duration: 3.87s, Total samples = 3.56s (91.91%)
+     0.02s  0.56%  1.12%      2.68s 75.28%  encoding/json.Unmarshal
+     0.09s  2.53%  8.15%      0.88s 24.72%  runtime.mallocgc
+         0     0% 16.29%      0.71s 19.94%  github.com/phroggyy/synccache/internal/protocol.(*Node).Get
+     0.02s  0.56% 16.85%      0.66s 18.54%  github.com/phroggyy/synccache/internal/store.(*Store).Get
+### exit=0 at 2026-11-07T05:30:13Z

@@ -1,0 +1,70 @@
+# TLA2TOOLS=model/tla2tools.jar bash model/check.sh, from the repo root, on the tree of the commit that adds this log
+[ok] graceful-one-exit-ack: NoLoss holds, 198504 states
+[ok] graceful-one-exit-ack: NoFullRollout violated, 2590 states
+    1. Initial     2. StartDrain     3. Exit     4. Write     5. StartDrain     6. Join     7. Transfer     8. Exit 
+[ok] graceful-two-partitions: NoLoss holds, 6038 states
+[ok] graceful-three-replaced: NoLoss holds, 1114060 states
+[ok] graceful-liveness: DrainFinishes holds, 422 states
+[ok] broken-exit-without-ack: NoLoss violated, 245 states
+    1. Initial     2. Write     3. Write     4. StartDrain     5. Exit 
+[ok] broken-draining-peers-ack: NoLoss violated, 2130 states
+    1. Initial     2. Write     3. Write     4. StartDrain     5. Transfer     6. StartDrain     7. Transfer     8. Exit     9. Exit 
+[ok] broken-writes-after-snapshot: NoLoss violated, 311 states
+    1. Initial     2. StartDrain     3. Write     4. Exit 
+[ok] broken-peers-never-ack: DrainFinishes violated, 150 states
+    1. Initial     2. Write     3. StartDrain     4. Exit     5. Join     6. StartDrain     7. Transfer State 8: Stuttering 
+[ok] crash-one-write-ack: NoLoss violated, 101 states
+    1. Initial     2. Write     3. Crash 
+[ok] crash-two-write-acks-one-exit-ack: NoLoss violated, 837 states
+    1. Initial     2. Write     3. Write     4. StartDrain     5. Transfer     6. Exit     7. Crash 
+[ok] crash-two-write-acks-two-exit-acks: NoLoss holds, 192124 states
+[ok] crash-two-write-acks-two-exit-acks: NoFullRollout violated, 16943 states
+    1. Initial     2. StartDrain     3. Exit     4. Join     5. Write     6. StartDrain     7. Transfer     8. Join     9. Transfer     10. Exit 
+[ok] stray-any-direction-one-ack: NoLoss violated, 576 states
+    1. Initial     2. Write     3. Transfer     4. Transfer     5. Release     6. Release 
+[ok] stray-any-direction-two-acks: NoLoss violated, 1565 states
+    1. Initial     2. Write     3. Transfer     4. Transfer     5. Transfer     6. Transfer     7. Transfer     8. Transfer     9. Release     10. Release     11. Release 
+[ok] broken-stale-receipt: NoLoss violated, 562 states
+    1. Initial     2. Write     3. Transfer     4. StartDrain     5. Transfer     6. Exit     7. Release 
+[ok] broken-stale-receipt-two-acks: NoLoss violated, 45727 states
+    1. Initial     2. Write     3. Transfer     4. Transfer     5. Transfer     6. Transfer     7. StartDrain     8. Transfer     9. Transfer     10. Exit     11. StartDrain     12. Transfer     13. Release     14. Exit 
+[ok] broken-voided-receipts: NoLoss violated, 905 states
+    1. Initial     2. Write     3. Transfer     4. StartDrain     5. Transfer     6. Transfer     7. Release     8. Exit     9. Release 
+[ok] graceful-three-replaced: NoFullRollout violated, 13469 states
+    1. Initial     2. StartDrain     3. Write     4. Exit     5. StartDrain     6. StartDrain     7. Exit     8. Join     9. Transfer     10. Exit 
+[ok] design-no-joins: NoLoss holds, 9108 states
+[ok] design-four-nodes: NoLoss holds, 943170 states
+[ok] design-two-writes: NoLoss holds, 49052 states
+[ok] design-two-partitions: NoLoss holds, 1854142 states
+[ok] design-rollout: NoLoss holds, 961604 states
+[ok] design-rollout: NoRolloutWithRelease violated, 30585 states
+    1. Initial     2. Write     3. Seal     4. Transfer     5. Free     6. StartDrain     7. StartDrain     8. Exit     9. Join     10. Transfer     11. Exit 
+[ok] design-liveness: DrainFinishes holds, 9326 states
+[ok] broken-sealed-holder-acks: NoLoss violated, 2655 states
+    1. Initial     2. Write     3. Seal     4. Transfer     5. Seal     6. Transfer     7. Free     8. Free 
+[ok] broken-sealed-holder-writes: NoLoss violated, 1923 states
+    1. Initial     2. Write     3. Seal     4. Transfer     5. Write     6. Free 
+[ok] design-crash-one-ack: NoLoss violated, 1393 states
+    1. Initial     2. Write     3. Seal     4. Transfer     5. Crash     6. Free 
+[ok] design-crash-two-acks: NoLoss holds, 1437134 states
+[ok] design-crash-two-acks-default-writes: NoLoss violated, 104 states
+    1. Initial     2. Write     3. Crash 
+[ok] design-crash-two-acks: NoRolloutWithRelease violated, 2557463 states
+    1. Initial     2. Write     3. Seal     4. Transfer     5. StartDrain     6. Join     7. Transfer     8. Transfer     9. Free     10. StartDrain     11. Exit     12. Join     13. Transfer     14. Exit 
+[ok] design-eviction: NoLoss holds, 820283 states
+[ok] design-eviction: NoNewerWriteAfterEviction violated, 134 states
+    1. Initial     2. Write     3. Write     4. Evict 
+[ok] design-eviction-rollout: NoLoss holds, 826595 states
+[ok] design-eviction-liveness: DrainFinishes holds, 39242 states
+[ok] broken-eviction-stamped-now: NoLoss violated, 442 states
+    1. Initial     2. Write     3. Write     4. Evict     5. SpreadEviction 
+[ok] design-delete-eviction: NoDeleteLoss holds, 1675132 states
+[ok] design-delete-eviction: NoLoss holds, 1675132 states
+[ok] design-delete-rollout: NoDeleteLoss holds, 1687936 states
+[ok] design-delete-rollout: NoDeleteUnderEntryAfterRollout violated, 28100 states
+    1. Initial     2. Delete     3. Write     4. StartDrain     5. StartDrain     6. Join     7. Transfer     8. Exit     9. Exit 
+[ok] design-delete-liveness: DrainFinishes holds, 48532 states
+[ok] broken-handoff-drops-delete: NoDeleteLoss violated, 1113 states
+    1. Initial     2. Delete     3. Write     4. Seal     5. Transfer     6. Free 
+logs: /var/folders/j9/8h27q3ls1l13f8cg33n_hvvc0000gn/T/tmp.yzPVCFs15b
+exit=0

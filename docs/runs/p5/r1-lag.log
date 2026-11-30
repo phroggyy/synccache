@@ -1,0 +1,259 @@
+### diag at 2026-11-07T17:20:22Z, scratch copy of 82bbc14 with a /local endpoint
+rollout: round=1 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6269 failed=13 lost=0 behind=0 lagged=14 converged=3.563s dirty=0 took=20.91s
+rollout: round=1 lagged: w1-128 acked=1128 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":1128,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=1 lagged: w2-199 acked=1199 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":1199,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=1 lagged: w1-32 acked=1532 pod-11=1032/true pod-12=1032/true pod-13=1032/true pod-14=1032/true pod-15=1032/true pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=true queued=2} pod-13{held=true {"seq":1032,"pad owner=true pending=false queued=1} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=1 lagged: w0-333 acked=1333 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":1333,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=1 lagged: w2-2 acked=1502 pod-11=1002/true pod-12=1002/true pod-13=1002/true pod-14=1002/true pod-15=1002/true pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=true queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":1002,"pad owner=true pending=false queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=1 lagged: w3-36 acked=1536 pod-11=1036/true pod-12=1036/true pod-13=1036/true pod-14=1036/true pod-15=1036/true pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=true {"seq":1036,"pad owner=true pending=false queued=1} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=false pending=true queued=5}
+rollout: round=1 lagged: w0-37 acked=1537 pod-11=1037/true pod-12=1037/true pod-13=1037/true pod-14=1037/true pod-15=1037/true pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":1037,"pad owner=true pending=true queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=1 lagged: w0-10 acked=1510 pod-11=1010/true pod-12=1010/true pod-13=1010/true pod-14=1010/true pod-15=1010/true pod-11{held=false  owner=false pending=true queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=true {"seq":1010,"pad owner=true pending=false queued=1} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=1 lagged: w0-64 acked=1564 pod-11=1064/true pod-12=1064/true pod-13=1064/true pod-14=1064/true pod-15=1064/true pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=true {"seq":1064,"pad owner=true pending=false queued=1} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=false pending=true queued=5}
+rollout: round=1 lagged: w3-201 acked=1201 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=true {"seq":1201,"pad owner=false pending=false queued=1} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=1 lagged: w1-478 acked=1478 pod-11=978/true pod-12=978/true pod-13=978/true pod-14=978/true pod-15=978/true pod-11{held=false  owner=false pending=true queued=7} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":978,"pad" owner=true pending=false queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=1 lagged: w2-458 acked=1458 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=6} pod-12{held=false  owner=false pending=false queued=1} pod-13{held=true {"seq":1458,"pad owner=false pending=false queued=1} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=3}
+rollout: round=1 lagged: w0-327 acked=1327 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=1 lagged: w3-145 acked=1145 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=1 unacknowledged writes: 13 x the pod hung up
+rollout: round=1 drain: pod-1 took 443ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-2 took 589ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-3 took 1.839s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-4 took 540ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-5 took 2.355s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-6 took 950ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-7 took 2.037s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-8 took 927ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-9 took 1.827s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=1 drain: pod-10 took 976ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=8040 failed=15 lost=0 behind=0 lagged=0 converged=6.08s dirty=0 took=27.613s
+rollout: round=2 unacknowledged writes: 15 x the pod hung up
+rollout: round=2 drain: pod-1 took 606ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-2 took 1.805s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-3 took 581ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-4 took 572ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-5 took 2.38s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-6 took 1.004s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-7 took 996ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-8 took 6.226s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-9 took 989ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=2 drain: pod-10 took 1.77s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6037 failed=26 lost=0 behind=0 lagged=26 converged=3.149s dirty=0 took=20.55s
+rollout: round=3 lagged: w0-118 acked=1118 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=true {"seq":1118,"pad owner=false pending=false queued=4} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w3-213 acked=1213 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=true {"seq":1213,"pad owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w1-297 acked=1297 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1297,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w2-455 acked=1455 pod-11=955/true pod-12=955/true pod-13=955/true pod-14=955/true pod-15=955/true pod-11{held=false  owner=false pending=true queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":955,"pad" owner=true pending=false queued=2} pod-15{held=false  owner=false pending=false queued=6}
+rollout: round=3 lagged: w3-369 acked=1369 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=true {"seq":1369,"pad owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w1-9 acked=1509 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=true {"seq":1009,"pad owner=false pending=false queued=4} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=true queued=6}
+rollout: round=3 lagged: w1-487 acked=1487 pod-11=987/true pod-12=987/true pod-13=987/true pod-14=987/true pod-15=987/true pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=true {"seq":987,"pad" owner=true pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=false pending=true queued=6}
+rollout: round=3 lagged: w0-110 acked=1110 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=true {"seq":1110,"pad owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w3-291 acked=1291 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=true {"seq":1291,"pad owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w2-400 acked=1400 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1400,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w3-18 acked=1518 pod-11=1018/true pod-12=1018/true pod-13=1018/true pod-14=1018/true pod-15=1018/true pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1018,"pad owner=true pending=false queued=2} pod-15{held=false  owner=false pending=true queued=6}
+rollout: round=3 lagged: w2-79 acked=1079 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=5} pod-12{held=false  owner=false pending=false queued=4} pod-13{held=true {"seq":1079,"pad owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=6}
+rollout: round=3 lagged: w0-480 acked=1480 pod-11=980/true pod-12=980/true pod-13=980/true pod-14=980/true pod-15=980/true
+rollout: round=3 lagged: w0-440 acked=1440 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w3-449 acked=1449 pod-11=949/true pod-12=949/true pod-13=949/true pod-14=949/true pod-15=949/true
+rollout: round=3 lagged: w3-10 acked=1510 pod-11=1010/true pod-12=1010/true pod-13=1010/true pod-14=1010/true pod-15=1010/true
+rollout: round=3 lagged: w2-209 acked=1209 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w1-96 acked=1096 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w3-3 acked=1503 pod-11=1003/true pod-12=1003/true pod-13=1003/true pod-14=1003/true pod-15=1003/true
+rollout: round=3 lagged: w1-452 acked=1452 pod-11=952/true pod-12=952/true pod-13=952/true pod-14=952/true pod-15=952/true
+rollout: round=3 lagged: w1-11 acked=1511 pod-11=1011/true pod-12=1011/true pod-13=1011/true pod-14=1011/true pod-15=1011/true
+rollout: round=3 lagged: w0-460 acked=1460 pod-11=960/true pod-12=960/true pod-13=960/true pod-14=960/true pod-15=960/true
+rollout: round=3 lagged: w3-488 acked=1488 pod-11=988/true pod-12=988/true pod-13=988/true pod-14=988/true pod-15=988/true
+rollout: round=3 lagged: w2-421 acked=1421 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w2-146 acked=1146 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 lagged: w3-156 acked=1156 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=3 unacknowledged writes: 26 x the pod hung up
+rollout: round=3 drain: pod-1 took 474ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-2 took 2.008s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-3 took 520ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-4 took 1.995s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-5 took 1.002s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-6 took 900ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-7 took 2.094s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-8 took 850ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-9 took 1.941s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=3 drain: pod-10 took 832ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6239 failed=15 lost=0 behind=0 lagged=13 converged=3.391s dirty=0 took=20.883s
+rollout: round=4 lagged: w0-200 acked=1200 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1200,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w3-479 acked=1479 pod-11=979/true pod-12=979/true pod-13=979/true pod-14=979/true pod-15=979/true pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=true queued=4} pod-14{held=true {"seq":979,"pad" owner=true pending=false queued=2} pod-15{held=false  owner=false pending=false queued=2}
+rollout: round=4 lagged: w2-452 acked=1452 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1452,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w3-451 acked=1451 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1451,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w2-0 acked=1500 pod-11=1000/true pod-12=1000/true pod-13=1000/true pod-14=1000/true pod-15=1000/true pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=true queued=4} pod-14{held=true {"seq":1000,"pad owner=true pending=false queued=2} pod-15{held=false  owner=false pending=false queued=2}
+rollout: round=4 lagged: w0-245 acked=1245 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=true {"seq":1245,"pad owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=false  owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w3-320 acked=1320 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1320,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w1-2 acked=1502 pod-11=1002/true pod-12=1002/true pod-13=1002/true pod-14=1002/true pod-15=1002/true pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1002,"pad owner=true pending=true queued=2} pod-15{held=false  owner=false pending=false queued=2}
+rollout: round=4 lagged: w1-41 acked=1541 pod-11=1041/true pod-12=1041/true pod-13=1041/true pod-14=1041/true pod-15=1041/true pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=true queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1041,"pad owner=true pending=false queued=2} pod-15{held=false  owner=false pending=false queued=2}
+rollout: round=4 lagged: w0-372 acked=1372 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1372,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w1-203 acked=1203 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1203,"pad owner=false pending=false queued=2} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w2-187 acked=1187 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=4} pod-14{held=true {"seq":1187,"pad owner=false pending=false queued=1} pod-15{held=false  owner=true pending=false queued=2}
+rollout: round=4 lagged: w0-7 acked=1507 pod-11=1007/true pod-12=1007/true pod-13=1007/true pod-14=1007/true pod-15=1007/true
+rollout: round=4 unacknowledged writes: 15 x the pod hung up
+rollout: round=4 drain: pod-1 took 436ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-2 took 1.966s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-3 took 595ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-4 took 2.01s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-5 took 1.008s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-6 took 1.013s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-7 took 2.005s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-8 took 974ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-9 took 1.954s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=4 drain: pod-10 took 962ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6842 failed=8 lost=0 behind=0 lagged=0 converged=1.834s dirty=0 took=20.195s
+rollout: round=5 unacknowledged writes: 8 x the pod hung up
+rollout: round=5 drain: pod-1 took 416ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-2 took 2.189s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-3 took 595ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-4 took 2.021s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-5 took 975ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-6 took 1.776s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-7 took 1.001s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-8 took 2.026s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-9 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=5 drain: pod-10 took 1.86s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6436 failed=18 lost=0 behind=0 lagged=0 converged=2.393s dirty=0 took=20.535s
+rollout: round=6 unacknowledged writes: 18 x the pod hung up
+rollout: round=6 drain: pod-1 took 451ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-2 took 1.983s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-3 took 590ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-4 took 1.791s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-5 took 905ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-6 took 1.994s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-7 took 847ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-8 took 1.968s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-9 took 965ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=6 drain: pod-10 took 2.023s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6172 failed=16 lost=0 behind=0 lagged=0 converged=2.944s dirty=0 took=19.657s
+rollout: round=7 unacknowledged writes: 16 x the pod hung up
+rollout: round=7 drain: pod-1 took 419ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-2 took 391ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-3 took 2.194s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-4 took 580ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-5 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-6 took 2.016s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-7 took 815ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-8 took 1.979s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-9 took 994ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=7 drain: pod-10 took 1.805s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=5735 failed=16 lost=0 behind=0 lagged=11 converged=2.538s dirty=0 took=18.462s
+rollout: round=8 lagged: w3-488 acked=988 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":988,"pad" owner=false pending=false queued=3} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=8 lagged: w3-376 acked=1376 pod-11=876/true pod-12=876/true pod-13=876/true pod-14=876/true pod-15=876/true pod-11{held=false  owner=false pending=true queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":876,"pad" owner=true pending=false queued=3} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=8 lagged: w1-432 acked=1432 pod-11=932/true pod-12=932/true pod-13=932/true pod-14=932/true pod-15=932/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":932,"pad" owner=true pending=true queued=3} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=8 lagged: w0-360 acked=1360 pod-11=860/true pod-12=860/true pod-13=860/true pod-14=860/true pod-15=860/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":860,"pad" owner=true pending=true queued=3} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=8 lagged: w0-326 acked=1326 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":1326,"pad owner=false pending=false queued=3} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=8 lagged: w2-242 acked=1242 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":1242,"pad owner=false pending=false queued=3} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=8 lagged: w2-419 acked=1419 pod-11=919/true pod-12=919/true pod-13=919/true pod-14=919/true pod-15=919/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=true queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=true {"seq":919,"pad" owner=true pending=false queued=3} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=8 lagged: w0-420 acked=1420 pod-11=920/true pod-12=920/true pod-13=920/true pod-14=920/true pod-15=920/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=true queued=2} pod-14{held=true {"seq":920,"pad" owner=true pending=false queued=3} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=8 lagged: w2-400 acked=1400 pod-11=900/true pod-12=900/true pod-13=900/true pod-14=900/true pod-15=900/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=true queued=2} pod-14{held=true {"seq":900,"pad" owner=true pending=false queued=3} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=8 lagged: w2-52 acked=1052 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=2} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=1} pod-14{held=true {"seq":1052,"pad owner=false pending=false queued=0} pod-15{held=false  owner=true pending=false queued=0}
+rollout: round=8 lagged: w1-327 acked=1327 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=0} pod-12{held=false  owner=false pending=false queued=0} pod-13{held=false  owner=false pending=false queued=0} pod-14{held=true {"seq":1327,"pad owner=false pending=false queued=0} pod-15{held=false  owner=true pending=false queued=0}
+rollout: round=8 unacknowledged writes: 16 x the pod hung up
+rollout: round=8 drain: pod-1 took 688ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-2 took 486ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-3 took 1.753s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-4 took 611ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-5 took 861ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-6 took 827ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-7 took 2.114s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-8 took 888ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-9 took 1.983s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=8 drain: pod-10 took 1.011s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=5882 failed=13 lost=0 behind=0 lagged=19 converged=4.696s dirty=0 took=20.614s
+rollout: round=9 lagged: w0-255 acked=1255 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":1255,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w3-414 acked=1414 pod-11=914/true pod-12=914/true pod-13=914/true pod-14=914/true pod-15=914/true pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":914,"pad" owner=true pending=false queued=5} pod-15{held=false  owner=false pending=true queued=5}
+rollout: round=9 lagged: w0-86 acked=1086 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":1086,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w1-367 acked=1367 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":1367,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w0-420 acked=1420 pod-11=920/true pod-12=920/true pod-13=920/true pod-14=920/true pod-15=920/true pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":920,"pad" owner=true pending=false queued=5} pod-15{held=false  owner=false pending=true queued=5}
+rollout: round=9 lagged: w3-268 acked=1268 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=true {"seq":1268,"pad owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w0-90 acked=1090 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=true {"seq":1090,"pad owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w3-248 acked=1248 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=true {"seq":1248,"pad owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w1-402 acked=1402 pod-11=902/true pod-12=902/true pod-13=902/true pod-14=902/true pod-15=902/true pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=true queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":902,"pad" owner=true pending=false queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=9 lagged: w3-449 acked=1449 pod-11=949/true pod-12=949/true pod-13=949/true pod-14=949/true pod-15=949/true pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=true queued=3} pod-14{held=true {"seq":949,"pad" owner=true pending=false queued=5} pod-15{held=false  owner=false pending=false queued=5}
+rollout: round=9 lagged: w1-149 acked=1149 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=true {"seq":1149,"pad owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=false  owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w1-332 acked=1332 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=4} pod-12{held=false  owner=false pending=false queued=3} pod-13{held=false  owner=false pending=false queued=3} pod-14{held=true {"seq":1332,"pad owner=false pending=false queued=5} pod-15{held=false  owner=true pending=false queued=5}
+rollout: round=9 lagged: w2-127 acked=1127 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=9 lagged: w3-402 acked=1402 pod-11=902/true pod-12=902/true pod-13=902/true pod-14=902/true pod-15=902/true
+rollout: round=9 lagged: w1-470 acked=1470 pod-11=970/true pod-12=970/true pod-13=970/true pod-14=970/true pod-15=970/true
+rollout: round=9 lagged: w3-240 acked=1240 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=9 lagged: w0-449 acked=1449 pod-11=949/true pod-12=949/true pod-13=949/true pod-14=949/true pod-15=949/true
+rollout: round=9 lagged: w0-105 acked=1105 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=9 lagged: w3-394 acked=1394 pod-11=894/true pod-12=894/true pod-13=894/true pod-14=894/true pod-15=894/true
+rollout: round=9 unacknowledged writes: 13 x the pod hung up
+rollout: round=9 drain: pod-1 took 417ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-2 took 570ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-3 took 1.788s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-4 took 606ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-5 took 995ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-6 took 2.007s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-7 took 1.029s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-8 took 982ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-9 took 2.01s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=9 drain: pod-10 took 1.012s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=7539 failed=10 lost=0 behind=0 lagged=11 converged=2.282s dirty=0 took=22.452s
+rollout: round=10 lagged: w1-302 acked=1802 pod-11=1302/true pod-12=1302/true pod-13=1302/true pod-14=1302/true pod-15=1302/true pod-11{held=true {"seq":1302,"pad owner=true pending=true queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w3-300 acked=1800 pod-11=1300/true pod-12=1300/true pod-13=1300/true pod-14=1300/true pod-15=1300/true pod-11{held=true {"seq":1300,"pad owner=true pending=true queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w1-321 acked=1821 pod-11=1321/true pod-12=1321/true pod-13=1321/true pod-14=1321/true pod-15=1321/true pod-11{held=true {"seq":1321,"pad owner=true pending=false queued=6} pod-12{held=false  owner=false pending=true queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w0-316 acked=1816 pod-11=1316/true pod-12=1316/true pod-13=1316/true pod-14=1316/true pod-15=1316/true pod-11{held=true {"seq":1316,"pad owner=true pending=true queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w1-352 acked=1852 pod-11=1352/true pod-12=1352/true pod-13=1352/true pod-14=1352/true pod-15=1352/true pod-11{held=true {"seq":1352,"pad owner=true pending=false queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=true queued=3}
+rollout: round=10 lagged: w1-381 acked=1881 pod-11=1381/true pod-12=1381/true pod-13=1381/true pod-14=1381/true pod-15=1381/true pod-11{held=true {"seq":1381,"pad owner=true pending=false queued=6} pod-12{held=false  owner=false pending=true queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w2-335 acked=1835 pod-11=1335/true pod-12=1335/true pod-13=1335/true pod-14=1335/true pod-15=1335/true pod-11{held=true {"seq":1335,"pad owner=true pending=false queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=true queued=3}
+rollout: round=10 lagged: w3-369 acked=1869 pod-11=1369/true pod-12=1369/true pod-13=1369/true pod-14=1369/true pod-15=1369/true pod-11{held=true {"seq":1369,"pad owner=true pending=true queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w3-356 acked=1856 pod-11=1356/true pod-12=1356/true pod-13=1356/true pod-14=1356/true pod-15=1356/true pod-11{held=true {"seq":1356,"pad owner=true pending=true queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w0-311 acked=1811 pod-11=1311/true pod-12=1311/true pod-13=1311/true pod-14=1311/true pod-15=1311/true pod-11{held=true {"seq":1311,"pad owner=true pending=false queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=true queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=false queued=3}
+rollout: round=10 lagged: w2-345 acked=1845 pod-11=1345/true pod-12=1345/true pod-13=1345/true pod-14=1345/true pod-15=1345/true pod-11{held=true {"seq":1345,"pad owner=true pending=false queued=6} pod-12{held=false  owner=false pending=false queued=2} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=0} pod-15{held=false  owner=false pending=true queued=3}
+rollout: round=10 unacknowledged writes: 10 x the pod hung up
+rollout: round=10 drain: pod-1 took 600ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-2 took 588ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-3 took 4.198s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-4 took 611ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-5 took 2.198s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-6 took 991ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-7 took 1.809s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-8 took 1.002s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-9 took 2.605s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=10 drain: pod-10 took 1.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=6774 failed=10 lost=0 behind=0 lagged=0 converged=2.78s dirty=0 took=20.907s
+rollout: round=11 unacknowledged writes: 10 x the pod hung up
+rollout: round=11 drain: pod-1 took 429ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-2 took 1.995s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-3 took 580ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-4 took 2.003s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-5 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-6 took 2.004s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-7 took 842ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-8 took 1.993s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-9 took 984ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=11 drain: pod-10 took 1.811s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 nodes=5 R=1 acks=0 surge=1 overlap=false replaced=10 keys=2000 acked=7235 failed=4 lost=0 behind=0 lagged=18 converged=3.419s dirty=0 took=22.756s
+rollout: round=12 lagged: w2-289 acked=1789 pod-11=1289/true pod-12=1289/true pod-13=1289/true pod-14=1289/true pod-15=1289/true pod-11{held=false  owner=false pending=false queued=7} pod-12{held=true {"seq":1289,"pad owner=true pending=true queued=9} pod-13{held=false  owner=false pending=false queued=5} pod-14{held=false  owner=false pending=false queued=9} pod-15{held=false  owner=false pending=false queued=2}
+rollout: round=12 lagged: w1-288 acked=1788 pod-11=1288/true pod-12=1288/true pod-13=1288/true pod-14=1288/true pod-15=1288/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=true queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=true {"seq":1288,"pad owner=true pending=false queued=1}
+rollout: round=12 lagged: w1-171 acked=1671 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1671,"pad owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=12 lagged: w1-30 acked=1530 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1530,"pad owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=true pending=false queued=6} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=12 lagged: w3-378 acked=1378 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1378,"pad owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=12 lagged: w2-302 acked=1802 pod-11=1302/true pod-12=1302/true pod-13=1302/true pod-14=1302/true pod-15=1302/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1302,"pad owner=true pending=true queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=false  owner=false pending=false queued=1}
+rollout: round=12 lagged: w2-282 acked=1782 pod-11=1282/true pod-12=1282/true pod-13=1282/true pod-14=1282/true pod-15=1282/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=6} pod-13{held=false  owner=false pending=true queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=true {"seq":1282,"pad owner=true pending=false queued=1}
+rollout: round=12 lagged: w3-79 acked=1579 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1579,"pad owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=12 lagged: w1-266 acked=1766 pod-11=1266/true pod-12=1266/true pod-13=1266/true pod-14=1266/true pod-15=1266/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=6} pod-13{held=false  owner=false pending=true queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=true {"seq":1266,"pad owner=true pending=false queued=1}
+rollout: round=12 lagged: w1-127 acked=1627 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1627,"pad owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=12 lagged: w1-407 acked=1407 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false pod-11{held=false  owner=false pending=false queued=3} pod-12{held=true {"seq":1407,"pad owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=false queued=6} pod-15{held=false  owner=true pending=false queued=1}
+rollout: round=12 lagged: w0-210 acked=1710 pod-11=1210/true pod-12=1210/true pod-13=1210/true pod-14=1210/true pod-15=1210/true pod-11{held=false  owner=false pending=false queued=3} pod-12{held=false  owner=false pending=false queued=6} pod-13{held=false  owner=false pending=false queued=2} pod-14{held=false  owner=false pending=true queued=6} pod-15{held=true {"seq":1210,"pad owner=true pending=false queued=1}
+rollout: round=12 lagged: w2-252 acked=1752 pod-11=1252/true pod-12=1252/true pod-13=1252/true pod-14=1252/true pod-15=1252/true
+rollout: round=12 lagged: w3-270 acked=1770 pod-11=1270/true pod-12=1270/true pod-13=1270/true pod-14=1270/true pod-15=1270/true
+rollout: round=12 lagged: w0-363 acked=1363 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=12 lagged: w0-47 acked=1547 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=12 lagged: w2-59 acked=1559 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=12 lagged: w1-170 acked=1670 pod-11=0/false pod-12=0/false pod-13=0/false pod-14=0/false pod-15=0/false
+rollout: round=12 unacknowledged writes: 4 x the pod hung up
+rollout: round=12 drain: pod-1 took 592ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-2 took 609ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-3 took 585ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-4 took 594ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-5 took 6.621s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-6 took 977ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-7 took 1.981s, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-8 took 823ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-9 took 998ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: round=12 drain: pod-10 took 999ms, relaxed=0 abandoned=0 writes=0 err=""
+rollout: all 12 rounds kept every acknowledged key
+exit=0

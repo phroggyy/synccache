@@ -1,0 +1,81 @@
+### heap on 2 CPUs, an earlier run of the same store code, before the renames in internal/store
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-64B
+    heap_test.go:156: 68760 entries, 16.75 MB fresh, 17.62 MB after churn, 16.78 MB charged, 0.89 of bound, 0.951 per byte, peak 2.06 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-30MB-64B
+    heap_test.go:156: 122951 entries, 29.17 MB fresh, 31.26 MB after churn, 30.00 MB charged, 0.91 of bound, 0.959 per byte, peak 1.98 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-4MiB-64B
+    heap_test.go:156: 17190 entries, 4.64 MB fresh, 4.99 MB after churn, 4.19 MB charged, 0.87 of bound, 0.982 per byte, peak 2.21 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-4KiB
+    heap_test.go:156: 3924 entries, 17.41 MB fresh, 18.13 MB after churn, 16.77 MB charged, 0.92 of bound, 0.982 per byte, peak 1.96 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-256MiB-64B
+    heap_test.go:156: 1100146 entries, 259.01 MB fresh, 269.69 MB after churn, 268.44 MB charged, 0.90 of bound, 0.940 per byte, peak 1.97 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/ttl-16MiB-64B
+    heap_test.go:156: 68760 entries, 16.75 MB fresh, 16.74 MB after churn, 16.78 MB charged, 0.89 of bound, 0.961 per byte, peak 1.88 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/ttl-16MiB-4KiB
+    heap_test.go:156: 3924 entries, 17.41 MB fresh, 17.42 MB after churn, 16.76 MB charged, 0.93 of bound, 1.002 per byte, peak 2.00 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-values-grow-0B-to-4KiB
+    heap_test.go:156: 93207 entries, 15.49 MB fresh, 18.34 MB after churn, 16.77 MB charged, 0.93 of bound, 0.994 per byte, peak 2.27 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-entries-over-deletes
+    heap_test.go:156: 39569 entries, 15.50 MB fresh, 32.43 MB after churn, 35.61 MB charged, 0.82 of bound, 0.864 per byte, peak 1.38 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-emptied
+    heap_test.go:156: 68760 entries, 16.75 MB fresh, 1.72 MB after churn, 0.00 MB charged, 0.58 of bound, 0.004 per byte, peak 20.02 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-0B
+    heap_test.go:156: 93207 entries, 15.49 MB fresh, 19.16 MB after churn, 16.78 MB charged, 0.83 of bound, 1.043 per byte, peak 1.97 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-1B
+    heap_test.go:156: 92692 entries, 16.90 MB fresh, 20.56 MB after churn, 16.78 MB charged, 0.89 of bound, 1.126 per byte, peak 2.03 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-8B
+    heap_test.go:156: 89241 entries, 16.39 MB fresh, 19.93 MB after churn, 16.78 MB charged, 0.86 of bound, 1.089 per byte, peak 2.15 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-9B
+    heap_test.go:156: 88769 entries, 16.33 MB fresh, 19.84 MB after churn, 16.78 MB charged, 0.86 of bound, 1.083 per byte, peak 2.00 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-17B
+    heap_test.go:156: 85164 entries, 16.51 MB fresh, 19.46 MB after churn, 16.78 MB charged, 0.84 of bound, 1.061 per byte, peak 2.04 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-33B
+    heap_test.go:156: 78767 entries, 17.47 MB fresh, 19.15 MB after churn, 16.78 MB charged, 0.83 of bound, 1.042 per byte, peak 1.95 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-65B
+    heap_test.go:156: 68479 entries, 17.79 MB fresh, 18.63 MB after churn, 16.78 MB charged, 0.81 of bound, 1.011 per byte, peak 2.01 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-129B
+    heap_test.go:156: 54296 entries, 17.40 MB fresh, 19.19 MB after churn, 16.78 MB charged, 0.83 of bound, 1.045 per byte, peak 1.99 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-257B
+    heap_test.go:156: 38392 entries, 18.16 MB fresh, 19.41 MB after churn, 16.78 MB charged, 0.84 of bound, 1.058 per byte, peak 1.98 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-513B
+    heap_test.go:156: 24210 entries, 18.62 MB fresh, 19.82 MB after churn, 16.78 MB charged, 0.86 of bound, 1.082 per byte, peak 2.01 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-1024B
+    heap_test.go:156: 13935 entries, 17.24 MB fresh, 18.09 MB after churn, 16.78 MB charged, 0.78 of bound, 0.979 per byte, peak 2.05 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-1025B
+    heap_test.go:156: 13924 entries, 19.01 MB fresh, 19.86 MB after churn, 16.78 MB charged, 0.86 of bound, 1.084 per byte, peak 1.90 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-2049B
+    heap_test.go:156: 7527 entries, 19.21 MB fresh, 20.10 MB after churn, 16.78 MB charged, 0.87 of bound, 1.099 per byte, peak 2.00 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-4097B
+    heap_test.go:156: 3923 entries, 20.42 MB fresh, 21.14 MB after churn, 16.77 MB charged, 0.91 of bound, 1.161 per byte, peak 1.86 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-8193B
+    heap_test.go:156: 2004 entries, 20.05 MB fresh, 20.75 MB after churn, 16.77 MB charged, 0.90 of bound, 1.138 per byte, peak 1.87 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-16385B
+    heap_test.go:156: 1013 entries, 19.55 MB fresh, 19.97 MB after churn, 16.76 MB charged, 0.86 of bound, 1.091 per byte, peak 1.93 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-32768B
+    heap_test.go:156: 510 entries, 17.45 MB fresh, 17.75 MB after churn, 16.77 MB charged, 0.77 of bound, 0.959 per byte, peak 1.99 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-32769B
+    heap_test.go:156: 510 entries, 21.62 MB fresh, 21.92 MB after churn, 16.77 MB charged, 0.95 of bound, 1.208 per byte, peak 1.87 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-40961B
+    heap_test.go:156: 408 entries, 20.75 MB fresh, 21.00 MB after churn, 16.74 MB charged, 0.91 of bound, 1.152 per byte, peak 2.01 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-65537B
+    heap_test.go:156: 256 entries, 19.51 MB fresh, 19.72 MB after churn, 16.76 MB charged, 0.85 of bound, 1.076 per byte, peak 1.98 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-262145B
+    heap_test.go:156: 64 entries, 17.67 MB fresh, 17.75 MB after churn, 16.53 MB charged, 0.77 of bound, 0.959 per byte, peak 2.04 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-1048576B
+    heap_test.go:156: 16 entries, 16.35 MB fresh, 16.37 MB after churn, 15.73 MB charged, 0.71 of bound, 0.877 per byte, peak 2.13 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-8B-keys
+    heap_test.go:156: 72316 entries, 16.90 MB fresh, 17.79 MB after churn, 16.78 MB charged, 0.77 of bound, 0.961 per byte, peak 1.93 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-33B-keys
+    heap_test.go:156: 65281 entries, 17.53 MB fresh, 18.48 MB after churn, 16.78 MB charged, 0.80 of bound, 1.003 per byte, peak 1.99 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-16MiB-129B-keys
+    heap_test.go:156: 47528 entries, 17.11 MB fresh, 19.25 MB after churn, 16.78 MB charged, 0.83 of bound, 1.048 per byte, peak 2.13 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-1MiB-values-grow-1B-to-32769B
+    heap_test.go:156: 5891 entries, 1.71 MB fresh, 2.27 MB after churn, 1.02 MB charged, 0.89 of bound, 1.456 per byte, peak 4.61 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-2MiB-values-grow-1B-to-32769B
+    heap_test.go:156: 11782 entries, 2.77 MB fresh, 3.76 MB after churn, 2.08 MB charged, 0.98 of bound, 1.436 per byte, peak 4.96 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-3MiB-values-grow-1B-to-32769B
+    heap_test.go:156: 17673 entries, 3.90 MB fresh, 5.16 MB after churn, 3.13 MB charged, 0.99 of bound, 1.383 per byte, peak 3.42 of live
+=== RUN   TestHeapStaysInsideTheDocumentedBound/lru-4MiB-values-grow-1B-to-32769B
+    heap_test.go:156: 23564 entries, 4.94 MB fresh, 6.50 MB after churn, 4.18 MB charged, 0.98 of bound, 1.340 per byte, peak 3.63 of live
+--- FAIL: TestHeapStaysInsideTheDocumentedBound (34.90s)
+FAIL

@@ -1,0 +1,8 @@
+### get profile at 2026-11-07T08:19:57Z code 82bbc14515d0f83bae440def02959933075a3f3e
+== CPU profile of BenchmarkGetLocal, GOMAXPROCS=1
+Duration: 3.83s, Total samples = 2.28s (59.56%)
+     0.01s  0.44%  2.19%      1.66s 72.81%  encoding/json.Unmarshal
+         0     0%  8.77%      0.45s 19.74%  github.com/phroggyy/synccache/internal/protocol.(*Node).Get
+     0.02s  0.88% 10.53%      0.42s 18.42%  runtime.mallocgc
+     0.01s  0.44% 10.96%      0.41s 17.98%  github.com/phroggyy/synccache/internal/store.(*Store).Lookup
+### exit=0 at 2026-11-07T08:20:02Z
